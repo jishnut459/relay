@@ -27,7 +27,9 @@ jobs:
         run: go vet ./...
       - name: Go formatting
         working-directory: backend
-        run: test -z "$(gofmt -l $(find . -name '*.go' -not -path './vendor/*'))"
+        run: |
+          unformatted="$(gofmt -l $(find . -name '*.go' -not -path './vendor/*'))"
+          test -z "$unformatted" || { echo "$unformatted"; exit 1; }
 
   compose:
     runs-on: ubuntu-latest
