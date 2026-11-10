@@ -18,7 +18,9 @@ func main() {
 		log.Fatal(err)
 	}
 	pool, err := pgxpool.New(context.Background(), cfg.DatabaseURL)
-	if err != nil { log.Fatal(err) }
+	if err != nil {
+		log.Fatal(err)
+	}
 	defer pool.Close()
 
 	logger := observability.NewLogger()
