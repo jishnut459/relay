@@ -13,6 +13,16 @@ A multi-tenant WhatsApp Business customer-support and automation platform for In
 - **Backend:** Go modular monolith, Chi, PostgreSQL, pgx/sqlc, River jobs
 - **Infrastructure:** Docker Compose, Caddy, OpenTelemetry, Prometheus/Grafana; optional Valkey
 
+## Local development
+
+Copy `.env.example` to `.env`, then start the local stack:
+
+```sh
+docker compose up --build -d
+```
+
+Database schema changes live in `backend/db/migrations/`. Apply them with `make migrate-up`, roll back the latest migration with `make migrate-down`, and regenerate pgx/sqlc code with `make sqlc-generate`. See [database migrations](docs/database-migrations.md) for the full workflow.
+
 ## Planned milestones
 M0 Engineering Foundation; M1 Identity & Onboarding; M2 WhatsApp Integration; M3 Shared Inbox; M4 Chatbot Engine; M5 Contacts & Campaigns; M6 Billing & Launch.
 
