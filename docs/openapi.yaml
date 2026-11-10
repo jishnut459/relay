@@ -9,6 +9,8 @@ paths:
   /healthz:
     get:
       summary: Service health check
+      operationId: getHealth
+      security: []
       responses:
         "200":
           description: Service is healthy
@@ -49,5 +51,4 @@ components:
           minimum: 1
           maximum: 100
         next_cursor:
-          type: string
-          nullable: true
+          type: [string, 'null']
