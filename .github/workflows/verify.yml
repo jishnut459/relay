@@ -23,6 +23,13 @@ jobs:
         working-directory: backend
         run: test -z "$(gofmt -l ./cmd/api/main.go ./cmd/worker/main.go)"
 
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+
   frontend:
     runs-on: ubuntu-latest
     steps:
