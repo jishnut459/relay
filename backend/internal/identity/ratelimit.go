@@ -25,7 +25,7 @@ func (r *RateLimiter) Allow(key string, now time.Time) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	current := r.entries[key]
-	if current.expires.Before(now) {
+	if !current.expires.After(now) {
 		current = entry{expires: now.Add(r.window)}
 	}
 	if current.count >= r.limit {
