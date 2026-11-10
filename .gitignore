@@ -1,0 +1,18 @@
+# Dependencies and builds
+node_modules/
+.next/
+dist/
+coverage/
+*.test
+*.out
+bin/
+# Local configuration
+.env
+.env.*
+!.env.example
+!.env.*.example
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
