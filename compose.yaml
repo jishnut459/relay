@@ -18,6 +18,20 @@ services:
       timeout: 3s
       retries: 12
 
+  migrate:
+    image: migrate/migrate:v4.18.3
+    profiles: ["tools"]
+    volumes:
+      - ./backend/db/migrations:/migrations:ro
+    entrypoint:
+      - migrate
+      - -path=/migrations
+      - -database=postgres://${POSTGRES_USER:-whatsapp}:${POSTGRES_PASSWORD:-localdev_only_change_me}@postgres:5432/${POSTGRES_DB:-whatsapp}?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   api:
     build:
       context: ./backend
