@@ -10,7 +10,7 @@ import (
 const SessionCookie = "session"
 
 type HTTPHandler struct {
-	store *Store
+	store   *Store
 	limiter *RateLimiter
 }
 
@@ -57,7 +57,7 @@ func (h *HTTPHandler) login(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid credentials", http.StatusUnauthorized)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: token, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: 30*24*60*60})
+	http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: token, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: 30 * 24 * 60 * 60})
 	w.WriteHeader(http.StatusNoContent)
 }
 
