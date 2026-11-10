@@ -27,7 +27,7 @@ jobs:
         run: go vet ./...
       - name: Go formatting
         working-directory: backend
-        run: test -z "$(gofmt -l ./cmd/api/main.go ./cmd/worker/main.go ./internal/db)"
+        run: test -z "$(gofmt -l $(find . -name '*.go' -not -path './vendor/*'))"
 
   compose:
     runs-on: ubuntu-latest
