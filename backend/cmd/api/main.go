@@ -14,7 +14,9 @@ import (
 
 func main() {
 	cfg, err := config.Load(os.Getenv)
-	if err != nil { log.Fatal(err) }
+	if err != nil {
+		log.Fatal(err)
+	}
 	pool, err := pgxpool.New(context.Background(), cfg.DatabaseURL)
 	if err != nil { log.Fatal(err) }
 	defer pool.Close()
