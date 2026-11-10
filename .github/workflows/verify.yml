@@ -82,6 +82,13 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  openapi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint OpenAPI contract
+        run: npx --yes @redocly/cli@1.27.0 lint docs/openapi.yaml
+
   frontend:
     runs-on: ubuntu-latest
     steps:
