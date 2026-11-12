@@ -1,0 +1,106 @@
+# Run the local support MVP
+
+Prerequisites: Docker Desktop/Compose, or Go 1.25.3 and Node 22.20.0 with npm 11.6.1.
+No paid services, Meta credentials or real outbound messages are needed.
+
+```sh
+docker compose up --build -d
+```
+
+Open http://localhost:3000. Local email capture is at http://localhost:8025.
+Migrations run before the API starts. The API starts River workers; the optional
+`worker` profile adds another worker process against the same durable queue.
+PostgreSQL persists in the `postgres_data` named volume. All exposed ports bind
+to loopback. This Compose configuration explicitly selects local simulation mode.
+
+## Demo journey
+
+1. Create an account with a 12–72 byte password, then create a workspace.
+2. Open Workspace, save a business profile/timezone, and connect simulated WhatsApp.
+3. Invite an agent. Open the invitation in Mailpit. Register/sign in using the
+   invited address in another browser session, then accept the single-use link.
+4. In Automation, choose the welcome/menu or business-hours starter. Save and
+   publish. The simulator can run the draft without sending any messages.
+5. Open Shared inbox and Simulate message. Use the same customer phone for replies.
+   The menu responds automatically. Send `Talk to a person` to hand over.
+6. Assign the conversation to the second agent, or use automatic assignment.
+   The agent can reply, attach PNG/JPEG/PDF files, add private notes/tags, and
+   close/reopen the conversation. Delivery progresses through the fake adapter.
+7. Try `[retry]` in an agent reply: its first attempt fails, then retries.
+   `[fail]` produces a visible terminal failure. A new reply is a new send.
+
+Each workspace has its own membership, conversations, media, workflow and connection.
+Workspace selection persists locally; onboarding profile and connection persist
+on the server. Agents can participate in conversations and change their availability;
+only owners/admins can invite people, change business settings/connections or publish.
+
+Automation uses immutable published versions and persists the current choice node.
+Agent assignment, takeover or a human reply permanently stops the bot for that
+conversation. Closed conversations reopen when the customer writes again.
+Business hours are Monday–Friday, 09:00–17:00 in the saved IANA timezone.
+
+## Development and verification
+
+```sh
+cd frontend
+npm ci
+npm run dev
+# API_INTERNAL_URL defaults to http://127.0.0.1:8080
+
+cd ../backend
+# Set DATABASE_URL, APP_ENV=local, APP_ORIGIN=http://localhost:3000,
+# and SMTP_ADDR to a reachable local SMTP server, then:
+go run ./cmd/api
+```
+
+The default Compose API can be used while developing only the frontend. Do not
+start a second API on the same port. With the full Compose stack running:
+
+```sh
+cd backend
+# Use a PostgreSQL account allowed to create disposable databases:
+TEST_DATABASE_URL=postgres://whatsapp:localdev_only_change_me@localhost:5432/whatsapp?sslmode=disable go test ./...
+go vet ./...
+cd ../frontend
+npm test
+npm run typecheck
+npm run lint
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+On PowerShell set `$env:TEST_DATABASE_URL='postgres://…'` before `go test`.
+Each integration test creates a uniquely named database, applies migrations,
+checks rollback/reapply and drops only that test database. Unit runs without
+`TEST_DATABASE_URL` explicitly skip PostgreSQL integration tests.
+
+`E2E_URL` and `MAILPIT_URL` override browser-test endpoints. The browser test creates
+unique local accounts and a workspace; it does not require seed credentials.
+`node scripts/openapi.mjs` regenerates the API contract, then validate using
+`npx @redocly/cli@1.27.0 lint docs/openapi.yaml`.
+
+Dependency updates must update package.json/package-lock.json together, run `npm ci`
+on a clean install and the Linux Docker build, and pass all checks. Commit go.mod
+and go.sum together. A PostCSS override retains a patched version under Next 15.
+
+## Recovery
+
+`docker compose restart api` restarts the embedded workers. Accepted webhook events,
+outbound messages, workflow runs and River jobs remain in PostgreSQL. River retries
+transient provider failures with bounded backoff (four send attempts); terminal
+failures stay visible. Event jobs have eight attempts and River records their errors.
+Use `docker compose logs api` and inspect `river_job` for discarded events. Fix the
+cause before re-enqueueing; do not delete accepted webhook events to bypass dedup.
+
+`docker compose down` stops the stack while preserving data. To undo application
+schema changes, stop API/workers, back up the database, then run
+`docker compose run --rm migrate down 1`. Reapply with `docker compose run --rm migrate up`.
+Migration 000004 removes MVP data on rollback. River manages its own migration
+history; it must be migrated separately with the matching River version if needed.
+Never roll back while workers are running.
+
+The queue and application persistence cannot guarantee exactly-once external Meta
+sends if a process dies after Meta accepts a request but before the provider ID is
+committed. Local sends use deterministic provider IDs. Live acceptance must test
+and document reconciliation of ambiguous send outcomes.

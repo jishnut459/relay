@@ -1,0 +1,91 @@
+# Local MVP implementation handoff
+
+## User instructions
+
+- Implement the supplied WhatsApp SaaS local MVP plan, preserving Go/Next/Postgres.
+- Use shadcn/ui on the frontend.
+- Commit verified increments, raise PRs and merge after required checks pass.
+- Leave issues open until their full acceptance criteria are verified.
+- Give periodic accomplishment/current-work checkpoints and solicit steering.
+- Finish an ongoing unit and document remaining work before context compaction.
+
+## Repository and merged work
+
+Checkout: `C:\Users\jishn\Desktop\late-night-vibecode`, repository `jishnut459/whatsapp-saas`.
+Workspace was initially empty; cloned the repository with user authorization.
+Active local branch: `feat/support-dashboard`, based on the merged backend increment.
+PR #82 is now merged into main at `64b231cdb2cdec5bef3d4f145b7bd5c694a566b0`.
+Its head was `922dda16cce5807ede31f9f36a29ad39da6c9752`, and Verify run 127
+(`43284177962`) passed all backend/frontend/OpenAPI/Compose checks before merge.
+Authentication adds session lookup, durable logout, expiring single-use reset tokens,
+SMTP delivery, CSRF/origin protection and strict bounded request decoding.
+
+PR #83 merged at `8b9256aa0298f78880a5e54a1d61d5e186a416a8` after Verify run 130
+(`43287831884`) passed all backend, frontend, OpenAPI and Compose checks. Its head
+was `a424003990ee4dae455ad7b222dbef8486b41e8a`.
+
+## Current implementation
+
+- Migration 000004: tenant memberships/roles, invitations, profile, connections,
+  contacts/conversations/messages/media, durable events, workflow drafts/versions/runs, audit.
+- `backend/internal/support`: workspace-authorized REST API, AES-GCM credentials,
+  fake/live Cloud API send paths, signed webhooks and dedup, River processing,
+  retry/terminal states, service window and basic approved-template eligibility,
+  assignment/availability/notes/tags/close/reopen/media, SSE, validated bot runtime.
+- API embeds River workers; `cmd/worker` can run another durable worker process.
+- Frontend: shadcn components from official registry (CLI cache failed), auth,
+  workspace onboarding/invites/connections, responsive shared inbox, React Flow
+  editor and simulator. Official component imports were rewritten to local aliases.
+- Compose starts migration before API and adds local Mailpit. Production build runs.
+- Lockfile generated from a clean dependency state; Node 22.20.0/npm 11.6.1,
+  Go 1.25.3 pinned. PostCSS override 8.5.32 fixes runtime advisories under Next 15.
+- `scripts/openapi.mjs` generates JSON-formatted YAML contract; it validates.
+- See `docs/local-mvp.md` and `docs/meta-setup.md` for operation and limitations.
+
+## Verification evidence and remaining work
+
+Passed locally: authentication unit/Postgres tests; full Go tests/vet; disposable
+Postgres local journey including rollback/reapply, memberships/roles/tenant isolation,
+inbound dedup, bot handover, retries, terminal send failure, password reset SMTP and
+session revocation. Journey passed three consecutive runs after conversation/message
+lock-order deadlock correction. Full OpenAPI lint passes (license warning only).
+Frontend build/typecheck/tests/lint now pass. Compose build/start and API `/healthz`
+and frontend HTTP 200 passed. Timezone data is embedded in Go so Alpine can validate IANA zones.
+
+Playwright passed the full two-agent journey in 8.8 seconds, including signup,
+onboarding, local invitation acceptance, bot publishing/simulation/handover,
+assignment, reply/read delivery, private notes, close/reopen and mobile navigation.
+Desktop/mobile screenshots were inspected. Membership refresh, thread close/reopen,
+mobile nav and new-message scroll/read fixes are included. Next steps:
+
+1. Local Playwright and screenshot verification are complete.
+2. Worker-restart/signed-webhook/media/template isolation/SSE revocation integration assertions are complete and passed in PR #83 CI.
+3. Backend verification is complete. Frontend tests/types/lint and final Docker build are green.
+4. Browser acceptance and screenshot artifact upload were added to Compose CI in the pending dashboard changes.
+5. Backend/toolchain PR #83 is merged. Do not duplicate it.
+6. Commit frontend increment, open PR, run/await CI including browser journey, merge when green.
+7. Refresh this handoff/status and final response with exact merged PRs and live limitations.
+
+Do not claim live Meta verification. Credential-based test connection exists; hosted
+Embedded Signup/app review and actual credentials/approvals are still live acceptance.
+Parameterized templates and automatic inbound media downloads are not implemented.
+No paid service, deployment or real outbound message has been used.
+
+## Environment notes
+
+Most Node/Go/Docker execution needs `require_escalated` due Windows sandbox toolchain
+and cache access. Node is `C:\nvm4w\nodejs\node.exe`; npm is adjacent `npm.cmd`.
+PowerShell normal PATH cannot resolve it, but escalated calls can.
+Git writes require escalation and `-c safe.directory=C:/Users/jishn/Desktop/late-night-vibecode`.
+Use per-command `-c user.name=Codex -c user.email=codex@openai.com` for agent commits;
+no global Git configuration was changed. GitHub connector tools work and are preferred
+for PR operations. Their schemas can be discovered from ALL_TOOLS metadata.
+
+Local Compose currently runs PostgreSQL :5432, API :8080, frontend :3000,
+Mailpit :8025. DB URL for disposable tests:
+`postgres://whatsapp:localdev_only_change_me@127.0.0.1:5432/whatsapp?sslmode=disable`.
+Only test-created databases are dropped. Do not destroy the dev volume.
+
+Keep `node_modules.previous`/`package-lock.previous.json`, test output and build cache
+out of Git/Docker/TypeScript/ESLint. The generated dependency backup has been removed
+after successful clean install. The old lock backup may remain ignored.

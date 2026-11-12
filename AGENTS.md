@@ -25,11 +25,10 @@ Open-source-first multi-tenant WhatsApp SaaS for small businesses. Repository: `
 10. Avoid introducing unnecessary infrastructure or paid dependencies.
 
 ## Current handoff
-- PR #47 (foundation) and PR #48 (local Docker Compose stack) have been merged into `main` after CI passed.
-- GitHub issues #1 and #2 remain open intentionally, pending explicit acceptance/closure.
-- Next planned implementation: issue #3, PostgreSQL migrations and sqlc generation.
-- Also prioritize planning issue #49 (lockfiles/toolchain pinning) and #50 (integration test infrastructure) before expanding feature work.
-- No WhatsApp Meta integration, authentication, billing or production deployment is implemented yet.
-
-## First Codex task
-Inspect the current `main` branch and issue #3. Implement a minimal, reversible PostgreSQL migration workflow and sqlc setup. Add CI verification and a concise README with migration commands. Do not implement unrelated business features. Open a PR referencing #3 and leave the issue open until acceptance.
+- Foundation, migrations/sqlc, CI, API conventions, module boundaries and config/logging are merged.
+- PR #82 completed persisted authentication and merged after Verify run 127 passed.
+- The active delivery is the local support MVP described in `docs/local-mvp.md`.
+- Use `docs/meta-setup.md` for credential configuration and outstanding live acceptance.
+- Issues remain open until their full acceptance criteria are verified.
+- The user authorizes merging each verified increment after required checks pass.
+- Billing, campaigns and production hosting are outside the current local MVP.
