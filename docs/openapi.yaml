@@ -6,6 +6,92 @@ info:
 servers:
   - url: /api/v1
 paths:
+  /auth/signup:
+    post:
+      summary: Register an account
+      operationId: signup
+      security: []
+      requestBody:
+        $ref: '#/components/requestBodies/Credentials'
+      responses:
+        '201': {description: Account created}
+        '400': {description: Invalid registration}
+        '429': {description: Rate limit reached}
+  /auth/login:
+    post:
+      summary: Create an HTTP-only session cookie
+      operationId: login
+      security: []
+      requestBody:
+        $ref: '#/components/requestBodies/Credentials'
+      responses:
+        '204': {description: Session created}
+        '401': {description: Invalid credentials}
+        '429': {description: Rate limit reached}
+  /auth/session:
+    get:
+      summary: Look up the authenticated session
+      operationId: getSession
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, email]
+                properties:
+                  id: {type: string, format: uuid}
+                  email: {type: string, format: email}
+        '401': {description: 'Missing, expired or revoked session'}
+  /auth/logout:
+    post:
+      summary: Revoke the current session
+      operationId: logout
+      security: [{session: []}]
+      responses:
+        '204': {description: Session revoked and cookie cleared}
+        '503': {description: Revocation unavailable; retry}
+  /auth/password-reset:
+    post:
+      summary: Email a single-use reset link if the account exists
+      operationId: requestPasswordReset
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              additionalProperties: false
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+      responses:
+        '202': {description: Request accepted}
+        '400': {description: Invalid email}
+        '429': {description: Rate limit reached}
+  /auth/password-reset/confirm:
+    post:
+      summary: Consume a reset token and revoke all sessions
+      operationId: confirmPasswordReset
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, password]
+              properties:
+                token: {type: string}
+                password: {type: string, minLength: 12, maxLength: 72}
+      responses:
+        '204': {description: Password changed and all sessions revoked}
+        '400': {description: Invalid or expired token or invalid password}
+        '429': {description: Rate limit reached}
   /healthz:
     get:
       summary: Service health check
@@ -24,6 +110,23 @@ paths:
                     type: string
                     const: ok
 components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: session
+  requestBodies:
+    Credentials:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [email, password]
+            properties:
+              email: {type: string, format: email, maxLength: 254}
+              password: {type: string, minLength: 12, maxLength: 72}
   schemas:
     Problem:
       type: object
