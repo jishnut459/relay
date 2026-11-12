@@ -4,6 +4,7 @@ import {
   ReactFlow,
   Background,
   Controls,
+  Position,
   type NodeChange,
   type Connection,
   type Node as FlowNode,
@@ -152,6 +153,8 @@ export function Automation({
   };
   const nodes: FlowNode[] = graph.nodes.map((n, i) => ({
     id: n.id,
+    sourcePosition: Position.Right,
+    targetPosition: Position.Left,
     measured: measurements[n.id],
     position: { x: n.x ?? i * 240, y: n.y ?? 0 },
     data: {
@@ -173,10 +176,10 @@ export function Automation({
     },
     selected: n.id === selected,
     style: {
-      width: 190,
+      width: 210,
       background:
         n.type === "start"
-          ? "#e7f4eb"
+          ? "#e8f7ed"
           : n.type === "handover"
             ? "#fff4dc"
             : "white",
@@ -195,7 +198,7 @@ export function Automation({
         target: e.to!,
         label: e.label,
         animated: n.type === "start",
-        style: { stroke: "#69a083" },
+        style: { stroke: "#82b59c", strokeWidth: 1.5 },
         labelStyle: { fontSize: 10 },
       })),
   );
@@ -285,7 +288,7 @@ export function Automation({
           publish workflows. You can view the flow and run the simulator.
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="workflow-toolbar flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-4">
         <div className="flex items-center gap-3">
           <Badge variant={published ? "secondary" : "outline"}>
             {published ? "Published version active" : "Draft only"}

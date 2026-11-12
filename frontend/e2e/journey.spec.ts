@@ -22,6 +22,13 @@ test("onboarding, bot handover and two-agent support", async ({
   const stamp = Date.now(),
     ownerEmail = `owner-${stamp}@example.test`,
     agentEmail = `agent-${stamp}@example.test`;
+  await page.goto("/");
+  await expect(page.getByLabel("Work email")).toBeVisible();
+  await page.screenshot({
+    path: "test-results/sign-in-desktop.png",
+    fullPage: true,
+    animations: "disabled",
+  });
   await signup(page, ownerEmail);
   await page
     .getByRole("textbox", { name: "Workspace name" })
@@ -45,6 +52,11 @@ test("onboarding, bot handover and two-agent support", async ({
   await page.getByRole("textbox", { name: "Teammate email" }).fill(agentEmail);
   await page.getByRole("button", { name: "Send invitation" }).click();
   await expect(page.getByRole("status")).toContainText("Invitation sent");
+  await page.screenshot({
+    path: "test-results/workspace-desktop.png",
+    fullPage: true,
+    animations: "disabled",
+  });
   const mailResponse = await request.get(
     `${process.env.MAILPIT_URL || "http://localhost:8025"}/api/v1/messages`,
   );
@@ -81,6 +93,7 @@ test("onboarding, bot handover and two-agent support", async ({
   await page.screenshot({
     path: "test-results/automation-desktop.png",
     fullPage: true,
+    animations: "disabled",
   });
   await page.getByLabel("Starter template").selectOption("hours");
   await expect(
@@ -122,7 +135,9 @@ test("onboarding, bot handover and two-agent support", async ({
     .selectOption({ label: agentEmail });
   await agent.getByRole("button", { name: /Demo Customer/ }).click();
   await expect(
-    agent.getByText("Human support", { exact: false }),
+    agent
+      .locator(".thread-header")
+      .getByText("Human support", { exact: false }),
   ).toBeVisible();
   await agent
     .getByRole("textbox", { name: "Reply message" })
@@ -188,15 +203,58 @@ test("onboarding, bot handover and two-agent support", async ({
   );
   await agent.getByRole("button", { name: "Close", exact: true }).click();
   await agent.getByRole("button", { name: "Reopen", exact: true }).click();
+  await page.setViewportSize({ width: 1536, height: 960 });
+  await expect(
+    page.getByRole("complementary", { name: "Customer overview" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("complementary", { name: "Customer overview" }),
+  ).toContainText("Demo Customer");
   await page.screenshot({
     path: "test-results/inbox-desktop.png",
     fullPage: true,
+    animations: "disabled",
+  });
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    )
+    .toBeTruthy();
+  await page.screenshot({
+    path: "test-results/inbox-tablet.png",
+    fullPage: true,
+    animations: "disabled",
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByLabel("Reply message")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    )
+    .toBeTruthy();
+  await page
+    .getByRole("button", { name: "Contact details", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toContainText("Demo Customer");
+  await page.screenshot({
+    path: "test-results/contact-mobile.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
   await page.screenshot({
     path: "test-results/inbox-mobile.png",
     fullPage: true,
+    animations: "disabled",
   });
   await page.getByRole("button", { name: "Back to conversations" }).click();
   await expect(

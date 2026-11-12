@@ -13,6 +13,8 @@ import {
   Users,
   Building2,
   ChevronRight,
+  ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -148,18 +150,16 @@ export default function Home() {
   if (!user) return <Auth onAuth={setUser} />;
   return (
     <div className="workspace-shell">
-      <aside className="sidebar bg-white border-r p-6 flex flex-col gap-6">
-        <div className="brand flex items-center gap-2 mb-6">
-          <span className="rounded-xl bg-primary text-white p-2">
-            <MessageCircle size={22} />
+      <aside className="sidebar flex flex-col">
+        <div className="brand flex items-center gap-2.5">
+          <span className="brand-mark">
+            <MessageCircle size={21} strokeWidth={2.5} />
           </span>
           <span className="font-bold text-xl tracking-tight">
             Relay<span className="text-primary">.</span>
           </span>
         </div>
-        <div className="text-[10px] uppercase tracking-[.18em] text-muted-foreground desktop-label">
-          Your workspace
-        </div>
+        <div className="nav-caption desktop-label">WORKSPACE</div>
         <nav className="space-y-1">
           {[
             ["inbox", "Shared inbox", InboxIcon],
@@ -169,7 +169,8 @@ export default function Home() {
             <Button
               key={id as string}
               variant={view === id ? "secondary" : "ghost"}
-              className="w-full max-[720px]:w-auto justify-start gap-3"
+              className={`nav-item ${view === id ? "active" : ""}`}
+              aria-current={view === id ? "page" : undefined}
               onClick={() => setView(id as string)}
             >
               {typeof Icon !== "string" && <Icon size={17} />}
@@ -177,18 +178,45 @@ export default function Home() {
             </Button>
           ))}
         </nav>
-        <div className="sidebar-bottom mt-auto space-y-5">
-          <div className="rounded-xl bg-muted/70 p-4 text-xs leading-relaxed">
-            <Radio size={17} className="mb-2 text-primary" />
-            <strong>One team. Every conversation.</strong>
-            <p className="mt-1 text-muted-foreground">
-              Keep your customers close and your team in sync.
+        <div className="sidebar-bottom mt-auto space-y-4">
+          <div className="channel-card">
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              <MessageCircle size={15} /> WhatsApp
+            </div>
+            <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+              <i
+                className={`size-1.5 rounded-full ${connection?.status === "connected" ? "bg-emerald-500" : "bg-amber-500"}`}
+              />
+              {connection?.status === "connected"
+                ? "Connected to your team"
+                : "Ready when you are"}
             </p>
+            <Button
+              variant="link"
+              size="sm"
+              className="px-0 h-7 mt-1 text-xs"
+              onClick={() => setView("settings")}
+            >
+              Manage connection <ChevronRight size={13} />
+            </Button>
           </div>
-          <div className="border-t pt-4">
-            <p className="text-xs truncate mb-2" title={user.email}>
-              {user.email}
-            </p>
+          <div className="account-card">
+            <div className="flex gap-2.5 items-center min-w-0 mb-2">
+              <span className="account-avatar">
+                {user.email.slice(0, 2).toUpperCase()}
+              </span>
+              <div className="min-w-0">
+                <p
+                  className="text-xs font-semibold truncate"
+                  title={user.email}
+                >
+                  {user.email}
+                </p>
+                <p className="text-[11px] text-muted-foreground capitalize mt-0.5">
+                  {workspace?.role || "Your account"}
+                </p>
+              </div>
+            </div>
             <Button
               variant="ghost"
               size="sm"
@@ -208,8 +236,11 @@ export default function Home() {
         </div>
       </aside>
       <main className="min-w-0">
-        <header className="bg-white/80 border-b px-5 md:px-8 h-20 flex items-center justify-between gap-3">
+        <header className="app-topbar">
           <div className="flex items-center gap-2 min-w-0">
+            <span className="workspace-avatar">
+              {(workspace?.name || "R").slice(0, 1).toUpperCase()}
+            </span>
             <select
               aria-label="Switch workspace"
               value={wid}
@@ -217,7 +248,7 @@ export default function Home() {
                 setWid(e.target.value);
                 setView("inbox");
               }}
-              className="max-w-52 font-medium"
+              className="workspace-select"
             >
               {!workspaces.length && <option>No workspace</option>}
               {workspaces.map((w) => (
@@ -257,24 +288,23 @@ export default function Home() {
             </Button>
           </div>
         </header>
-        <div className="px-4 py-6 md:px-8">
-          <div className="flex items-start justify-between gap-4 mb-6">
+        <div
+          className={`workspace-content ${view === "inbox" && workspace ? "inbox-page" : ""}`}
+        >
+          <div className="page-heading">
             <div>
-              <p className="text-xs font-medium uppercase tracking-[.15em] text-muted-foreground mb-2">
-                Customer conversations, together
-              </p>
-              <h1 className="text-3xl font-semibold">
+              <h1 className="text-[22px] font-semibold tracking-tight">
                 {view === "inbox"
                   ? "Shared inbox"
                   : view === "automation"
                     ? "Automation studio"
                     : "Your workspace"}
               </h1>
-              <p className="text-sm text-muted-foreground mt-2">
+              <p className="text-xs text-muted-foreground mt-1.5">
                 {view === "inbox"
-                  ? "A little more personal. A lot more organized."
+                  ? "Every conversation. One connected team."
                   : view === "automation"
-                    ? "Give every customer a warm welcome, then bring in your team."
+                    ? "Build helpful conversations, from first hello to human handover."
                     : "Set up your business, invite teammates and connect WhatsApp."}
               </p>
             </div>
@@ -462,48 +492,51 @@ function Auth({ onAuth }: { onAuth: (u: User) => void }) {
   }
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
-      <section className="hidden lg:flex bg-[#173f30] text-white p-16 flex-col justify-between">
+      <section className="auth-showcase hidden lg:flex flex-col justify-between">
         <div className="flex gap-3 items-center text-2xl font-semibold">
           <MessageCircle /> Relay.
         </div>
         <div>
-          <Badge className="bg-white/10 text-emerald-100 border-white/20 mb-6">
-            BUILT FOR HUMAN CONNECTION
+          <Badge
+            variant="outline"
+            className="bg-white/80 text-primary border-primary/20 mb-6 gap-1.5"
+          >
+            <Sparkles size={12} /> YOUR TEAM, BETTER CONNECTED
           </Badge>
-          <h1 className="text-5xl leading-tight max-w-lg">
-            Great conversations.
+          <h1 className="text-5xl leading-[1.12] max-w-lg tracking-tight">
+            Small messages.
             <br />
-            Happier customers.
+            <span className="text-primary">Big connections.</span>
           </h1>
-          <p className="text-emerald-100/70 mt-6 text-lg max-w-sm">
-            Your WhatsApp inbox, your whole team, and a helping hand from
-            automation.
+          <p className="text-muted-foreground mt-5 text-base leading-relaxed max-w-sm">
+            One workspace for your WhatsApp conversations, your team, and the
+            customers who count on you.
           </p>
-          <div className="mt-12 rounded-2xl bg-white/10 border border-white/10 p-6 max-w-sm">
+          <div className="auth-preview mt-9 rounded-2xl bg-white border p-6 max-w-sm">
             <div className="flex gap-3 items-center mb-5">
-              <span className="bg-emerald-200/20 p-2 rounded-full">
+              <span className="bg-accent text-primary p-2 rounded-full">
                 <Users size={19} />
               </span>
               <div>
                 <strong className="text-sm">All together now</strong>
-                <p className="text-xs text-emerald-100/60">
+                <p className="text-xs text-muted-foreground">
                   A shared space for your team
                 </p>
               </div>
             </div>
-            <div className="rounded-xl rounded-bl-none bg-white text-[#173f30] p-4 text-sm w-fit">
+            <div className="rounded-xl rounded-bl-none bg-muted p-3 text-sm w-fit">
               Hi! Can someone help with my order?
             </div>
-            <div className="rounded-xl rounded-br-none bg-emerald-200/20 p-4 text-sm ml-8 mt-3">
+            <div className="rounded-xl rounded-br-none bg-accent text-accent-foreground p-3 text-sm ml-8 mt-3">
               Of course. You’re in the right place. ✓✓
             </div>
           </div>
         </div>
-        <p className="text-xs text-emerald-100/50">
-          Thoughtful support starts with a conversation.
+        <p className="text-xs text-muted-foreground flex items-center gap-2">
+          <ShieldCheck size={15} /> Built for thoughtful customer support.
         </p>
       </section>
-      <section className="flex items-center justify-center p-6">
+      <section className="auth-form flex items-center justify-center p-6 bg-white">
         <div className="w-full max-w-sm">
           <div className="lg:hidden mb-10 flex gap-2 items-center font-bold text-2xl text-primary">
             <MessageCircle />
@@ -673,7 +706,7 @@ function FakeMessage({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline">
+        <Button variant="outline" aria-label="Simulate message">
           <Plus size={15} />
           <span className="hidden sm:inline">Simulate message</span>
         </Button>
@@ -763,7 +796,9 @@ function WorkspaceSettings({
       <Card>
         <CardHeader>
           <div className="flex gap-3 items-center">
-            <Building2 size={19} className="text-primary" />
+            <span className="settings-icon">
+              <Building2 size={19} />
+            </span>
             <CardTitle>1. Your business</CardTitle>
             {workspace.profile.business && (
               <Check size={16} className="ml-auto text-primary" />
@@ -820,7 +855,9 @@ function WorkspaceSettings({
       <Card>
         <CardHeader>
           <div className="flex gap-3 items-center">
-            <Users size={19} className="text-primary" />
+            <span className="settings-icon">
+              <Users size={19} />
+            </span>
             <CardTitle>2. Bring your team</CardTitle>
           </div>
           <CardDescription>
@@ -898,7 +935,9 @@ function WorkspaceSettings({
       <Card className="xl:col-span-2">
         <CardHeader>
           <div className="flex gap-3 items-center">
-            <MessageCircle size={19} className="text-primary" />
+            <span className="settings-icon">
+              <MessageCircle size={19} />
+            </span>
             <CardTitle>3. Connect WhatsApp</CardTitle>
             <Badge className="ml-auto" variant="secondary">
               {connection?.status || "Loading…"}

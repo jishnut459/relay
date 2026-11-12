@@ -10,6 +10,9 @@ import {
   UserRound,
   History,
   Search,
+  ContactRound,
+  MessageCircle,
+  CircleCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -170,11 +173,11 @@ export function Inbox({
     });
   return (
     <section
-      className={`inbox-grid ${selected ? "selected" : ""} rounded-xl border bg-white overflow-hidden shadow-sm`}
+      className={`inbox-grid ${selected ? "selected" : ""}`}
       aria-label="Shared inbox"
     >
       <div className="thread-list border-r flex flex-col min-h-0">
-        <div className="p-4 border-b space-y-3">
+        <div className="list-toolbar p-4 border-b space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">Conversations</h2>
             <Badge variant="secondary">{conversations.length}</Badge>
@@ -239,9 +242,10 @@ export function Inbox({
                 <button
                   key={c.id}
                   onClick={() => setSelected(c.id)}
-                  className={`w-full text-left p-4 border-b flex gap-3 transition-colors hover:bg-muted/50 ${selected === c.id ? "bg-emerald-50/70 border-l-2 border-l-primary" : ""}`}
+                  className={`conversation-row ${selected === c.id ? "active" : ""}`}
+                  aria-pressed={selected === c.id}
                 >
-                  <span className="shrink-0 bg-[#edf2ed] text-primary rounded-full h-10 w-10 grid place-items-center text-sm font-semibold">
+                  <span className="customer-avatar">
                     {c.name.slice(0, 2).toUpperCase()}
                   </span>
                   <div className="min-w-0 flex-1">
@@ -319,16 +323,19 @@ export function Inbox({
           </div>
         ) : (
           <>
-            <header className="border-b p-4 flex gap-3 items-center">
+            <header className="thread-header border-b p-4 flex gap-3 items-center">
               <Button
                 variant="ghost"
                 size="icon"
-                className="md:hidden"
+                className="thread-back"
                 aria-label="Back to conversations"
                 onClick={() => setSelected("")}
               >
                 <ArrowLeft size={17} />
               </Button>
+              <span className="customer-avatar hidden sm:grid">
+                {(active?.name || "C").slice(0, 2).toUpperCase()}
+              </span>
               <div className="flex-1 min-w-0">
                 <h2 className="font-semibold truncate">
                   {active?.name || "Conversation"}
@@ -338,6 +345,27 @@ export function Inbox({
                   {active?.human ? "Human support" : "Bot available"}
                 </p>
               </div>
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Contact details"
+                    className="contact-details-trigger"
+                  >
+                    <ContactRound size={17} />
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Contact details</DialogTitle>
+                    <DialogDescription>
+                      Customer and conversation overview.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <ContactDetails conversation={active} members={members} />
+                </DialogContent>
+              </Dialog>
               <Dialog>
                 <DialogTrigger asChild>
                   <Button
@@ -466,7 +494,7 @@ export function Inbox({
             </form>
             <div
               ref={messageArea}
-              className="conversation-scroll flex-1 p-5 space-y-4 bg-[#f8faf8]"
+              className="message-timeline conversation-scroll flex-1 p-5 space-y-4"
               aria-label="Message history"
               aria-live="polite"
             >
@@ -503,7 +531,7 @@ export function Inbox({
                   className={`flex ${m.direction === "inbound" ? "justify-start" : "justify-end"}`}
                 >
                   <div
-                    className={`bubble text-sm border ${m.direction === "inbound" ? "bg-white" : m.direction === "note" ? "bg-amber-50 border-amber-200" : "bg-[#e5f2e8] border-[#d4e8d9]"}`}
+                    className={`bubble text-sm border ${m.direction === "inbound" ? "bubble-inbound" : m.direction === "note" ? "bubble-note" : "bubble-outbound"}`}
                   >
                     {m.direction === "note" && (
                       <p className="text-[10px] font-semibold text-amber-700 mb-1">
@@ -555,7 +583,9 @@ export function Inbox({
                 </div>
               ))}
             </div>
-            <div className="p-4 border-t">
+            <div
+              className={`message-composer p-4 border-t ${note ? "note-mode" : ""}`}
+            >
               <div className="flex gap-2 mb-3">
                 <Button
                   variant={note ? "ghost" : "secondary"}
@@ -695,6 +725,86 @@ export function Inbox({
           </p>
         )}
       </div>
+      <aside className="contact-panel" aria-label="Customer overview">
+        <div className="px-5 py-4 border-b text-xs font-semibold flex gap-2 items-center">
+          <ContactRound size={15} /> Contact details
+        </div>
+        {active && selected ? (
+          <ContactDetails conversation={active} members={members} />
+        ) : (
+          <div className="p-6 text-center text-xs text-muted-foreground">
+            <ContactRound size={28} className="mx-auto mb-3 opacity-40" />
+            <p>Select a conversation to see customer details.</p>
+          </div>
+        )}
+      </aside>
     </section>
+  );
+}
+
+function ContactDetails({
+  conversation: c,
+  members,
+}: {
+  conversation: Conversation | undefined;
+  members: Member[];
+}) {
+  if (!c) return null;
+  return (
+    <div className="contact-overview">
+      <div className="text-center border-b pb-6">
+        <span className="customer-avatar mx-auto size-14! text-lg! mb-3">
+          {c.name.slice(0, 2).toUpperCase()}
+        </span>
+        <h3 className="text-sm font-semibold break-words">{c.name}</h3>
+        <p className="text-xs text-muted-foreground mt-1.5">+{c.phone}</p>
+        <Badge variant="secondary" className="mt-3 gap-1.5 text-[10px]">
+          <MessageCircle size={11} /> WhatsApp
+        </Badge>
+      </div>
+      <div className="space-y-5 pt-5">
+        <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
+          Conversation
+        </p>
+        <dl className="contact-facts">
+          <dt>Status</dt>
+          <dd className="capitalize flex gap-1.5 items-center">
+            <CircleCheck size={13} className="text-primary" />
+            {c.status}
+          </dd>
+          <dt>Support</dt>
+          <dd>{c.human ? "Human support" : "Automation"}</dd>
+          <dt>Assigned to</dt>
+          <dd className="break-all">
+            {members.find((m) => m.id === c.assigned_to)?.email || "Unassigned"}
+          </dd>
+          <dt>Last message</dt>
+          <dd>
+            {new Date(c.last_inbound).toLocaleDateString(undefined, {
+              month: "short",
+              day: "numeric",
+            })}
+          </dd>
+        </dl>
+        <div className="border-t pt-5">
+          <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-3">
+            Tags
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {c.tags.length ? (
+              c.tags.map((t) => (
+                <Badge key={t} variant="outline" className="text-[10px]">
+                  {t}
+                </Badge>
+              ))
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                No tags added
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
