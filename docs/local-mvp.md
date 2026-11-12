@@ -17,6 +17,9 @@ to loopback. This Compose configuration explicitly selects local simulation mode
 
 1. Create an account with a 12–72 byte password, then create a workspace.
 2. Open Workspace, save a business profile/timezone, and connect simulated WhatsApp.
+   Expand **Prepare a real WhatsApp connection** to review the credential-free
+   account/service checklist. Local mode keeps real credentials disabled; no
+   Meta request is sent when viewing the checklist.
 3. Invite an agent. Open the invitation in Mailpit. Register/sign in using the
    invited address in another browser session, then accept the single-use link.
    Use a separate browser profile or an incognito window for the agent: ordinary

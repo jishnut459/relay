@@ -41,9 +41,11 @@ import {
   type Workspace,
   type Connection,
   type Member,
+  type MetaSetup,
 } from "@/lib/api";
 import { Inbox } from "@/components/inbox";
 import { Automation } from "@/components/automation";
+import { MetaPreparation } from "@/components/meta-preparation";
 
 type Run = (fn: () => Promise<void>) => Promise<void>;
 function notifySessionChange() {
@@ -791,6 +793,22 @@ function WorkspaceSettings({
 }) {
   const [notice, setNotice] = useState("");
   const admin = workspace.role !== "agent";
+  const [setup, setSetup] = useState<MetaSetup | null>(null),
+    [setupError, setSetupError] = useState("");
+  useEffect(() => {
+    if (!admin) return;
+    let current = true;
+    api<MetaSetup>(`${base}/connection/setup`)
+      .then((value) => {
+        if (current) setSetup(value);
+      })
+      .catch((e) => {
+        if (current) setSetupError(e.message);
+      });
+    return () => {
+      current = false;
+    };
+  }, [base, admin]);
   return (
     <div className="grid xl:grid-cols-2 gap-6 max-w-6xl">
       <Card>
@@ -994,12 +1012,22 @@ function WorkspaceSettings({
               Connect simulated WhatsApp
             </Button>
           ) : (
-            connection && (
+            connection &&
+            (admin && !setup?.ready ? (
+              <p className="rounded-lg border bg-muted p-4 text-sm">
+                {setupError
+                  ? "Service configuration could not be checked."
+                  : setup
+                    ? "Live connection isn’t ready yet. Review the setup checklist below before entering credentials."
+                    : "Checking live connection setup…"}
+              </p>
+            ) : (
               <form
                 className="grid md:grid-cols-2 gap-4"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  const d = new FormData(e.currentTarget);
+                  const form = e.currentTarget,
+                    d = new FormData(form);
                   run(async () => {
                     await api(`${base}/connection`, "PUT", {
                       mode: "live",
@@ -1008,16 +1036,31 @@ function WorkspaceSettings({
                       token: d.get("token"),
                     });
                     await refresh();
+                    form.reset();
                   });
                 }}
               >
                 <label className="space-y-2">
                   Phone number ID
-                  <Input name="phone" required disabled={!admin} />
+                  <Input
+                    name="phone"
+                    required
+                    disabled={!admin}
+                    inputMode="numeric"
+                    pattern="[0-9]{1,40}"
+                    maxLength={40}
+                  />
                 </label>
                 <label className="space-y-2">
                   WhatsApp business account ID
-                  <Input name="waba" required disabled={!admin} />
+                  <Input
+                    name="waba"
+                    required
+                    disabled={!admin}
+                    inputMode="numeric"
+                    pattern="[0-9]{1,40}"
+                    maxLength={40}
+                  />
                 </label>
                 <label className="space-y-2 md:col-span-2">
                   System user access token
@@ -1027,6 +1070,8 @@ function WorkspaceSettings({
                     required
                     disabled={!admin}
                     autoComplete="off"
+                    minLength={20}
+                    maxLength={4096}
                   />
                 </label>
                 <div>
@@ -1035,7 +1080,14 @@ function WorkspaceSettings({
                   </Button>
                 </div>
               </form>
-            )
+            ))
+          )}
+          {admin && connection && (
+            <MetaPreparation
+              setup={setup}
+              error={setupError}
+              local={connection.local}
+            />
           )}
           <p className="text-xs text-muted-foreground">
             Your business owns its Meta account. Live Meta usage charges are

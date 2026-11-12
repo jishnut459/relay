@@ -92,6 +92,7 @@ func (s *Server) Register(m *http.ServeMux) {
 	s.route(m, "PATCH /api/v1/workspaces/{workspace}/availability", false, s.availability)
 	s.route(m, "POST /api/v1/workspaces/{workspace}/invitations", true, s.invite)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/connection", false, s.connection)
+	s.route(m, "GET /api/v1/workspaces/{workspace}/connection/setup", true, s.setup)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/templates", false, s.templates)
 	s.route(m, "PUT /api/v1/workspaces/{workspace}/connection", true, s.connect)
 	s.route(m, "DELETE /api/v1/workspaces/{workspace}/connection", true, s.disconnect)

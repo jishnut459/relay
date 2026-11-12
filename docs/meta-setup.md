@@ -27,9 +27,26 @@ Set the following on the API and every worker using the same values:
 
 The local Compose file deliberately hardcodes local mode. Use a separate environment
 configuration for live acceptance. Never paste live credentials into that local demo.
+Owners/admins can open **Workspace → Prepare a real WhatsApp connection** without
+credentials. The checklist reports service configuration only: HTTPS origin,
+credential encryption, app secret, webhook verification token and explicit Graph
+version. It never calls Meta or returns secret values. Local mode cannot be ready
+for live credentials. A configured Graph version must still be checked for current
+Meta support; the checklist validates its format, not its lifecycle.
+
 The Workspace screen accepts phone number ID, WABA ID and access token in non-local
-mode. The backend verifies the phone, subscribes the WABA, encrypts the token using
-AES-GCM and returns only connection metadata. Disconnect erases the token and blocks
+mode once server configuration is ready. The backend checks the selected WABA's
+phone-number list before subscribing it, requires `success: true` from the
+subscription call, encrypts the token using AES-GCM and returns only connection
+metadata. Pagination is bounded to ten pages of 100 phones with a 30-second overall
+deadline. Cursors are encoded and used against the fixed Graph host; arbitrary
+provider next URLs are never followed. Failure leaves an existing connection intact.
+An account/token/permission rejection returns 422, incomplete service setup or
+another workspace's phone association returns 409, an unconfirmed subscription
+returns 502, and transient/rate-limit errors return 503 (Retry-After for rate limits).
+Raw provider bodies and tokens are not included in these responses.
+
+Disconnect erases the token and blocks
 future sends/events locally. It does not remove the app from Meta's WABA subscription;
 manage that subscription in Meta when decommissioning an account.
 
@@ -61,3 +78,12 @@ download of provider media is not included in the local acceptance journey.
 No real outbound message or account verification was performed in local development.
 Meta documentation endpoints returned rate limits during implementation, so the
 current app-review/onboarding requirements must be rechecked during live acceptance.
+
+Credential-free contract tests cover success, pagination, wrong-account phones,
+expired tokens/permissions, provider throttling/timeouts, malformed responses and
+failed subscriptions. Disposable PostgreSQL tests verify roles, workspace isolation,
+encrypted token persistence, unchanged credentials after failure, and rejection of
+live credentials locally. The endpoint shapes are cross-checked against Meta's
+[official Cloud API collection](https://www.postman.com/meta/whatsapp-business-platform/documentation/wlk6lh4/whatsapp-cloud-api?entity=folder-3880d23a-495c-4c5e-9146-2d9db8afb629).
+These are mocked-provider tests; they do not certify live account eligibility or
+replace Meta Embedded Signup acceptance. Hosted signup is not implemented yet.

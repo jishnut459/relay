@@ -108,9 +108,43 @@ Both Chromium journeys passed locally in 21.3s, including desktop customer panel
 tablet/mobile no-overflow and mobile contact-dialog open/close. Seven screenshots
 (sign-in, workspace, automation, desktop/tablet/mobile inbox and mobile contact)
 were inspected and copied to ignored `artifacts/modern-ui/`. Required Go tests/vet,
-frontend unit tests/typecheck/lint and Docker production build passed. Finish this
-branch's PR/CI/merge before moving to the next product feature. The local stack
+frontend unit tests/typecheck/lint and Docker production build passed. PR #87
+merged at `8946ff389e4318b79a983f1580366fd09a3aa8fd` after Verify run 140
+(`43299856675`) passed. The local stack
 already serves the new UI; demo accounts/workspace are retained.
+
+## Credential-free Meta preparation checkpoint
+
+The user wants continued integration work without a Meta business account yet,
+and explicitly requested a verified commit/PR/merge before context limits.
+Branch: `feat/meta-connection-readiness`.
+
+- Added owner/admin-only `GET /connection/setup`: configuration booleans, no
+  secrets or Meta calls. Local mode never advertises live eligibility.
+- Workspace includes a credential-free account/service preparation checklist.
+  Live credential fields are gated on service readiness, bounded and cleared
+  after successful connection. Agent access remains restricted.
+- Live connection now enumerates the selected WABA's phones before subscribing,
+  follows encoded cursors only against the fixed Graph host, caps pagination at
+  ten pages and total verification at 30 seconds, and requires `success: true`.
+- Invalid token/account/permissions, throttling, malformed responses, provider
+  outages and phone ownership conflicts produce bounded, redacted errors. Failed
+  reconnection preserves encrypted credentials. No schema/dependency changes.
+- Mock-provider contracts and disposable PostgreSQL tests cover the above plus
+  role/workspace isolation and local-mode rejection. Full Go tests/vet, frontend
+  unit tests/typecheck/lint, OpenAPI lint and Docker production build passed.
+  Both Chromium journeys passed in 22.9s, including the local preparation
+  checklist and absence of live credential inputs. The readiness screenshot was
+  inspected and API/frontend smoke passed. CI/merge are the final checkpoint gates.
+
+Remaining after this checkpoint: hosted Meta Embedded Signup (SDK launch,
+workspace-bound expiring single-use completion state, server-side code exchange,
+verified account/phone registration, cancellation/retry UX and mocked contracts),
+then real Meta app/permissions/webhook/message acceptance when credentials exist.
+Do not implement an outdated SDK contract from memory: current official developer
+documentation returned 429 during this session. Credential-connection endpoints
+were cross-checked against Meta's official Postman collection. No real tokens,
+business account, external messages or production deployment were used.
 
 ## Remaining work beyond the local demo
 
