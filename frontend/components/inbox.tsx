@@ -1,0 +1,700 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  CheckCheck,
+  Inbox as InboxIcon,
+  Paperclip,
+  Send,
+  StickyNote,
+  UserRound,
+  History,
+  Search,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  api,
+  type User,
+  type Member,
+  type Conversation,
+  type Message,
+} from "@/lib/api";
+type Run = (f: () => Promise<void>) => Promise<void>;
+export function Inbox({
+  base,
+  user,
+  members,
+  revision,
+  connected,
+  run,
+  busy,
+}: {
+  base: string;
+  user: User;
+  members: Member[];
+  revision: number;
+  connected: boolean;
+  run: Run;
+  busy: boolean;
+}) {
+  const [conversations, setConversations] = useState<Conversation[]>([]),
+    [selected, setSelected] = useState(""),
+    [messages, setMessages] = useState<Message[]>([]),
+    [filter, setFilter] = useState("open"),
+    [assigned, setAssigned] = useState(""),
+    [search, setSearch] = useState(""),
+    [loading, setLoading] = useState(true),
+    [loadingMessages, setLoadingMessages] = useState(false),
+    [body, setBody] = useState(""),
+    [note, setNote] = useState(false),
+    [media, setMedia] = useState(""),
+    [hasMore, setHasMore] = useState(false),
+    [hasMoreConversations, setHasMoreConversations] = useState(false),
+    [loadError, setLoadError] = useState(""),
+    [audit, setAudit] = useState<
+      { id: number; action: string; created_at: string }[]
+    >([]),
+    [tag, setTag] = useState("");
+  const [templates, setTemplates] = useState<
+      { name: string; language: string; body: string }[]
+    >([]),
+    [template, setTemplate] = useState<{
+      name: string;
+      language: string;
+      body: string;
+    } | null>(null);
+  useEffect(() => {
+    if (connected)
+      api<{ name: string; language: string; body: string }[]>(
+        `${base}/templates`,
+      )
+        .then(setTemplates)
+        .catch((e) => setLoadError(e.message));
+    else setTemplates([]);
+  }, [base, connected]);
+  const [activeSnapshot, setActiveSnapshot] = useState<Conversation | null>(
+    null,
+  );
+  useEffect(() => {
+    const c = conversations.find((c) => c.id === selected);
+    if (c) setActiveSnapshot(c);
+  }, [conversations, selected]);
+  const active =
+      conversations.find((c) => c.id === selected) ||
+      (activeSnapshot?.id === selected ? activeSnapshot : undefined),
+    path = `${base}/conversations/${selected}`;
+  const messageArea = useRef<HTMLDivElement>(null);
+  const latestMessage = messages[0]?.id;
+  useEffect(() => {
+    if (messageArea.current)
+      messageArea.current.scrollTop = messageArea.current.scrollHeight;
+    if (selected && latestMessage)
+      api(path, "PATCH", { read: true }).catch((e) => setLoadError(e.message));
+  }, [selected, latestMessage, path]);
+  const load = useCallback(async () => {
+    try {
+      setLoadError("");
+      const cs = await api<Conversation[]>(
+        `${base}/conversations?status=${filter}&assigned=${assigned}&limit=50`,
+      );
+      setConversations(cs);
+      setHasMoreConversations(cs.length === 50);
+    } catch (e) {
+      setLoadError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, [base, filter, assigned]);
+  const loadMessages = useCallback(async () => {
+    if (!selected) return;
+    const ms = await api<Message[]>(
+      `${base}/conversations/${selected}/messages?limit=50`,
+    );
+    setMessages((old) =>
+      [...new Map([...old, ...ms].map((m) => [m.id, m])).values()].sort(
+        (a, b) => b.position - a.position,
+      ),
+    );
+    setHasMore(ms.length === 50);
+  }, [selected, base]);
+  useEffect(() => {
+    load();
+  }, [load, revision]);
+  useEffect(() => {
+    if (selected) loadMessages().catch((e) => setLoadError(e.message));
+  }, [loadMessages, revision, selected]);
+  useEffect(() => {
+    setMessages([]);
+    setBody("");
+    setMedia("");
+    setTemplate(null);
+    setTag("");
+    if (selected) {
+      setLoadingMessages(true);
+      api(`${base}/conversations/${selected}`, "PATCH", { read: true })
+        .then(() => load())
+        .catch((e) => setLoadError(e.message));
+      api<Message[]>(`${base}/conversations/${selected}/messages?limit=50`)
+        .then((ms) => {
+          setMessages(ms);
+          setHasMore(ms.length === 50);
+        })
+        .catch((e) => setLoadError(e.message))
+        .finally(() => setLoadingMessages(false));
+    }
+  }, [selected, base, load]);
+  const update = (data: {
+    status?: string;
+    assigned_to?: string;
+    tags?: string[];
+    auto?: boolean;
+    takeover?: boolean;
+  }) =>
+    run(async () => {
+      await api(path, "PATCH", data);
+      if (data.status)
+        setActiveSnapshot((c) => (c ? { ...c, status: data.status! } : c));
+      await load();
+    });
+  return (
+    <section
+      className={`inbox-grid ${selected ? "selected" : ""} rounded-xl border bg-white overflow-hidden shadow-sm`}
+      aria-label="Shared inbox"
+    >
+      <div className="thread-list border-r flex flex-col min-h-0">
+        <div className="p-4 border-b space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold">Conversations</h2>
+            <Badge variant="secondary">{conversations.length}</Badge>
+          </div>
+          <div className="relative">
+            <Search
+              size={15}
+              className="absolute left-3 top-3 text-muted-foreground"
+            />
+            <Input
+              aria-label="Search conversations"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search this page"
+              className="pl-9"
+            />
+          </div>
+          <Tabs
+            value={filter}
+            onValueChange={(v) => {
+              setFilter(v);
+              setSelected("");
+            }}
+          >
+            <TabsList className="w-full">
+              <TabsTrigger value="open" className="flex-1">
+                Open
+              </TabsTrigger>
+              <TabsTrigger value="closed" className="flex-1">
+                Closed
+              </TabsTrigger>
+              <TabsTrigger value="" className="flex-1">
+                All
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <select
+            aria-label="Filter assignment"
+            className="w-full"
+            value={assigned}
+            onChange={(e) => {
+              setAssigned(e.target.value);
+              setSelected("");
+            }}
+          >
+            <option value="">All teammates</option>
+            <option value="me">Assigned to me</option>
+            <option value="unassigned">Unassigned</option>
+          </select>
+        </div>
+        <div className="conversation-scroll flex-1">
+          {loading ? (
+            <p className="p-6 text-sm text-muted-foreground">
+              Loading conversations…
+            </p>
+          ) : (
+            conversations
+              .filter((c) =>
+                (c.name + c.phone).toLowerCase().includes(search.toLowerCase()),
+              )
+              .map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => setSelected(c.id)}
+                  className={`w-full text-left p-4 border-b flex gap-3 transition-colors hover:bg-muted/50 ${selected === c.id ? "bg-emerald-50/70 border-l-2 border-l-primary" : ""}`}
+                >
+                  <span className="shrink-0 bg-[#edf2ed] text-primary rounded-full h-10 w-10 grid place-items-center text-sm font-semibold">
+                    {c.name.slice(0, 2).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="font-medium text-sm truncate">
+                        {c.name}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground">
+                        {new Date(c.updated_at).toLocaleTimeString([], {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground truncate mt-1.5">
+                      {c.preview}
+                    </p>
+                    <div className="mt-2 flex items-center gap-2">
+                      <span className="text-[10px] text-muted-foreground">
+                        {c.human ? "Team conversation" : "Automation ready"}
+                      </span>
+                      {c.unread > 0 && (
+                        <span className="ml-auto text-[10px] bg-primary text-white rounded-full px-1.5">
+                          {c.unread}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </button>
+              ))
+          )}
+          {!loading && !conversations.length && (
+            <div className="p-8 text-center text-sm text-muted-foreground">
+              <InboxIcon className="mx-auto mb-3" size={26} />
+              <p>No conversations here yet.</p>
+              <p className="mt-2 text-xs">
+                {connected
+                  ? "Simulate a message to start your first conversation."
+                  : "Connect WhatsApp in Workspace to get started."}
+              </p>
+            </div>
+          )}
+          {hasMoreConversations && (
+            <Button
+              variant="ghost"
+              className="w-full"
+              onClick={() =>
+                run(async () => {
+                  const more = await api<Conversation[]>(
+                    `${base}/conversations?status=${filter}&assigned=${assigned}&limit=50&before=${conversations.at(-1)?.id}`,
+                  );
+                  setConversations((old) => [...old, ...more]);
+                  setHasMoreConversations(more.length === 50);
+                })
+              }
+            >
+              Load more conversations
+            </Button>
+          )}
+        </div>
+      </div>
+      <div className="thread-detail flex flex-col min-h-0 min-w-0">
+        {!selected ? (
+          <div className="flex flex-1 flex-col justify-center items-center text-center p-8">
+            <div className="bg-muted rounded-2xl p-5 mb-5">
+              <InboxIcon size={32} className="text-primary" />
+            </div>
+            <h3 className="font-semibold text-lg">
+              A good conversation starts here
+            </h3>
+            <p className="text-sm text-muted-foreground mt-2 max-w-xs">
+              Choose a customer on the left to see their messages and lend a
+              hand.
+            </p>
+          </div>
+        ) : (
+          <>
+            <header className="border-b p-4 flex gap-3 items-center">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="md:hidden"
+                aria-label="Back to conversations"
+                onClick={() => setSelected("")}
+              >
+                <ArrowLeft size={17} />
+              </Button>
+              <div className="flex-1 min-w-0">
+                <h2 className="font-semibold truncate">
+                  {active?.name || "Conversation"}
+                </h2>
+                <p className="text-xs text-muted-foreground mt-1">
+                  +{active?.phone} ·{" "}
+                  {active?.human ? "Human support" : "Bot available"}
+                </p>
+              </div>
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Conversation history"
+                    onClick={() =>
+                      run(async () => setAudit(await api(`${path}/audit`)))
+                    }
+                  >
+                    <History size={17} />
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Conversation history</DialogTitle>
+                    <DialogDescription>
+                      Assignment, status and message activity.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="max-h-96 overflow-auto space-y-3">
+                    {audit.map((a) => (
+                      <div key={a.id} className="text-xs border-b pb-3">
+                        <p className="break-all">{a.action}</p>
+                        <p className="text-muted-foreground mt-1">
+                          {new Date(a.created_at).toLocaleString()}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </DialogContent>
+              </Dialog>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  update({
+                    status: active?.status === "closed" ? "open" : "closed",
+                  })
+                }
+              >
+                {active?.status === "closed" ? "Reopen" : "Close"}
+              </Button>
+            </header>
+            <div className="p-3 border-b flex flex-wrap items-center gap-2 bg-muted/30">
+              <UserRound size={14} className="text-muted-foreground" />
+              <select
+                aria-label="Assign agent"
+                value={active?.assigned_to || ""}
+                onChange={(e) => update({ assigned_to: e.target.value })}
+                className="max-w-44 py-1 text-xs"
+              >
+                <option value="">Unassigned</option>
+                {members.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.id === user.id ? "You" : m.email}
+                    {m.available ? "" : " (away)"}
+                  </option>
+                ))}
+              </select>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => update({ auto: true })}
+              >
+                Auto assign
+              </Button>
+              {!active?.human && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    update({ takeover: true, assigned_to: user.id })
+                  }
+                >
+                  Take over
+                </Button>
+              )}
+              <div className="ml-auto flex gap-1">
+                {active?.tags.map((t) => (
+                  <Badge
+                    variant="secondary"
+                    key={t}
+                    className="cursor-pointer"
+                    onClick={() =>
+                      update({ tags: active.tags.filter((x) => x !== t) })
+                    }
+                  >
+                    {t} ×
+                  </Badge>
+                ))}
+              </div>
+            </div>
+            <form
+              className="flex gap-2 border-b px-4 py-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (tag.trim())
+                  run(async () => {
+                    await api(path, "PATCH", {
+                      tags: [...new Set([...(active?.tags || []), tag.trim()])],
+                    });
+                    setTag("");
+                    await load();
+                  });
+              }}
+            >
+              <Input
+                aria-label="Add tag"
+                placeholder="Add a tag…"
+                className="h-7 text-xs max-w-40"
+                value={tag}
+                onChange={(e) => setTag(e.target.value)}
+                maxLength={40}
+              />
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7"
+                disabled={busy || !tag.trim()}
+              >
+                Add tag
+              </Button>
+            </form>
+            <div
+              ref={messageArea}
+              className="conversation-scroll flex-1 p-5 space-y-4 bg-[#f8faf8]"
+              aria-label="Message history"
+              aria-live="polite"
+            >
+              {hasMore && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      const older = await api<Message[]>(
+                        `${path}/messages?limit=50&before=${messages.at(-1)?.id}`,
+                      );
+                      setMessages((old) => [
+                        ...new Map(
+                          [...old, ...older].map((m) => [m.id, m]),
+                        ).values(),
+                      ]);
+                      setHasMore(older.length === 50);
+                    })
+                  }
+                >
+                  Load earlier messages
+                </Button>
+              )}
+              {loadingMessages && (
+                <p className="text-xs text-muted-foreground">
+                  Loading messages…
+                </p>
+              )}
+              {[...messages].reverse().map((m) => (
+                <div
+                  key={m.id}
+                  className={`flex ${m.direction === "inbound" ? "justify-start" : "justify-end"}`}
+                >
+                  <div
+                    className={`bubble text-sm border ${m.direction === "inbound" ? "bg-white" : m.direction === "note" ? "bg-amber-50 border-amber-200" : "bg-[#e5f2e8] border-[#d4e8d9]"}`}
+                  >
+                    {m.direction === "note" && (
+                      <p className="text-[10px] font-semibold text-amber-700 mb-1">
+                        PRIVATE NOTE
+                      </p>
+                    )}
+                    {m.body}
+                    {m.media_id && (
+                      <a
+                        className="flex items-center gap-2 underline text-primary my-2"
+                        href={`/api/v1${base}/media/${m.media_id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Paperclip size={13} />
+                        Attachment
+                      </a>
+                    )}
+                    <div className="flex items-center justify-end gap-2 mt-2 text-[10px] text-muted-foreground">
+                      <time>
+                        {new Date(m.created_at).toLocaleTimeString([], {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </time>
+                      {m.direction === "outbound" && (
+                        <span
+                          className={m.state === "failed" ? "text-red-700" : ""}
+                        >
+                          {m.state === "read" && (
+                            <CheckCheck
+                              size={12}
+                              className="inline mr-1 text-primary"
+                            />
+                          )}
+                          {m.state}
+                        </span>
+                      )}
+                    </div>
+                    {m.failure && (
+                      <p className="text-xs text-red-700 mt-2">
+                        {m.failure}
+                        {m.state === "retrying"
+                          ? " · Retrying automatically"
+                          : " · Send a new reply to try again"}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="p-4 border-t">
+              <div className="flex gap-2 mb-3">
+                <Button
+                  variant={note ? "ghost" : "secondary"}
+                  size="sm"
+                  onClick={() => setNote(false)}
+                >
+                  Reply
+                </Button>
+                <Button
+                  variant={note ? "secondary" : "ghost"}
+                  size="sm"
+                  onClick={() => {
+                    setNote(true);
+                    setTemplate(null);
+                    setBody("");
+                  }}
+                >
+                  <StickyNote size={13} />
+                  Private note
+                </Button>
+                <label className="ml-auto text-xs flex gap-2 items-center cursor-pointer text-muted-foreground">
+                  <Paperclip size={15} />
+                  <span className="hidden sm:inline">Attach</span>
+                  <input
+                    aria-label="Attach file"
+                    type="file"
+                    className="sr-only"
+                    accept="image/png,image/jpeg,application/pdf"
+                    disabled={busy}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f)
+                        run(async () => {
+                          const res = await fetch(`/api/v1${base}/media`, {
+                            method: "POST",
+                            headers: { "Content-Type": f.type, "X-CSRF": "1" },
+                            body: f,
+                          });
+                          if (!res.ok)
+                            throw new Error((await res.json()).detail);
+                          setMedia((await res.json()).id);
+                        });
+                    }}
+                  />
+                </label>
+              </div>
+              {media && (
+                <div className="mb-2 text-xs text-primary">
+                  Attachment ready{" "}
+                  <button onClick={() => setMedia("")}>× Remove</button>
+                </div>
+              )}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  run(async () => {
+                    await api(`${path}/messages`, "POST", {
+                      body,
+                      media_id: media,
+                      note,
+                      template: template?.name || "",
+                      language: template?.language || "",
+                      client_key: crypto.randomUUID(),
+                    });
+                    setBody("");
+                    setMedia("");
+                    setTemplate(null);
+                    await loadMessages();
+                    await load();
+                  });
+                }}
+              >
+                {!note && templates.length > 0 && (
+                  <select
+                    aria-label="Approved template"
+                    className="mb-3 w-full text-xs"
+                    value={template?.name || ""}
+                    onChange={(e) => {
+                      const t =
+                        templates.find((t) => t.name === e.target.value) ||
+                        null;
+                      setTemplate(t);
+                      setBody(t?.body || "");
+                      setMedia("");
+                    }}
+                  >
+                    <option value="">Free-form reply</option>
+                    {templates.map((t) => (
+                      <option key={t.name + t.language} value={t.name}>
+                        {t.name} ({t.language}) · approved template
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <Textarea
+                  readOnly={!!template && !note}
+                  aria-label={note ? "Private note" : "Reply message"}
+                  placeholder={
+                    note
+                      ? "Leave a note for your teammates…"
+                      : "Write a thoughtful reply…"
+                  }
+                  value={body}
+                  onChange={(e) => setBody(e.target.value)}
+                  maxLength={4096}
+                  className={note ? "bg-amber-50" : ""}
+                />
+                <div className="flex justify-between items-center gap-3 mt-3">
+                  <p className="text-[10px] text-muted-foreground">
+                    {!connected && !note
+                      ? "WhatsApp is disconnected"
+                      : note
+                        ? "Only your team can see this"
+                        : "Free-form replies are available within 24 hours of the last customer message."}
+                  </p>
+                  <Button
+                    type="submit"
+                    disabled={
+                      busy || (!body.trim() && !media) || (!connected && !note)
+                    }
+                    size="sm"
+                  >
+                    {note ? "Add note" : "Send reply"}
+                    <Send size={13} />
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </>
+        )}
+        {loadError && (
+          <p role="alert" className="p-4 text-sm text-red-700">
+            {loadError}
+            <Button variant="link" onClick={() => load()}>
+              Retry
+            </Button>
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}

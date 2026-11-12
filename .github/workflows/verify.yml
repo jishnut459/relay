@@ -63,6 +63,24 @@ jobs:
           docker compose ps
           docker compose logs --no-color
           exit 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Install browser acceptance dependencies
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Browser acceptance journey
+        working-directory: frontend
+        run: npm run test:e2e
+      - name: Save browser verification artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-acceptance
+          path: frontend/test-results/
+          retention-days: 7
       - name: Apply migrations and verify tenant isolation
         run: |
           docker compose --profile tools run --rm migrate up

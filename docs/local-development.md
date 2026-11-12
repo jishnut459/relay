@@ -11,7 +11,12 @@
 5. Run `docker compose ps` to inspect service health.
 6. Stop with `docker compose down`. **Do not** add `-v` unless you intend to delete local database data.
 
-The PostgreSQL database is currently provisioned but not yet used by the application. Database migrations are tracked in issue #3. The worker is a scaffold that exits immediately; it is available only through `docker compose --profile worker run --rm worker` until jobs are implemented.
+PostgreSQL persists identity, workspace, inbox and workflow data. Application migrations
+run automatically before the API starts. The API embeds River workers; the optional
+`worker` profile starts an additional durable worker process. Mailpit captures local
+invitation and reset emails at http://localhost:8025.
+
+See [the local MVP guide](local-mvp.md) for the complete demo journey, tests and recovery.
 
 All published ports bind to localhost. The default password is for local use only. Production deployments need separate secrets, TLS and hardening.
 
