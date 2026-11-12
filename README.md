@@ -97,7 +97,7 @@ sequenceDiagram
   participant Provider as Fake adapter or Meta Cloud API
   UI->>API: Reply or attachment + client idempotency key
   API->>API: Check membership, conversation, connection and policy
-  API->>DB: Persist message; enqueue outbound job in same transaction
+  API->>DB: Persist message and enqueue outbound job in same transaction
   API-->>UI: Queued message
   Q->>DB: Load message and current connection
   Q->>Provider: Send through selected adapter
