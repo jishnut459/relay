@@ -73,6 +73,21 @@ test("onboarding, bot handover and two-agent support", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Automation", exact: true }).click();
   await expect(page.getByText("Your conversation flow")).toBeVisible();
+  await expect(
+    page.locator('.react-flow__node[data-id="start"]'),
+  ).toBeVisible();
+  await expect(page.locator('.react-flow__node[data-id="menu"]')).toBeVisible();
+  await expect(page.locator(".react-flow__edge")).toHaveCount(4);
+  await page.screenshot({
+    path: "test-results/automation-desktop.png",
+    fullPage: true,
+  });
+  await page.getByLabel("Starter template").selectOption("hours");
+  await expect(
+    page.locator('.react-flow__node[data-id="closed"]'),
+  ).toBeVisible();
+  await page.getByLabel("Starter template").selectOption("menu");
+  await expect(page.locator('.react-flow__node[data-id="menu"]')).toBeVisible();
   await page.getByRole("button", { name: "Publish workflow" }).click();
   await expect(page.getByRole("status")).toContainText("Workflow published");
   await page.getByRole("button", { name: "Run", exact: true }).click();
@@ -125,6 +140,42 @@ test("onboarding, bot handover and two-agent support", async ({
   await expect(page.getByLabel("Message history")).toContainText(
     "Hi, I can help with that.",
   );
+  await agent.getByLabel("Add tag").fill("follow-up");
+  await agent.getByLabel("Add tag").press("Enter");
+  await expect(page.getByText("follow-up ×", { exact: true })).toBeVisible();
+  await agent.getByLabel("Attach file").setInputFiles({
+    name: "test.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  });
+  await expect(
+    agent.getByText("Attachment ready", { exact: false }),
+  ).toBeVisible();
+  await agent.getByLabel("Reply message").fill("Here is your attachment");
+  await agent.getByRole("button", { name: "Send reply" }).click();
+  const attachment = agent
+    .getByLabel("Message history")
+    .getByRole("link", { name: "Attachment" });
+  await expect(attachment).toBeVisible();
+  const mediaResponse = await agent.request.get(
+    (await attachment.getAttribute("href"))!,
+  );
+  expect(mediaResponse.status()).toBe(200);
+  expect(mediaResponse.headers()["content-type"]).toContain("image/png");
+  for (const [body, state] of [
+    ["Testing [retry]", "read"],
+    ["Testing [fail]", "failed"],
+  ]) {
+    await agent.getByLabel("Reply message").fill(body);
+    await agent.getByRole("button", { name: "Send reply" }).click();
+    const bubble = agent.locator(".bubble").filter({ hasText: body });
+    await expect(bubble.getByText(state, { exact: true })).toBeVisible({
+      timeout: 20000,
+    });
+  }
   await agent
     .getByRole("button", { name: "Private note", exact: true })
     .click();
@@ -150,6 +201,84 @@ test("onboarding, bot handover and two-agent support", async ({
   await page.getByRole("button", { name: "Back to conversations" }).click();
   await expect(
     page.getByRole("button", { name: /Demo Customer/ }),
+  ).toBeVisible();
+  // A second tab shares cookies: logout/login there must update the first tab's
+  // identity and permissions, rather than leaving an editable owner screen.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const sibling = await page.context().newPage();
+  await sibling.goto("/");
+  await sibling.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByLabel("Work email")).toBeVisible();
+  await sibling.getByLabel("Work email").fill(agentEmail);
+  await sibling.getByLabel("Password", { exact: true }).fill(password);
+  await sibling.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(
+    page.getByText(agentEmail, { exact: true }).first(),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Automation", exact: true }).click();
+  await expect(
+    page.getByText("You have agent access.", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Publish workflow" }),
+  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Save draft" })).toBeDisabled();
+  await expect(page.getByLabel("Starter template")).toBeDisabled();
+  await expect(page.getByLabel("New node type")).toBeDisabled();
+  await expect(page.locator('.react-flow__node[data-id="menu"]')).toBeVisible();
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.getByText("Bot: Welcome!", { exact: false })).toBeVisible();
+  await sibling.close();
+  await second.close();
+});
+
+test("password reset through local email revokes sessions and changes login", async ({
+  page,
+  browser,
+  request,
+}) => {
+  const email = `reset-${Date.now()}@example.test`;
+  const replacement = "a-new-local-test-password";
+  await signup(page, email);
+  const second = await browser.newContext({
+    baseURL: process.env.E2E_URL || "http://localhost:3000",
+  });
+  const reset = await second.newPage();
+  await reset.goto("/");
+  await reset.getByRole("button", { name: "Forgot password?" }).click();
+  await reset.getByLabel("Work email").fill(email);
+  await reset.getByRole("button", { name: "Send reset link" }).click();
+  await expect(reset.getByRole("status")).toContainText(
+    "reset link is on its way",
+  );
+  const mailpit = process.env.MAILPIT_URL || "http://localhost:8025";
+  const list = await (await request.get(`${mailpit}/api/v1/messages`)).json();
+  const found = list.messages.find((m: { To: { Address: string }[] }) =>
+    m.To.some((t) => t.Address === email),
+  );
+  expect(found).toBeTruthy();
+  const mail = await (
+    await request.get(`${mailpit}/api/v1/message/${found.ID}`)
+  ).json();
+  const token = /reset=([A-Za-z0-9_-]+)/.exec(mail.Text)?.[1];
+  expect(token).toBeTruthy();
+  await reset.goto(`/?reset=${token}`);
+  await reset.getByLabel("Password", { exact: true }).fill(replacement);
+  await reset.getByRole("button", { name: "Update password" }).click();
+  await expect(reset.getByRole("status")).toContainText("Password updated");
+  // The original authenticated browser must lose its session after reset.
+  await page.reload();
+  await expect(page.getByLabel("Work email")).toBeVisible();
+  await page.getByLabel("Work email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Invalid credentials" }),
+  ).toBeVisible();
+  await page.getByLabel("Password", { exact: true }).fill(replacement);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(
+    page.getByText("Make room for great support", { exact: true }),
   ).toBeVisible();
   await second.close();
 });

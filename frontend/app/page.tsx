@@ -44,6 +44,9 @@ import { Inbox } from "@/components/inbox";
 import { Automation } from "@/components/automation";
 
 type Run = (fn: () => Promise<void>) => Promise<void>;
+function notifySessionChange() {
+  window.dispatchEvent(new Event("relay-session-change"));
+}
 export default function Home() {
   const [user, setUser] = useState<User | null>(null),
     [loading, setLoading] = useState(true),
@@ -80,6 +83,18 @@ export default function Home() {
           ws[0]?.id ||
           "",
     );
+  }, []);
+  useEffect(() => {
+    // Tabs share the session cookie. Reload peers after login/logout so an old
+    // owner screen cannot keep offering actions under a new agent session.
+    const channel = new BroadcastChannel("relay-session");
+    channel.onmessage = () => location.reload();
+    const notifyPeers = () => channel.postMessage("changed");
+    window.addEventListener("relay-session-change", notifyPeers);
+    return () => {
+      window.removeEventListener("relay-session-change", notifyPeers);
+      channel.close();
+    };
   }, []);
   useEffect(() => {
     setInvite(new URLSearchParams(location.search).get("invite") || "");
@@ -180,6 +195,7 @@ export default function Home() {
               onClick={() =>
                 run(async () => {
                   await api("/auth/logout", "POST", {});
+                  notifySessionChange();
                   setUser(null);
                   setWorkspaces([]);
                   setWid("");
@@ -230,7 +246,10 @@ export default function Home() {
               onClick={() =>
                 run(async () => {
                   await api("/auth/logout", "POST", {});
+                  notifySessionChange();
                   setUser(null);
+                  setWorkspaces([]);
+                  setWid("");
                 })
               }
             >
@@ -351,7 +370,7 @@ export default function Home() {
             <Automation
               key={wid}
               base={base}
-              admin={workspace.role !== "agent"}
+              admin={workspace.role === "owner" || workspace.role === "admin"}
               run={run}
               busy={busy}
             />
@@ -424,6 +443,7 @@ function Auth({ onAuth }: { onAuth: (u: User) => void }) {
         );
       } else if (mode === "confirm") {
         await api("/auth/password-reset/confirm", "POST", { token, password });
+        notifySessionChange();
         history.replaceState(null, "", "/");
         setMode("login");
         setNotice("Password updated. Sign in with your new password.");
@@ -431,6 +451,7 @@ function Auth({ onAuth }: { onAuth: (u: User) => void }) {
         if (mode === "signup")
           await api("/auth/signup", "POST", { email, password });
         await api("/auth/login", "POST", { email, password });
+        notifySessionChange();
         onAuth(await api<User>("/auth/session"));
       }
     } catch (e) {

@@ -4,7 +4,6 @@ import {
   ReactFlow,
   Background,
   Controls,
-  applyNodeChanges,
   type NodeChange,
   type Connection,
   type Node as FlowNode,
@@ -122,6 +121,9 @@ export function Automation({
   busy: boolean;
 }) {
   const [graph, setGraph] = useState<Graph>(menu),
+    [measurements, setMeasurements] = useState<
+      Record<string, { width: number; height: number }>
+    >({}),
     [selected, setSelected] = useState("menu"),
     [published, setPublished] = useState<string | null>(null),
     [notice, setNotice] = useState(""),
@@ -150,6 +152,7 @@ export function Automation({
   };
   const nodes: FlowNode[] = graph.nodes.map((n, i) => ({
     id: n.id,
+    measured: measurements[n.id],
     position: { x: n.x ?? i * 240, y: n.y ?? 0 },
     data: {
       label: (
@@ -197,19 +200,22 @@ export function Automation({
       })),
   );
   const onNodesChange = useCallback((changes: NodeChange[]) => {
+    // Keep React Flow's measured sizes across controlled-node renders. Dropping
+    // these resets handle bounds and leaves nodes hidden after initialization.
+    setMeasurements((old) => {
+      const next = { ...old };
+      for (const c of changes) {
+        if (c.type === "dimensions" && c.dimensions) next[c.id] = c.dimensions;
+      }
+      return next;
+    });
     setGraph((g) => {
-      const changed = applyNodeChanges(
-        changes,
-        g.nodes.map((n, i) => ({
-          id: n.id,
-          position: { x: n.x ?? i * 240, y: n.y ?? 0 },
-          data: {},
-        })),
-      );
       return {
         nodes: g.nodes.map((n) => {
-          const updated = changed.find((c) => c.id === n.id);
-          return updated
+          const updated = changes.find(
+            (c) => c.type === "position" && c.id === n.id,
+          );
+          return updated?.type === "position" && updated.position
             ? { ...n, x: updated.position.x, y: updated.position.y }
             : n;
         }),
@@ -273,6 +279,12 @@ export function Automation({
     );
   return (
     <div className="space-y-5">
+      {!admin && (
+        <p role="status" className="rounded-lg border bg-muted p-4 text-sm">
+          You have agent access. Only workspace owners and admins can edit or
+          publish workflows. You can view the flow and run the simulator.
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Badge variant={published ? "secondary" : "outline"}>
@@ -281,6 +293,7 @@ export function Automation({
           <select
             aria-label="Starter template"
             defaultValue=""
+            disabled={!admin}
             onChange={(e) => {
               if (e.target.value) {
                 setGraph(
@@ -344,6 +357,7 @@ export function Automation({
             <select
               aria-label="New node type"
               value={kind}
+              disabled={!admin}
               onChange={(e) => setKind(e.target.value)}
               className="max-w-32 py-1"
             >
