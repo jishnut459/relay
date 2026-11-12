@@ -16,3 +16,11 @@ bin/
 .vscode/
 .DS_Store
 Thumbs.db
+# Local tooling and browser test artifacts
+frontend/.npm-cache/
+frontend/test-results/
+frontend/playwright-report/
+artifacts/
+*.tsbuildinfo
+frontend/node_modules.previous/
+frontend/package-lock.previous.json
