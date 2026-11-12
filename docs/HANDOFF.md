@@ -87,11 +87,30 @@ while retaining simulator access. Use separate profiles/incognito for two accoun
 Expanded browser acceptance also covers authenticated PNG attachments, tags,
 transient retry/terminal failure, shared-tab role changes, and Mailpit password reset.
 The focused branch is `fix/automation-canvas-and-session`; finish its browser and
-CI checks before merging. Both expanded Chromium journeys passed locally in 18.6s;
+CI checks before merging. PR #86 subsequently merged at
+`41102bcd39408c1e2a39281ea5cf248697a8fcf7` after Verify run 137 passed.
+Both expanded Chromium journeys passed locally in 18.6s;
 Go tests (with disposable PostgreSQL databases)/vet, frontend unit tests/typecheck/
 lint, Docker production build and health smoke also passed. Workflow canvas and
 desktop/mobile inbox screenshots were inspected. Existing demo workspace/data
-have not been altered. CI/merge is the remaining gate for this follow-up.
+have not been altered.
+
+## WATI-inspired UI follow-up
+
+The user requested a modern competitor-style UI, chose WATI, and approved the
+desktop preview. Branch `feat/modern-support-ui` updates the shadcn-based shell,
+mint/emerald theme, compact header/navigation, conversation rows/bubbles/composer,
+wide-desktop customer overview and smaller-screen contact dialog, auth, settings
+and automation styling. Tablets now show list or conversation with back navigation.
+No dependencies, backend, API or schema changed. See `docs/ui-design.md`.
+
+Both Chromium journeys passed locally in 21.3s, including desktop customer panel,
+tablet/mobile no-overflow and mobile contact-dialog open/close. Seven screenshots
+(sign-in, workspace, automation, desktop/tablet/mobile inbox and mobile contact)
+were inspected and copied to ignored `artifacts/modern-ui/`. Required Go tests/vet,
+frontend unit tests/typecheck/lint and Docker production build passed. Finish this
+branch's PR/CI/merge before moving to the next product feature. The local stack
+already serves the new UI; demo accounts/workspace are retained.
 
 ## Remaining work beyond the local demo
 
