@@ -1,0 +1,370 @@
+package support
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jishnut459/whatsapp-saas/backend/internal/api"
+)
+
+func (s *Server) list(w http.ResponseWriter, r *http.Request, q string, args ...any) {
+	rows, e := s.Pool.Query(r.Context(), q, args...)
+	if fail(w, e) {
+		return
+	}
+	defer rows.Close()
+	out := []json.RawMessage{}
+	for rows.Next() {
+		var b json.RawMessage
+		if fail(w, rows.Scan(&b)) {
+			return
+		}
+		out = append(out, b)
+	}
+	if !fail(w, rows.Err()) {
+		respond(w, 200, out)
+	}
+}
+func page(r *http.Request) (int, string) {
+	n, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	return api.NormalizePageLimit(n), r.URL.Query().Get("before")
+}
+func (s *Server) conversations(w http.ResponseWriter, r *http.Request, a actor) {
+	n, b := page(r)
+	if b != "" && !uuid(b) {
+		problem(w, 400, "Invalid cursor")
+		return
+	}
+	status := r.URL.Query().Get("status")
+	assigned := r.URL.Query().Get("assigned")
+	if assigned != "" && assigned != "unassigned" && assigned != "me" {
+		problem(w, 400, "Invalid assignment filter")
+		return
+	}
+	s.list(w, r, `SELECT jsonb_build_object('id',c.id,'name',p.name,'phone',p.phone,'status',c.status,'assigned_to',c.assigned_to,'unread',c.unread,'human',c.human,'tags',c.tags,'last_inbound',c.last_inbound,'updated_at',c.updated_at,'preview',coalesce((SELECT body FROM messages WHERE workspace_id=c.workspace_id AND conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1),'')) FROM conversations c JOIN contacts p ON p.workspace_id=c.workspace_id AND p.id=c.contact_id WHERE c.workspace_id=$1 AND ($2='' OR c.status=$2) AND ($3='' OR ($3='unassigned' AND c.assigned_to IS NULL) OR ($3='me' AND c.assigned_to=$4::uuid)) AND ($5='' OR (c.updated_at,c.id)<(SELECT updated_at,id FROM conversations WHERE workspace_id=$1 AND id=nullif($5,'')::uuid)) ORDER BY c.updated_at DESC,c.id DESC LIMIT $6`, a.Workspace, status, assigned, a.ID, b, n)
+}
+func (s *Server) conversationExists(w http.ResponseWriter, r *http.Request, a actor) bool {
+	var exists bool
+	id := r.PathValue("conversation")
+	if !uuid(id) {
+		problem(w, 404, "Conversation not found")
+		return false
+	}
+	e := s.Pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM conversations WHERE workspace_id=$1 AND id=$2)`, a.Workspace, id).Scan(&exists)
+	if fail(w, e) {
+		return false
+	}
+	if !exists {
+		problem(w, 404, "Conversation not found")
+	}
+	return exists
+}
+func (s *Server) messages(w http.ResponseWriter, r *http.Request, a actor) {
+	if !s.conversationExists(w, r, a) {
+		return
+	}
+	n, b := page(r)
+	if b != "" && !uuid(b) {
+		problem(w, 400, "Invalid cursor")
+		return
+	}
+	s.list(w, r, `SELECT jsonb_build_object('id',id,'position',position,'body',body,'direction',direction,'state',state,'failure',failure,'media_id',media_id,'created_at',created_at) FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND ($3='' OR position<(SELECT position FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND id=nullif($3,'')::uuid)) ORDER BY position DESC LIMIT $4`, a.Workspace, r.PathValue("conversation"), b, n)
+}
+func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a actor) {
+	if !s.conversationExists(w, r, a) {
+		return
+	}
+	var in struct {
+		AssignedTo *string   `json:"assigned_to"`
+		Auto       bool      `json:"auto"`
+		Status     string    `json:"status"`
+		Tags       *[]string `json:"tags"`
+		Read       bool      `json:"read"`
+		Takeover   bool      `json:"takeover"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Status != "" && in.Status != "open" && in.Status != "closed" {
+		problem(w, 400, "Invalid status")
+		return
+	}
+	if in.Tags != nil {
+		if len(*in.Tags) > 10 {
+			problem(w, 400, "At most 10 tags")
+			return
+		}
+		for _, t := range *in.Tags {
+			if len(t) > 40 {
+				problem(w, 400, "Tag too long")
+				return
+			}
+		}
+	}
+	tx, e := s.Pool.Begin(r.Context())
+	if fail(w, e) {
+		return
+	}
+	defer tx.Rollback(r.Context())
+	c := r.PathValue("conversation")
+	var ignored string
+	if fail(w, tx.QueryRow(r.Context(), `SELECT id FROM conversations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, a.Workspace, c).Scan(&ignored)) {
+		return
+	}
+	if in.Auto {
+		var id string
+		e = tx.QueryRow(r.Context(), `SELECT m.user_id FROM workspace_members m WHERE m.workspace_id=$1 AND m.user_id IS NOT NULL AND m.available ORDER BY (SELECT count(*) FROM conversations c WHERE c.workspace_id=$1 AND c.assigned_to=m.user_id AND c.status='open'),m.user_id LIMIT 1`, a.Workspace).Scan(&id)
+		if e != nil {
+			problem(w, 409, "No available agents")
+			return
+		}
+		in.AssignedTo = &id
+	}
+	if in.AssignedTo != nil {
+		var target any
+		if *in.AssignedTo != "" {
+			if !uuid(*in.AssignedTo) {
+				problem(w, 400, "Invalid agent")
+				return
+			}
+			var ok bool
+			e = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$2)`, a.Workspace, *in.AssignedTo).Scan(&ok)
+			if fail(w, e) {
+				return
+			}
+			if !ok {
+				problem(w, 400, "Agent must belong to workspace")
+				return
+			}
+			target = *in.AssignedTo
+		}
+		_, e = tx.Exec(r.Context(), `UPDATE conversations SET assigned_to=$3,human=true WHERE workspace_id=$1 AND id=$2`, a.Workspace, c, target)
+		if fail(w, e) {
+			return
+		}
+	}
+	if in.AssignedTo != nil || in.Takeover {
+		if _, e = tx.Exec(r.Context(), `UPDATE messages SET state='failed',failure='Automation stopped by a teammate' WHERE workspace_id=$1 AND conversation_id=$2 AND direction='outbound' AND client_key IS NULL AND state IN ('queued','retrying')`, a.Workspace, c); fail(w, e) {
+			return
+		}
+	}
+	_, e = tx.Exec(r.Context(), `UPDATE conversations SET status=coalesce(nullif($3,''),status),tags=coalesce($4,tags),unread=CASE WHEN $5 THEN 0 ELSE unread END,human=human OR $6,updated_at=now() WHERE workspace_id=$1 AND id=$2`, a.Workspace, c, in.Status, in.Tags, in.Read, in.Takeover)
+	if fail(w, e) {
+		return
+	}
+	b, _ := json.Marshal(in)
+	if fail(w, s.audit(r.Context(), tx, a.Workspace, c, a.ID, "conversation "+string(b))) || fail(w, tx.Commit(r.Context())) {
+		return
+	}
+	w.WriteHeader(204)
+}
+func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
+	if !s.conversationExists(w, r, a) {
+		return
+	}
+	var in struct {
+		Body      string `json:"body"`
+		MediaID   string `json:"media_id"`
+		Note      bool   `json:"note"`
+		ClientKey string `json:"client_key"`
+		Template  string `json:"template"`
+		Language  string `json:"language"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if len(in.Body) > 4096 || len(in.ClientKey) < 8 || len(in.ClientKey) > 100 || (strings.TrimSpace(in.Body) == "" && in.MediaID == "" && in.Template == "") {
+		problem(w, 400, "Message content and unique client_key required")
+		return
+	}
+	if in.MediaID != "" && !uuid(in.MediaID) {
+		problem(w, 400, "Invalid media")
+		return
+	}
+	if in.Template != "" {
+		if in.Note || in.MediaID != "" {
+			problem(w, 400, "Templates cannot include notes or attachments")
+			return
+		}
+		templates, err := s.approvedTemplates(r.Context(), a.Workspace)
+		if fail(w, err) {
+			return
+		}
+		found := false
+		for _, t := range templates {
+			if t.Name == in.Template && t.Language == in.Language {
+				found = true
+				in.Body = t.Body
+			}
+		}
+		if !found {
+			problem(w, 409, "Choose a currently approved template")
+			return
+		}
+	}
+	tx, e := s.Pool.Begin(r.Context())
+	if fail(w, e) {
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var last *time.Time
+	e = tx.QueryRow(r.Context(), `SELECT last_inbound FROM conversations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, a.Workspace, r.PathValue("conversation")).Scan(&last)
+	if fail(w, e) {
+		return
+	}
+	if !in.Note && (last == nil || time.Since(*last) > 24*time.Hour) && in.Template == "" {
+		problem(w, 409, "Customer service window expired; use an approved template")
+		return
+	}
+	if in.MediaID != "" {
+		var ok bool
+		e = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM media WHERE workspace_id=$1 AND id=$2)`, a.Workspace, in.MediaID).Scan(&ok)
+		if fail(w, e) {
+			return
+		}
+		if !ok {
+			problem(w, 400, "Media not found")
+			return
+		}
+	}
+	if !in.Note {
+		var ok bool
+		e = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM connections WHERE workspace_id=$1 AND status='connected')`, a.Workspace).Scan(&ok)
+		if fail(w, e) {
+			return
+		}
+		if !ok {
+			problem(w, 409, "Connect WhatsApp before replying")
+			return
+		}
+	}
+	direction, state := "outbound", "queued"
+	if in.Note {
+		direction, state = "note", "private"
+	}
+	var media any
+	if in.MediaID != "" {
+		media = in.MediaID
+	}
+	var id string
+	e = tx.QueryRow(r.Context(), `INSERT INTO messages(workspace_id,conversation_id,direction,body,media_id,client_key,state,template_name,template_language) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(workspace_id,client_key) DO NOTHING RETURNING id`, a.Workspace, r.PathValue("conversation"), direction, in.Body, media, in.ClientKey, state, in.Template, in.Language).Scan(&id)
+	if e == pgx.ErrNoRows {
+		var conv string
+		e = tx.QueryRow(r.Context(), `SELECT id,conversation_id FROM messages WHERE workspace_id=$1 AND client_key=$2`, a.Workspace, in.ClientKey).Scan(&id, &conv)
+		if fail(w, e) {
+			return
+		}
+		if conv != r.PathValue("conversation") {
+			problem(w, 409, "Idempotency key already used")
+			return
+		}
+		respond(w, 200, map[string]string{"id": id})
+		return
+	}
+	if fail(w, e) {
+		return
+	}
+	if !in.Note {
+		if _, e = s.Jobs.InsertTx(r.Context(), tx, SendArgs{Workspace: a.Workspace, Message: id}, nil); fail(w, e) {
+			return
+		}
+		if _, e = tx.Exec(r.Context(), `UPDATE messages SET state='failed',failure='Automation stopped by a teammate' WHERE workspace_id=$1 AND conversation_id=$2 AND direction='outbound' AND client_key IS NULL AND state IN ('queued','retrying')`, a.Workspace, r.PathValue("conversation")); fail(w, e) {
+			return
+		}
+		_, e = tx.Exec(r.Context(), `UPDATE conversations SET human=true,updated_at=now() WHERE workspace_id=$1 AND id=$2`, a.Workspace, r.PathValue("conversation"))
+		if fail(w, e) {
+			return
+		}
+	}
+	if fail(w, s.audit(r.Context(), tx, a.Workspace, r.PathValue("conversation"), a.ID, "message queued")) || fail(w, tx.Commit(r.Context())) {
+		return
+	}
+	respond(w, 201, map[string]string{"id": id})
+}
+func (s *Server) history(w http.ResponseWriter, r *http.Request, a actor) {
+	if !s.conversationExists(w, r, a) {
+		return
+	}
+	s.list(w, r, `SELECT jsonb_build_object('id',id,'action',action,'user_id',user_id,'created_at',created_at) FROM audit WHERE workspace_id=$1 AND conversation_id=$2 ORDER BY id DESC LIMIT 100`, a.Workspace, r.PathValue("conversation"))
+}
+func (s *Server) upload(w http.ResponseWriter, r *http.Request, a actor) {
+	r.Body = http.MaxBytesReader(w, r.Body, 5<<20)
+	data, e := io.ReadAll(r.Body)
+	if e != nil || len(data) == 0 {
+		problem(w, 400, "Upload must be 1 byte–5 MiB")
+		return
+	}
+	ct := http.DetectContentType(data)
+	if ct != "image/png" && ct != "image/jpeg" && ct != "application/pdf" {
+		problem(w, 415, "Upload PNG, JPEG or PDF")
+		return
+	}
+	var id string
+	if fail(w, s.Pool.QueryRow(r.Context(), `INSERT INTO media(workspace_id,content_type,data) VALUES($1,$2,$3) RETURNING id`, a.Workspace, ct, data).Scan(&id)) {
+		return
+	}
+	respond(w, 201, map[string]string{"id": id, "content_type": ct})
+}
+func (s *Server) media(w http.ResponseWriter, r *http.Request, a actor) {
+	id := r.PathValue("media")
+	if !uuid(id) {
+		problem(w, 404, "Media not found")
+		return
+	}
+	var ct string
+	var data []byte
+	if e := s.Pool.QueryRow(r.Context(), `SELECT content_type,data FROM media WHERE workspace_id=$1 AND id=$2`, a.Workspace, id).Scan(&ct, &data); e != nil {
+		problem(w, 404, "Media not found")
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Content-Disposition", "attachment; filename=attachment")
+	_, _ = w.Write(data)
+}
+func (s *Server) events(w http.ResponseWriter, r *http.Request, a actor) {
+	f, ok := w.(http.Flusher)
+	if !ok {
+		problem(w, 500, "Streaming unavailable")
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("X-Accel-Buffering", "no")
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	var last int64 = -1
+	for {
+		u, e := s.Auth.Current(r)
+		if e != nil || u.ID != a.ID {
+			return
+		}
+		var member bool
+		if e = s.Pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$2)`, a.Workspace, a.ID).Scan(&member); e != nil || !member {
+			return
+		}
+		var rev int64
+		if s.Pool.QueryRow(r.Context(), `SELECT coalesce(max(id),0) FROM audit WHERE workspace_id=$1`, a.Workspace).Scan(&rev) != nil {
+			return
+		}
+		if rev != last {
+			_, e = fmt.Fprintf(w, "id: %d\ndata: {\"revision\":%d}\n\n", rev, rev)
+			last = rev
+		} else {
+			_, e = fmt.Fprint(w, ": heartbeat\n\n")
+		}
+		if e != nil {
+			return
+		}
+		f.Flush()
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
