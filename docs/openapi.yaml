@@ -921,7 +921,7 @@
       "put": {
         "operationId": "connect",
         "summary": "Verify and connect WhatsApp (owner/admin)",
-        "description": "Fake is local/test-only. Live requires non-local mode, encryption key, configured Meta app and system-user credentials. Verifies phone and subscribes the WABA.",
+        "description": "Fake is local/test-only. Live requires complete server setup and numeric phone/WABA IDs. Verifies that the phone belongs to the chosen WABA (up to ten pages) and requires a confirmed webhook subscription before storing encrypted credentials. Failure preserves an existing connection. 409: setup or ownership conflict; 422: account/token/permission rejection; 502: incomplete provider confirmation; 503: retryable provider failure, with Retry-After for rate limits.",
         "security": [
           {
             "session": []
@@ -971,13 +971,16 @@
                     ]
                   },
                   "phone_id": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 40
                   },
                   "waba_id": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 40
                   },
                   "token": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 4096
                   }
                 },
                 "required": [
@@ -1046,6 +1049,53 @@
         "responses": {
           "204": {
             "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace}/connection/setup": {
+      "get": {
+        "operationId": "connectionSetup",
+        "summary": "Inspect live service readiness (owner/admin)",
+        "description": "Configuration booleans only; never returns secrets or calls Meta. Ready describes server configuration, not approval, registration, webhook delivery or account eligibility. Local/test mode is never ready for live credentials.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionSetup"
+                }
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/Problem"
@@ -2346,6 +2396,46 @@
         "required": [
           "status",
           "local"
+        ]
+      },
+      "ConnectionSetup": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "local": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "ready": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "ready"
+              ]
+            }
+          }
+        },
+        "required": [
+          "local",
+          "ready",
+          "checks"
         ]
       },
       "Conversation": {

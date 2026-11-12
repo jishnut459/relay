@@ -33,6 +33,11 @@ export type Connection = {
   local: boolean;
   phone_id?: string;
 };
+export type MetaSetup = {
+  local: boolean;
+  ready: boolean;
+  checks: { id: string; label: string; ready: boolean }[];
+};
 export type Conversation = {
   id: string;
   name: string;

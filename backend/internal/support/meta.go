@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
@@ -112,15 +113,16 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request, a actor) {
 			problem(w, 409, "Live credentials require non-local mode and an explicit encryption key")
 			return
 		}
-		if !digits(in.Phone) || !digits(in.WABA) || len(in.Token) < 20 || !graphVersion.MatchString(s.GraphVersion) || s.AppSecret == "" || s.VerifyToken == "" {
-			problem(w, 400, "Configure Meta app and provide phone ID, WABA ID and access token")
+		if !s.liveSetup().Ready {
+			problem(w, 409, "Live connection setup is incomplete. Review the connection checklist before entering credentials.")
 			return
 		}
-		var result map[string]any
-		if e := s.graph(r.Context(), "GET", in.Phone+"?fields=id,display_phone_number", in.Token, nil, "", &result); fail(w, e) {
+		if !digits(in.Phone) || !digits(in.WABA) || len(in.Token) < 20 || len(in.Token) > 4096 || strings.ContainsAny(in.Token, "\r\n") {
+			problem(w, 400, "Provide numeric phone and WhatsApp business account IDs, and an access token of 20–4096 bytes.")
 			return
 		}
-		if e := s.graph(r.Context(), "POST", in.WABA+"/subscribed_apps", in.Token, []byte(`{}`), "application/json", &result); fail(w, e) {
+		if e := s.verifyLiveConnection(r.Context(), in.Phone, in.WABA, in.Token); e != nil {
+			connectionProblem(w, e)
 			return
 		}
 	} else {
@@ -132,6 +134,11 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request, a actor) {
 		return
 	}
 	_, e = s.Pool.Exec(r.Context(), `INSERT INTO connections(workspace_id,mode,phone_id,waba_id,secret,status) VALUES($1,$2,$3,$4,$5,'connected') ON CONFLICT(workspace_id) DO UPDATE SET mode=$2,phone_id=$3,waba_id=$4,secret=$5,status='connected'`, a.Workspace, in.Mode, in.Phone, in.WABA, secret)
+	var conflict *pgconn.PgError
+	if errors.As(e, &conflict) && conflict.Code == "23505" {
+		problem(w, 409, "This phone is already linked to another workspace. Use that workspace or ask your administrator to resolve ownership.")
+		return
+	}
 	if !fail(w, e) {
 		w.WriteHeader(204)
 	}

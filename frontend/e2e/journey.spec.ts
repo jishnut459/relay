@@ -48,6 +48,24 @@ test("onboarding, bot handover and two-agent support", async ({
     .getByRole("button", { name: "Connect simulated WhatsApp" })
     .click();
   await expect(page.getByText("Your simulated number is ready")).toBeVisible();
+  await page
+    .getByText("Prepare a real WhatsApp connection", { exact: true })
+    .click();
+  await expect(
+    page.getByRole("region", { name: "Meta connection readiness" }),
+  ).toContainText("Local demo mode");
+  await expect(
+    page.getByRole("region", { name: "Meta connection readiness" }),
+  ).toContainText("Real credentials are disabled");
+  await expect(page.getByLabel("System user access token")).toHaveCount(0);
+  await page.screenshot({
+    path: "test-results/meta-readiness.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page
+    .getByText("Prepare a real WhatsApp connection", { exact: true })
+    .click();
   // Invite a teammate and accept the single-use link from local email capture.
   await page.getByRole("textbox", { name: "Teammate email" }).fill(agentEmail);
   await page.getByRole("button", { name: "Send invitation" }).click();
