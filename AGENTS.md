@@ -27,6 +27,8 @@ Open-source-first multi-tenant WhatsApp SaaS for small businesses. Repository: `
 ## Current handoff
 - Foundation, migrations/sqlc, CI, API conventions, module boundaries and config/logging are merged.
 - PR #82 completed persisted authentication and merged after Verify run 127 passed.
+- PR #83 delivered the durable support backend/local stack after Verify run 130 passed.
+- PR #84 delivered the shadcn/ui dashboard and Linux browser acceptance after Verify run 133 passed.
 - The active delivery is the local support MVP described in `docs/local-mvp.md`.
 - Use `docs/meta-setup.md` for credential configuration and outstanding live acceptance.
 - Issues remain open until their full acceptance criteria are verified.

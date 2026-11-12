@@ -63,7 +63,7 @@ route(c+"/audit","get","audit","Read most recent 100 conversation audit entries"
 route(w+"/media","post","upload","Upload PNG, JPEG or PDF (maximum 5 MiB)",{binary:true,input:{type:"string",format:"binary"},output:object({id:uuid,content_type:str()}),status:201});
 route(w+"/media/{media}","get","downloadMedia","Download authenticated workspace-owned attachment",{});
 paths[w+"/media/{media}"].get.responses[200].content={"application/octet-stream":{schema:{type:"string",format:"binary"}}};
-route(w+"/events","get","events","Stream authenticated workspace revisions",{output:str(),stream:true,description:"SSE data contains revision; ID is the audit sequence. Always refetch after connect or reconnect. Sessions and membership are rechecked on every heartbeat."});
+route(w+"/events","get","events","Stream authenticated workspace revisions",{output:str(),stream:true,description:"SSE data contains revision; ID is the committed audit count so out-of-order transaction commits still notify. Always refetch after connect or reconnect. Sessions and membership are rechecked on every heartbeat."});
 route(w+"/workflow","get","workflow","Read editable draft and active published version",{output:object({graph:ref("Graph"),published:{type:["string","null"],format:"uuid"}})});
 route(w+"/workflow","put","saveWorkflow","Save workflow draft (owner/admin)",{input:ref("Graph"),status:204});
 route(w+"/workflow/publish","post","publishWorkflow","Validate and publish immutable version (owner/admin)",{output:ref("ID"),status:201,description:"Rejects missing references, duplicate IDs, cycles, unreachable nodes, malformed node types and unbounded graphs. Existing runs retain their version."});
