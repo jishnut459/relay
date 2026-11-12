@@ -26,7 +26,9 @@ Set the following on the API and every worker using the same values:
 | SMTP_ADDR | Reachable SMTP relay for reset/invitation emails |
 
 The local Compose file deliberately hardcodes local mode. Use a separate environment
-configuration for live acceptance. Never paste live credentials into that local demo.
+configuration for live acceptance. The [live infrastructure stack](live-infrastructure.md)
+provides HTTPS, isolated storage/secrets and recovery tooling without a business
+account. Never paste live credentials into the local demo.
 Owners/admins can open **Workspace → Prepare a real WhatsApp connection** without
 credentials. The checklist reports service configuration only: HTTPS origin,
 credential encryption, app secret, webhook verification token and explicit Graph

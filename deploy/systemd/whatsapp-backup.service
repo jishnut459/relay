@@ -1,0 +1,12 @@
+[Unit]
+Description=Encrypted WhatsApp database backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# Adapt these to your installation and a dedicated host user with Docker access.
+User=whatsapp
+WorkingDirectory=/opt/whatsapp-saas
+ExecStart=/usr/bin/node scripts/live.mjs backup
+UMask=0077

@@ -1,0 +1,141 @@
+# Standalone file. Never combine with the local compose.yaml.
+name: ${LIVE_PROJECT:-whatsapp-live}
+
+x-runtime: &runtime
+  APP_ENV: production
+  APP_ORIGIN: https://${APP_DOMAIN:?Set APP_DOMAIN in the live env file}
+  DATABASE_URL_FILE: /run/secrets/database_url
+  CREDENTIAL_KEY_FILE: /run/secrets/credential_key
+  META_APP_SECRET_FILE: /run/secrets/meta_app_secret
+  META_VERIFY_TOKEN_FILE: /run/secrets/meta_verify_token
+  META_GRAPH_VERSION: ${META_GRAPH_VERSION:-}
+  SMTP_ADDR: ${SMTP_ADDR:-mailpit:1025}
+
+x-backend: &backend
+  image: ${LIVE_PROJECT:-whatsapp-live}-backend:${APP_RELEASE:-local}
+  environment: *runtime
+  secrets: [database_url, credential_key, meta_app_secret, meta_verify_token]
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  stop_grace_period: 30s
+  logging: &logging
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: whatsapp
+      POSTGRES_DB: whatsapp
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U whatsapp -d whatsapp"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  migrate:
+    image: migrate/migrate:v4.18.3
+    entrypoint: [/bin/sh, -ec]
+    command:
+      [
+        'exec migrate -path=/migrations -database="$$(cat /run/secrets/database_url)" up',
+      ]
+    volumes: [../backend/db/migrations:/migrations:ro]
+    secrets: [database_url]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+    logging: *logging
+
+  api:
+    <<: *backend
+    build:
+      context: ../backend
+    depends_on:
+      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/healthz]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  worker:
+    <<: *backend
+    pull_policy: never
+    entrypoint: [/app/worker]
+    depends_on:
+      api: { condition: service_healthy }
+
+  frontend:
+    image: ${LIVE_PROJECT:-whatsapp-live}-frontend:${APP_RELEASE:-local}
+    build:
+      context: ../frontend
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_URL: http://api:8080
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    logging: *logging
+
+  proxy:
+    image: caddy:2.10.2-alpine
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    depends_on:
+      frontend: { condition: service_healthy }
+    logging: *logging
+
+  # Private mail capture for acceptance only. No host ports and no outbound mail.
+  # Set SMTP_ADDR to a trusted private relay before inviting real customers.
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:
+
+secrets:
+  postgres_password:
+    file: ./state/secrets/postgres_password
+  database_url:
+    file: ./state/secrets/database_url
+  credential_key:
+    file: ./state/secrets/credential_key
+  meta_app_secret:
+    file: ./state/secrets/meta_app_secret
+  meta_verify_token:
+    file: ./state/secrets/meta_verify_token

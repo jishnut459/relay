@@ -21,6 +21,7 @@ frontend/.npm-cache/
 frontend/test-results/
 frontend/playwright-report/
 artifacts/
+deploy/state/
 *.tsbuildinfo
 frontend/node_modules.previous/
 frontend/package-lock.previous.json

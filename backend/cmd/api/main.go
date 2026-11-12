@@ -17,6 +17,9 @@ import (
 )
 
 func main() {
+	if err := config.LoadSecrets(); err != nil {
+		log.Fatal(err)
+	}
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
 		log.Fatal(err)
