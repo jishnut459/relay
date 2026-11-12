@@ -29,9 +29,16 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte("{\"status\":\"ok\"}"))
 	})
-	identity.NewHTTPHandler(identity.NewStore(pool)).Register(mux)
+	auth := identity.NewHTTPHandler(identity.NewStore(pool))
+	auth.Local = os.Getenv("APP_ENV") == "local" || os.Getenv("APP_ENV") == "test"
+	auth.Origin = os.Getenv("APP_ORIGIN")
+	if auth.Origin == "" {
+		auth.Origin = "http://localhost:3000"
+	}
+	auth.SMTP = os.Getenv("SMTP_ADDR")
+	auth.Register(mux)
 	logger.Info("API listening", "address", cfg.APIAddr, "database", observability.RedactDatabaseURL(cfg.DatabaseURL))
-	if err := http.ListenAndServe(cfg.APIAddr, observability.WithRequestID(logger, mux)); err != nil {
+	if err := http.ListenAndServe(cfg.APIAddr, observability.WithRequestID(logger, identity.Protect(auth.Origin, mux))); err != nil {
 		logger.Error("API stopped", "error", err)
 	}
 }
