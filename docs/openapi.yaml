@@ -1648,7 +1648,7 @@
       "get": {
         "operationId": "events",
         "summary": "Stream authenticated workspace revisions",
-        "description": "SSE data contains revision; ID is the audit sequence. Always refetch after connect or reconnect. Sessions and membership are rechecked on every heartbeat.",
+        "description": "SSE data contains revision; ID is the committed audit count so out-of-order transaction commits still notify. Always refetch after connect or reconnect. Sessions and membership are rechecked on every heartbeat.",
         "security": [
           {
             "session": []

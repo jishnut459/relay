@@ -348,7 +348,9 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request, a actor) {
 			return
 		}
 		var rev int64
-		if s.Pool.QueryRow(r.Context(), `SELECT coalesce(max(id),0) FROM audit WHERE workspace_id=$1`, a.Workspace).Scan(&rev) != nil {
+		// Sequence IDs are allocated before commit. COUNT observes every committed
+		// append even when a lower sequence ID commits after a higher one.
+		if s.Pool.QueryRow(r.Context(), `SELECT count(*) FROM audit WHERE workspace_id=$1`, a.Workspace).Scan(&rev) != nil {
 			return
 		}
 		if rev != last {

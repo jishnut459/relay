@@ -13,7 +13,7 @@
 
 Checkout: `C:\Users\jishn\Desktop\late-night-vibecode`, repository `jishnut459/whatsapp-saas`.
 Workspace was initially empty; cloned the repository with user authorization.
-Active local branch: `feat/support-dashboard`, based on the merged backend increment.
+Feature work is delivered through verified PRs; use `main` for continuation after merging.
 PR #82 is now merged into main at `64b231cdb2cdec5bef3d4f145b7bd5c694a566b0`.
 Its head was `922dda16cce5807ede31f9f36a29ad39da6c9752`, and Verify run 127
 (`43284177962`) passed all backend/frontend/OpenAPI/Compose checks before merge.
@@ -23,6 +23,14 @@ SMTP delivery, CSRF/origin protection and strict bounded request decoding.
 PR #83 merged at `8b9256aa0298f78880a5e54a1d61d5e186a416a8` after Verify run 130
 (`43287831884`) passed all backend, frontend, OpenAPI and Compose checks. Its head
 was `a424003990ee4dae455ad7b222dbef8486b41e8a`.
+
+PR #84 merged at `d652618c7f63164f34eaa1da0c56f50e5d77a01e` after Verify run 133
+(`43289555868`) passed backend, frontend, OpenAPI, Compose and the Linux browser
+acceptance journey. Its head was `8dc5b9d864ba230e78b4ce73d3d2c58beb305d58`.
+The follow-up stream correction uses committed audit counts instead of sequence
+maxima: a transaction committing a lower ID later must still notify SSE clients.
+Its disposable PostgreSQL regression test failed before the fix and passed after,
+alongside the full Go suite and vet. Merge this correction only after its CI passes.
 
 ## Current implementation
 
@@ -56,15 +64,22 @@ Playwright passed the full two-agent journey in 8.8 seconds, including signup,
 onboarding, local invitation acceptance, bot publishing/simulation/handover,
 assignment, reply/read delivery, private notes, close/reopen and mobile navigation.
 Desktop/mobile screenshots were inspected. Membership refresh, thread close/reopen,
-mobile nav and new-message scroll/read fixes are included. Next steps:
+mobile nav and new-message scroll/read fixes are included. CI run 133 repeated the
+journey successfully on Linux and uploaded browser verification artifacts.
 
-1. Local Playwright and screenshot verification are complete.
-2. Worker-restart/signed-webhook/media/template isolation/SSE revocation integration assertions are complete and passed in PR #83 CI.
-3. Backend verification is complete. Frontend tests/types/lint and final Docker build are green.
-4. Browser acceptance and screenshot artifact upload were added to Compose CI in the pending dashboard changes.
-5. Backend/toolchain PR #83 is merged. Do not duplicate it.
-6. Commit frontend increment, open PR, run/await CI including browser journey, merge when green.
-7. Refresh this handoff/status and final response with exact merged PRs and live limitations.
+The local journey, worker restart, signed webhook replay, tenant/media isolation,
+template eligibility, session/SSE revocation, migration lifecycle and frontend
+checks are verified. The stream correction's CI/merge is the final delivery gate.
+
+## Remaining work beyond the local demo
+
+1. Implement and validate hosted Meta Embedded Signup using an actual approved app.
+2. Verify live phone/WABA credentials, permissions, webhook signatures, text/media
+   delivery, template approval and service-window enforcement with allowlisted test recipients.
+3. Extend parameterized templates and automatic inbound media downloads if needed.
+4. Resolve ambiguous live-send outcomes and validate credential rotation/recovery.
+5. Treat billing, campaigns, production hosting and production operational readiness
+   as later delivery phases. Keep tracking issues open until full acceptance.
 
 Do not claim live Meta verification. Credential-based test connection exists; hosted
 Embedded Signup/app review and actual credentials/approvals are still live acceptance.
