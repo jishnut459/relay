@@ -19,6 +19,9 @@ to loopback. This Compose configuration explicitly selects local simulation mode
 2. Open Workspace, save a business profile/timezone, and connect simulated WhatsApp.
 3. Invite an agent. Open the invitation in Mailpit. Register/sign in using the
    invited address in another browser session, then accept the single-use link.
+   Use a separate browser profile or an incognito window for the agent: ordinary
+   tabs share login cookies. Login/logout refreshes other tabs so their identity
+   and permissions stay current; save drafts before changing accounts.
 4. In Automation, choose the welcome/menu or business-hours starter. Save and
    publish. The simulator can run the draft without sending any messages.
 5. Open Shared inbox and Simulate message. Use the same customer phone for replies.
@@ -33,6 +36,7 @@ Each workspace has its own membership, conversations, media, workflow and connec
 Workspace selection persists locally; onboarding profile and connection persist
 on the server. Agents can participate in conversations and change their availability;
 only owners/admins can invite people, change business settings/connections or publish.
+Automation shows agents a read-only explanation while leaving the simulator available.
 
 Automation uses immutable published versions and persists the current choice node.
 Agent assignment, takeover or a human reply permanently stops the bot for that
@@ -77,6 +81,9 @@ checks rollback/reapply and drops only that test database. Unit runs without
 
 `E2E_URL` and `MAILPIT_URL` override browser-test endpoints. The browser test creates
 unique local accounts and a workspace; it does not require seed credentials.
+It checks visible workflow nodes/edges, starter switching, publishing/simulation,
+handover, two-agent replies, media, tags, notes, retry/failure states, mobile
+navigation, shared-tab session changes, and password reset through Mailpit.
 `node scripts/openapi.mjs` regenerates the API contract, then validate using
 `npx @redocly/cli@1.27.0 lint docs/openapi.yaml`.
 

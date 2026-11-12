@@ -30,7 +30,8 @@ acceptance journey. Its head was `8dc5b9d864ba230e78b4ce73d3d2c58beb305d58`.
 The follow-up stream correction uses committed audit counts instead of sequence
 maxima: a transaction committing a lower ID later must still notify SSE clients.
 Its disposable PostgreSQL regression test failed before the fix and passed after,
-alongside the full Go suite and vet. Merge this correction only after its CI passes.
+alongside the full Go suite and vet. PR #85 merged at
+`c399eb24b638d0fb011b631832be871f31a2dc7d` after Verify run 135 (`43290660960`) passed.
 
 ## Current implementation
 
@@ -69,7 +70,28 @@ journey successfully on Linux and uploaded browser verification artifacts.
 
 The local journey, worker restart, signed webhook replay, tenant/media isolation,
 template eligibility, session/SSE revocation, migration lifecycle and frontend
-checks are verified. The stream correction's CI/merge is the final delivery gate.
+checks are verified. The stream correction's CI/merge delivery gate is complete.
+
+## Automation screenshot follow-up (2026-11-13)
+
+The manual demo exposed hidden React Flow nodes. The previous browser journey
+published/simulated successfully without asserting that the canvas was visible.
+A new node-visibility assertion reproduced the failure. Preserve React Flow's
+measured dimensions in controlled nodes so their handle bounds stay initialized.
+The browser journey now checks nodes/edges and switching starter templates.
+
+Ordinary browser tabs share cookies. Login/logout/password reset now notify other
+tabs to reload their session and memberships; the initiating tab keeps its status
+messages. Agents see an explicit read-only explanation and disabled editor controls
+while retaining simulator access. Use separate profiles/incognito for two accounts.
+Expanded browser acceptance also covers authenticated PNG attachments, tags,
+transient retry/terminal failure, shared-tab role changes, and Mailpit password reset.
+The focused branch is `fix/automation-canvas-and-session`; finish its browser and
+CI checks before merging. Both expanded Chromium journeys passed locally in 18.6s;
+Go tests (with disposable PostgreSQL databases)/vet, frontend unit tests/typecheck/
+lint, Docker production build and health smoke also passed. Workflow canvas and
+desktop/mobile inbox screenshots were inspected. Existing demo workspace/data
+have not been altered. CI/merge is the remaining gate for this follow-up.
 
 ## Remaining work beyond the local demo
 
