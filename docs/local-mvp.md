@@ -37,6 +37,10 @@ to loopback. This Compose configuration explicitly selects local simulation mode
    close/reopen the conversation. Delivery progresses through the fake adapter.
 7. Try `[retry]` in an agent reply: its first attempt fails, then retries.
    `[fail]` produces a visible terminal failure. A new reply is a new send.
+8. Select **order_update (en_US)** in the approved-template menu. Enter a customer
+   name in value 1 and an order ID in value 2. Review the rendered preview, then
+   send. The local adapter tracks delivery without contacting Meta. Real mode
+   lists supported approved templates from the connected WABA instead of demo data.
 
 Each workspace has its own membership, conversations, media, workflow and connection.
 Workspace selection persists locally; onboarding profile and connection persist

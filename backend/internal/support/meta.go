@@ -467,6 +467,9 @@ func envelop(v any) []byte {
 }
 
 type providerError struct{ status int }
+type sendPolicyError string
+
+func (e sendPolicyError) Error() string { return string(e) }
 
 func (e providerError) Error() string { return fmt.Sprintf("Meta returned HTTP %d", e.status) }
 func (s *Server) graph(ctx context.Context, method, path, token string, body []byte, ct string, out any) error {
@@ -504,8 +507,9 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 	var secret []byte
 	var mediaID *string
 	var template, language string
+	var valuesJSON []byte
 	var last *time.Time
-	e := s.Pool.QueryRow(ctx, `SELECT m.body,m.media_id,m.state,m.conversation_id,c.phone_id,c.mode,c.secret,c.status,p.phone,m.template_name,m.template_language,cv.last_inbound FROM messages m JOIN conversations cv ON cv.workspace_id=m.workspace_id AND cv.id=m.conversation_id JOIN contacts p ON p.workspace_id=cv.workspace_id AND p.id=cv.contact_id JOIN connections c ON c.workspace_id=m.workspace_id WHERE m.workspace_id=$1 AND m.id=$2`, j.Args.Workspace, j.Args.Message).Scan(&body, &mediaID, &state, &conversation, &phoneID, &mode, &secret, &status, &recipient, &template, &language, &last)
+	e := s.Pool.QueryRow(ctx, `SELECT m.body,m.media_id,m.state,m.conversation_id,c.phone_id,c.mode,c.secret,c.status,p.phone,m.template_name,m.template_language,cv.last_inbound,m.template_values FROM messages m JOIN conversations cv ON cv.workspace_id=m.workspace_id AND cv.id=m.conversation_id JOIN contacts p ON p.workspace_id=cv.workspace_id AND p.id=cv.contact_id JOIN connections c ON c.workspace_id=m.workspace_id WHERE m.workspace_id=$1 AND m.id=$2`, j.Args.Workspace, j.Args.Message).Scan(&body, &mediaID, &state, &conversation, &phoneID, &mode, &secret, &status, &recipient, &template, &language, &last, &valuesJSON)
 	if e != nil {
 		return e
 	}
@@ -520,7 +524,30 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 		return river.JobSnooze(time.Second)
 	}
 	var providerID string
-	if status != "connected" || (template == "" && (last == nil || time.Since(*last) > 24*time.Hour)) {
+	var values []string
+	if template != "" && status == "connected" {
+		if json.Unmarshal(valuesJSON, &values) != nil {
+			e = sendPolicyError("Saved template values are invalid. Send a new reply.")
+		} else {
+			var templates []Template
+			templates, e = s.approvedTemplates(ctx, j.Args.Workspace)
+			if e == nil {
+				valid := false
+				for _, t := range templates {
+					if t.Name == template && t.Language == language {
+						rendered, err := t.render(values)
+						valid = err == nil && rendered == body
+					}
+				}
+				if !valid {
+					e = sendPolicyError("Template changed or is no longer approved. Refresh templates and send a new reply.")
+				}
+			}
+		}
+	}
+	if e != nil {
+		// Preserve validation errors for the common terminal/retry path below.
+	} else if status != "connected" || (template == "" && (last == nil || time.Since(*last) > 24*time.Hour)) {
 		e = providerError{409}
 	} else if mode == "fake" && s.Local {
 		if strings.Contains(body, "[fail]") {
@@ -536,7 +563,7 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 		if e == nil {
 			payload := map[string]any{"messaging_product": "whatsapp", "to": recipient, "type": "text", "text": map[string]string{"body": body}}
 			if template != "" {
-				payload = map[string]any{"messaging_product": "whatsapp", "to": recipient, "type": "template", "template": map[string]any{"name": template, "language": map[string]string{"code": language}}}
+				payload = map[string]any{"messaging_product": "whatsapp", "to": recipient, "type": "template", "template": templatePayload(template, language, values)}
 			}
 			if mediaID != nil {
 				var ct string
@@ -585,6 +612,10 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 	}
 	if e != nil {
 		permanent := false
+		var policy sendPolicyError
+		if errors.As(e, &policy) {
+			permanent = true
+		}
 		var pe providerError
 		if errors.As(e, &pe) {
 			permanent = pe.status < 500 && pe.status != 429

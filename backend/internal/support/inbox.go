@@ -169,12 +169,13 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 		return
 	}
 	var in struct {
-		Body      string `json:"body"`
-		MediaID   string `json:"media_id"`
-		Note      bool   `json:"note"`
-		ClientKey string `json:"client_key"`
-		Template  string `json:"template"`
-		Language  string `json:"language"`
+		Body           string   `json:"body"`
+		MediaID        string   `json:"media_id"`
+		Note           bool     `json:"note"`
+		ClientKey      string   `json:"client_key"`
+		Template       string   `json:"template"`
+		Language       string   `json:"language"`
+		TemplateValues []string `json:"template_values"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -185,6 +186,10 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 	}
 	if in.MediaID != "" && !uuid(in.MediaID) {
 		problem(w, 400, "Invalid media")
+		return
+	}
+	if len(in.TemplateValues) > 20 || (in.Template == "" && len(in.TemplateValues) > 0) {
+		problem(w, 400, "Template values require a selected template and at most 20 parameters")
 		return
 	}
 	if in.Template != "" {
@@ -200,7 +205,11 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 		for _, t := range templates {
 			if t.Name == in.Template && t.Language == in.Language {
 				found = true
-				in.Body = t.Body
+				in.Body, err = t.render(in.TemplateValues)
+				if err != nil {
+					problem(w, 400, err.Error())
+					return
+				}
 			}
 		}
 		if !found {
@@ -253,7 +262,12 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 		media = in.MediaID
 	}
 	var id string
-	e = tx.QueryRow(r.Context(), `INSERT INTO messages(workspace_id,conversation_id,direction,body,media_id,client_key,state,template_name,template_language) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(workspace_id,client_key) DO NOTHING RETURNING id`, a.Workspace, r.PathValue("conversation"), direction, in.Body, media, in.ClientKey, state, in.Template, in.Language).Scan(&id)
+	values := in.TemplateValues
+	if values == nil {
+		values = []string{}
+	}
+	valuesJSON, _ := json.Marshal(values)
+	e = tx.QueryRow(r.Context(), `INSERT INTO messages(workspace_id,conversation_id,direction,body,media_id,client_key,state,template_name,template_language,template_values) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(workspace_id,client_key) DO NOTHING RETURNING id`, a.Workspace, r.PathValue("conversation"), direction, in.Body, media, in.ClientKey, state, in.Template, in.Language, valuesJSON).Scan(&id)
 	if e == pgx.ErrNoRows {
 		var conv string
 		e = tx.QueryRow(r.Context(), `SELECT id,conversation_id FROM messages WHERE workspace_id=$1 AND client_key=$2`, a.Workspace, in.ClientKey).Scan(&id, &conv)

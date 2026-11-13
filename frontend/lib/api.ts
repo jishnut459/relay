@@ -63,3 +63,10 @@ export type Message = {
   media_failure: string;
   created_at: string;
 };
+export type Template = {
+  name: string;
+  language: string;
+  body: string;
+  footer: string;
+  parameters: string[];
+};

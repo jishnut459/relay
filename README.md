@@ -178,7 +178,7 @@ acceptance and production launch review remain outstanding.
 
 **Implemented and verified locally:** authentication/reset, workspaces/memberships/invitations, fake WhatsApp integration, durable inbound/outbound processing, shared inbox, assignment, notes/tags/media, SSE updates, and a basic versioned chatbot with human handover.
 
-**Remaining for live WhatsApp acceptance:** hosted Embedded Signup, actual app/account permissions and credentials, public HTTPS webhook validation, real sends/media/templates/delivery callbacks, token expiry/revocation and credential rotation/recovery, and reconciliation of ambiguous sends. Parameterized templates remain pending. Inbound PNG/JPEG/PDF downloads up to 5 MiB are implemented with durable jobs and mocked-provider coverage; other attachment formats and real provider downloads remain acceptance work.
+**Remaining for live WhatsApp acceptance:** hosted Embedded Signup, actual app/account permissions and credentials, public HTTPS webhook validation, real sends/media/templates/delivery callbacks, token expiry/revocation and credential rotation/recovery, and reconciliation of ambiguous sends. Positional text template parameters and inbound PNG/JPEG/PDF downloads up to 5 MiB are implemented with mocked-provider coverage. Named/richer template components, template-list pagination, other attachment formats and real provider behavior remain acceptance work.
 
 **Later product scope:** broadcast marketing campaigns, Shopify/Amazon Seller integrations, billing, additional channels, advanced AI, and production hosting are not part of the current local support MVP. The eventual architecture should add these behind explicit modules/adapters and workspace-scoped APIs, not imply they are already available.
 

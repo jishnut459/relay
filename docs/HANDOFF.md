@@ -1,8 +1,43 @@
 # Local MVP implementation handoff
 
-## Active continuation: inbound attachments (2026-11-13)
+## Active continuation: template parameters (2026-11-13)
 
-Current branch: `feat/inbound-media`, based on merged PR #92. Migration 000005
+Current branch: `feat/template-parameters`, based on PR #93. Migration 000006
+persists ordered `template_values` on messages. Approved body/footer templates
+support up to 20 contiguous positional text variables, bounded single-line values
+and server-rendered history. Inbox inputs show a preview and distinguish locale
+when template names match. Workers refetch current templates and reject changed,
+revoked or unsupported selections before sending. Fake mode includes `order_update`
+with customer name and order ID, as explicitly selected by the user.
+
+Validation/provider/PostgreSQL tests passed for invalid/missing parameters,
+out-of-window template sending, persistence/idempotency, tenant denial, exact Meta
+component payload and post-queue approval/content changes. Full Go tests/vet,
+frontend tests/typecheck/lint, Docker production build, OpenAPI lint and HTTP smoke
+passed. All three local browser journeys passed (onboarding/two-agent/attachments,
+order template desktop/mobile preview/delivery, password reset). CI is the final
+checkpoint gate until recorded in PR. Other template
+formats and pagination beyond the first 100 entries are explicitly pending.
+
+After merging this checkpoint, build ambiguous-send recovery: persist a send intent
+before the external POST, prevent automatic resend after a crash/unknown outcome,
+correlate signed delivery callbacks using an opaque message identifier (verify
+current official Meta contract before implementing), and expose reconciliation in
+the inbox. Test timeout after provider acceptance, restart before/after response
+persistence, callback-before-response, duplicate/out-of-order callbacks, definite
+rejections and cross-tenant correlation. Keep fake and live behavior interchangeable.
+Then resolve the known inbox request-ordering race in #91 with deterministic tests.
+Hosted Embedded Signup, SMTP delivery, monitoring and off-host backup retention
+remain beyond these checkpoints. No business credentials are available.
+
+## Merged inbound attachments (2026-11-13)
+
+PR #93 merged at `142832b38b43aa61fc416aa860928704f6552f94` after Verify run 153
+(`43336325338`) passed all five jobs, including browser and migration rollback/
+reapply plus live HTTPS/backup/restore verification. Head was
+`65f58f540139d3e3b826101cc29915c8f5b4046e`.
+
+Branch `feat/inbound-media`, based on merged PR #92. Migration 000005
 adds private source JSON and public media state/failure columns to messages.
 Signed inbound media is accepted durably before any provider call; River jobs
 download PNG/JPEG/PDF up to 5 MiB with phone-scoped lookup, fixed trusted HTTPS

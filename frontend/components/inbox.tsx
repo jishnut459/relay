@@ -33,6 +33,7 @@ import {
   type Member,
   type Conversation,
   type Message,
+  type Template,
 } from "@/lib/api";
 type Run = (f: () => Promise<void>) => Promise<void>;
 export function Inbox({
@@ -70,19 +71,21 @@ export function Inbox({
       { id: number; action: string; created_at: string }[]
     >([]),
     [tag, setTag] = useState("");
-  const [templates, setTemplates] = useState<
-      { name: string; language: string; body: string }[]
-    >([]),
-    [template, setTemplate] = useState<{
-      name: string;
-      language: string;
-      body: string;
-    } | null>(null);
+  const [templates, setTemplates] = useState<Template[]>([]),
+    [template, setTemplate] = useState<Template | null>(null),
+    [templateValues, setTemplateValues] = useState<string[]>([]);
+  useEffect(() => {
+    setTemplateValues(template?.parameters.map(() => "") || []);
+  }, [template]);
+  const templatePreview = template
+    ? template.body.replace(
+        /\{\{([1-9][0-9]?)\}\}/g,
+        (token, index) => templateValues[Number(index) - 1] || token,
+      ) + (template.footer ? `\n\n${template.footer}` : "")
+    : "";
   useEffect(() => {
     if (connected)
-      api<{ name: string; language: string; body: string }[]>(
-        `${base}/templates`,
-      )
+      api<Template[]>(`${base}/templates`)
         .then(setTemplates)
         .catch((e) => setLoadError(e.message));
     else setTemplates([]);
@@ -680,6 +683,7 @@ export function Inbox({
                       note,
                       template: template?.name || "",
                       language: template?.language || "",
+                      template_values: template ? templateValues : [],
                       client_key: crypto.randomUUID(),
                     });
                     setBody("");
@@ -694,11 +698,14 @@ export function Inbox({
                   <select
                     aria-label="Approved template"
                     className="mb-3 w-full text-xs"
-                    value={template?.name || ""}
+                    value={
+                      template ? `${template.name}:${template.language}` : ""
+                    }
                     onChange={(e) => {
                       const t =
-                        templates.find((t) => t.name === e.target.value) ||
-                        null;
+                        templates.find(
+                          (t) => `${t.name}:${t.language}` === e.target.value,
+                        ) || null;
                       setTemplate(t);
                       setBody(t?.body || "");
                       setMedia("");
@@ -706,11 +713,40 @@ export function Inbox({
                   >
                     <option value="">Free-form reply</option>
                     {templates.map((t) => (
-                      <option key={t.name + t.language} value={t.name}>
+                      <option
+                        key={t.name + t.language}
+                        value={`${t.name}:${t.language}`}
+                      >
                         {t.name} ({t.language}) · approved template
                       </option>
                     ))}
                   </select>
+                )}
+                {template && template.parameters.length > 0 && (
+                  <div
+                    className="grid sm:grid-cols-2 gap-3 mb-3"
+                    aria-label="Template values"
+                  >
+                    {template.parameters.map((parameter, index) => (
+                      <label key={parameter} className="text-xs space-y-1">
+                        <span>Template value {parameter}</span>
+                        <Input
+                          aria-label={`Template value ${parameter}`}
+                          required
+                          maxLength={1024}
+                          disabled={busy}
+                          value={templateValues[index] || ""}
+                          onChange={(e) =>
+                            setTemplateValues((values) =>
+                              values.map((value, i) =>
+                                i === index ? e.target.value : value,
+                              ),
+                            )
+                          }
+                        />
+                      </label>
+                    ))}
+                  </div>
                 )}
                 <Textarea
                   readOnly={!!template && !note}
@@ -720,7 +756,7 @@ export function Inbox({
                       ? "Leave a note for your teammates…"
                       : "Write a thoughtful reply…"
                   }
-                  value={body}
+                  value={template && !note ? templatePreview : body}
                   onChange={(e) => setBody(e.target.value)}
                   maxLength={4096}
                   className={note ? "bg-amber-50" : ""}
@@ -731,12 +767,20 @@ export function Inbox({
                       ? "WhatsApp is disconnected"
                       : note
                         ? "Only your team can see this"
-                        : "Free-form replies are available within 24 hours of the last customer message."}
+                        : template
+                          ? "Preview your approved template before sending."
+                          : "Free-form replies are available within 24 hours of the last customer message."}
                   </p>
                   <Button
                     type="submit"
                     disabled={
-                      busy || (!body.trim() && !media) || (!connected && !note)
+                      busy ||
+                      (!body.trim() && !media && !template) ||
+                      (!connected && !note) ||
+                      (!!template &&
+                        template.parameters.some(
+                          (_, i) => !templateValues[i]?.trim(),
+                        ))
                     }
                     size="sm"
                   >
