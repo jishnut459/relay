@@ -48,6 +48,7 @@ services:
       APP_ENV: local
       APP_ORIGIN: "http://localhost:${FRONTEND_PORT:-3000}"
       SMTP_ADDR: "mailpit:1025"
+      SMTP_FROM: ${SMTP_FROM:-support@example.test}
       META_APP_SECRET: "local-webhook-test-secret"
       META_VERIFY_TOKEN: "local-webhook-verify-token"
       DATABASE_URL: "postgres://${POSTGRES_USER:-whatsapp}:${POSTGRES_PASSWORD:-localdev_only_change_me}@postgres:5432/${POSTGRES_DB:-whatsapp}?sslmode=disable"

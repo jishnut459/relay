@@ -52,7 +52,7 @@ node scripts/live.mjs init
 
 This creates ignored `deploy/.env.live` and `deploy/state/secrets/`, with independent
 random database password, credential-encryption key, webhook verification token and
-backup-encryption key. The Meta app-secret file starts empty. Initialization refuses
+backup-encryption key. The Meta app-secret and SMTP password files start empty. Initialization refuses
 to overwrite an existing environment. A partially failed initialization must be
 inspected and recovered manually; do not delete or regenerate keys for an existing
 database. No services start and no values print.
@@ -63,11 +63,9 @@ Edit `deploy/.env.live`:
 - Set a unique `LIVE_PROJECT`; keep it stable for that environment.
 - Use `APP_RELEASE` for an immutable release identifier when building an upgrade.
 - Leave `META_GRAPH_VERSION` empty until checking a supported version in Meta docs.
-- Default `SMTP_ADDR=mailpit:1025` captures email privately. This is suitable for
-  acceptance, with no outbound delivery. Real customer email needs a trusted private
-  SMTP relay accepting the application's current sender `support@example.test`;
-  configurable sender and authenticated external SMTP are still pending. Do not
-  launch customer invitations using this default.
+- Default `SMTP_MODE=capture` and `SMTP_ADDR=mailpit:1025` capture email privately,
+  with no outbound delivery. Configure real delivery as described below before
+  inviting customers.
 
 The generated secrets directory is mode 0700 on POSIX hosts. App secret files are
 0644 inside it so Docker bind-mounted secrets can be read by unprivileged containers;
@@ -85,11 +83,68 @@ Use `config` through the wrapper to avoid printing resolved configuration. API a
 worker load `DATABASE_URL_FILE`, `CREDENTIAL_KEY_FILE`, `META_APP_SECRET_FILE` and
 `META_VERIFY_TOKEN_FILE`; conflicting direct variables fail startup. Missing,
 oversized or multiline secret files fail with a redacted error. The same secrets
-are mounted to both processes. API starts embedded workers; the additional worker
+are mounted to both processes. `SMTP_PASSWORD_FILE` is loaded only by the API,
+which sends invitations and password-reset emails; the worker never receives this
+secret. API starts embedded workers; the additional worker
 shares River's durable queue and starts after API readiness. No fake endpoints are
 registered in this environment. Missing Meta configuration leaves the owner/admin
 readiness checklist incomplete and blocks connecting live credentials, while
 authentication and workspaces remain usable.
+
+## Configure email delivery
+
+New installations already have an empty `deploy/state/secrets/smtp_password`.
+For a stack initialized before this file was introduced, run:
+
+```sh
+node scripts/live.mjs prepare-mail
+```
+
+This adds only the missing file and preserves existing credentials and database
+keys. Do not rerun initialization or delete state to upgrade.
+
+Set these values in ignored `deploy/.env.live`:
+
+| Setting | Real-delivery example / behavior |
+|---|---|
+| SMTP_ADDR | `smtp.your-provider.example:587`, or the provider's implicit-TLS port |
+| SMTP_MODE | `starttls` requires STARTTLS; `tls` starts TLS immediately (commonly port 465) |
+| SMTP_FROM | A verified sender, e.g. `Support Team <help@your-domain.example>` |
+| SMTP_USERNAME | Provider's SMTP username; leave empty only for a TLS relay that requires no authentication |
+| SMTP_PASSWORD_FILE | Compose mounts `state/secrets/smtp_password` into the API automatically |
+
+Write the provider password as a single line in that ignored secret file, keeping
+the host directory private. Username and password must both be set or both empty.
+Credentials use SMTP AUTH PLAIN only after verified TLS. System certificate roots,
+hostname verification and TLS 1.2 or newer are mandatory; there is no setting to
+skip certificate verification or fall back to plaintext. Ensure the provider
+supports AUTH PLAIN over TLS. A connection without STARTTLS or with an untrusted
+certificate fails. Configure the provider's sender verification and domain
+SPF/DKIM/DMARC requirements separately.
+
+`capture` accepts only the private `mailpit:1025` address without credentials.
+`none` allows unauthenticated plaintext only in explicit local/test mode. Invalid
+live mail configuration prevents API startup. Each send has a 15-second deadline
+and respects request cancellation. Errors identify the failed stage without
+including raw relay responses, passwords or recovery links. SMTP acceptance is
+not proof of delivery to the inbox; there is no email delivery/retry queue yet.
+Password-reset delivery failures return a generic service-unavailable error;
+inspect the mail provider and retry the request. Invitations also return an error
+on delivery failure.
+
+After editing config or secret files, recreate the API to reload them:
+
+```sh
+docker compose --env-file deploy/.env.live -f deploy/compose.live.yaml up -d --force-recreate api
+```
+
+Test an invitation and a password reset with a mailbox you control, confirm sender
+and HTTPS link origin, accept each once, then verify expired/reused links fail.
+Local TLS/authentication fixtures and Mailpit checks require no provider account;
+external provider acceptance, spam placement and real inbox delivery remain an
+operator acceptance check. To roll back to capture, restore `SMTP_MODE=capture`,
+`SMTP_ADDR=mailpit:1025`, clear username/password and recreate the API. No schema
+migration or database rollback is required. Never expose Mailpit to customers.
 
 ## Connect when credentials arrive
 
@@ -205,6 +260,9 @@ On PowerShell set `$env:LIVE_SMOKE='1'` first. Only this fixed-loopback smoke cl
 accepts the internal certificate. Normal application/provider TLS verification stays
 enabled. The smoke checks HTTPS, secure cookies, CSRF, session revocation, incomplete
 Meta readiness, absence of the simulator, unsigned-webhook rejection and SSE flush.
+It also checks configured sender and HTTPS invitation/reset links using private
+Mailpit, then consumes the reset token. SMTP unit fixtures separately verify
+STARTTLS/implicit TLS authentication, certificate/downgrade rejection and timeouts.
 It cannot demonstrate Meta challenge validation, actual signed inbound events, live
 delivery, media/template eligibility or account approval. CI also checks encrypted
 archive corruption/failure handling and performs an actual disposable restore.

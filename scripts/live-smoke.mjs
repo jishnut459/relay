@@ -3,6 +3,8 @@
 import https from "node:https";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 
 const origin = "https://localhost:18443";
 let cookie = "";
@@ -64,11 +66,62 @@ assert.match(session, /; SameSite=Lax/i);
 assert.ok(login.headers["strict-transport-security"]);
 cookie = session.split(";")[0];
 assert.equal((await request("/api/v1/auth/session")).status, 200);
+// Mailpit remains private: inspect it from the frontend container over Docker's
+// network, rather than exposing a mailbox or printing recovery tokens on the host.
+const exec = promisify(execFile);
+async function capturedMail(to, subject) {
+  const code = `
+    const list = await (await fetch('http://mailpit:8025/api/v1/messages')).json();
+    const found = list.messages.find(m => m.Subject === ${JSON.stringify(subject)} && m.To.some(t => t.Address === ${JSON.stringify(to)}));
+    if (!found) throw new Error('Expected captured email was not found');
+    const mail = await (await fetch('http://mailpit:8025/api/v1/message/' + found.ID)).json();
+    console.log(JSON.stringify({from: mail.From, text: mail.Text}));
+  `;
+  const { stdout } = await exec(
+    "docker",
+    [
+      "compose",
+      "--env-file",
+      "deploy/.env.live",
+      "-f",
+      "deploy/compose.live.yaml",
+      "-f",
+      "deploy/compose.smoke.yaml",
+      "exec",
+      "-T",
+      "frontend",
+      "node",
+      "--input-type=module",
+      "-e",
+      code,
+    ],
+    { timeout: 15000 },
+  );
+  const mail = JSON.parse(stdout);
+  assert.equal(mail.from.Address, "acceptance@example.test");
+  assert.equal(mail.from.Name, "Acceptance Support");
+  return mail;
+}
 const created = await request("/api/v1/workspaces", "POST", {
   name: "HTTPS acceptance smoke",
 });
 assert.equal(created.status, 201);
 const base = `/api/v1/workspaces/${JSON.parse(created.text).id}`;
+const invited = `invite-${randomBytes(8).toString("hex")}@example.test`;
+assert.equal(
+  (
+    await request(`${base}/invitations`, "POST", {
+      email: invited,
+      role: "agent",
+    })
+  ).status,
+  201,
+);
+assert.ok(
+  (await capturedMail(invited, "Join your support team")).text.startsWith(
+    origin + "/?invite=",
+  ),
+);
 const setup = await request(`${base}/connection/setup`);
 assert.equal(setup.status, 200);
 assert.equal(JSON.parse(setup.text).local, false);
@@ -117,6 +170,23 @@ await new Promise((resolve, reject) => {
 });
 assert.equal((await request("/api/v1/auth/logout", "POST")).status, 204);
 assert.equal((await request("/api/v1/auth/session")).status, 401);
+assert.equal(
+  (await request("/api/v1/auth/password-reset", "POST", { email })).status,
+  202,
+);
+const resetMail = await capturedMail(email, "Reset your password");
+assert.ok(resetMail.text.startsWith(origin + "/?reset="));
+const token = /reset=([A-Za-z0-9_-]+)/.exec(resetMail.text)?.[1];
+assert.ok(token);
+assert.equal(
+  (
+    await request("/api/v1/auth/password-reset/confirm", "POST", {
+      token,
+      password: randomBytes(24).toString("hex"),
+    })
+  ).status,
+  204,
+);
 console.log(
-  "Live infrastructure smoke passed: HTTPS, secure sessions, CSRF, private mode, webhook rejection and SSE. No Meta calls or real messages.",
+  "Live infrastructure smoke passed: HTTPS, secure sessions, CSRF, private mode, webhook rejection, SSE and configured-sender invitation/password-reset capture. No Meta calls or external email.",
 );

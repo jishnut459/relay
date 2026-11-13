@@ -6,7 +6,6 @@ import (
 	"net"
 	"net/http"
 	"net/mail"
-	"net/smtp"
 	"strings"
 	"time"
 )
@@ -19,6 +18,7 @@ type HTTPHandler struct {
 	Local   bool
 	Origin  string
 	SMTP    string
+	Mailer  *Mailer
 }
 
 func NewHTTPHandler(store *Store) *HTTPHandler {
@@ -159,13 +159,6 @@ func (h *HTTPHandler) logout(w http.ResponseWriter, r *http.Request) {
 	h.cookie(w, "", -1)
 	w.WriteHeader(204)
 }
-func SendMail(addr, to, subject, body string) error {
-	if addr == "" {
-		return net.ErrClosed
-	}
-	to = strings.NewReplacer("\r", "", "\n", "").Replace(to)
-	return smtp.SendMail(addr, nil, "support@example.test", []string{to}, []byte("To: "+to+"\r\nFrom: support@example.test\r\nSubject: "+subject+"\r\n\r\n"+body+"\r\n"))
-}
 func (h *HTTPHandler) passwordReset(w http.ResponseWriter, r *http.Request) {
 	if h.limited(w, r) {
 		return
@@ -186,7 +179,7 @@ func (h *HTTPHandler) passwordReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if token != "" {
-		if SendMail(h.SMTP, NormalizeEmail(in.Email), "Reset your password", h.Origin+"/?reset="+token) != nil {
+		if h.sendMail(r.Context(), NormalizeEmail(in.Email), "Reset your password", h.Origin+"/?reset="+token) != nil {
 			Problem(w, 503, "Email delivery unavailable")
 			return
 		}

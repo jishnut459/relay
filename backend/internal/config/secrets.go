@@ -10,7 +10,7 @@ import (
 // LoadSecrets supports the Docker secret-file convention for both entrypoints.
 // Conflicting sources fail closed; errors never contain file contents or paths.
 func LoadSecrets() error {
-	for _, name := range []string{"DATABASE_URL", "CREDENTIAL_KEY", "META_APP_SECRET", "META_VERIFY_TOKEN"} {
+	for _, name := range []string{"DATABASE_URL", "CREDENTIAL_KEY", "META_APP_SECRET", "META_VERIFY_TOKEN", "SMTP_PASSWORD"} {
 		path := os.Getenv(name + "_FILE")
 		if path == "" {
 			continue

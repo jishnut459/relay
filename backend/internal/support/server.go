@@ -31,6 +31,7 @@ type Server struct {
 	Origin, SMTP, AppSecret, VerifyToken, GraphVersion string
 	Key                                                []byte
 	Jobs                                               *river.Client[pgx.Tx]
+	Mailer                                             *identity.Mailer
 }
 type actor struct {
 	identity.User
@@ -250,7 +251,15 @@ func (s *Server) invite(w http.ResponseWriter, r *http.Request, a actor) {
 	if fail(w, e) {
 		return
 	}
-	if fail(w, identity.SendMail(s.SMTP, in.Email, "Join your support team", s.Origin+"/?invite="+token)) {
+	var mailErr error
+	if s.Mailer != nil {
+		mailErr = s.Mailer.Send(r.Context(), in.Email, "Join your support team", s.Origin+"/?invite="+token)
+	} else if s.Local {
+		mailErr = identity.SendMail(s.SMTP, in.Email, "Join your support team", s.Origin+"/?invite="+token)
+	} else {
+		mailErr = errors.New("Email delivery is not configured")
+	}
+	if fail(w, mailErr) {
 		return
 	}
 	w.WriteHeader(201)
