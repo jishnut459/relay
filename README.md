@@ -135,6 +135,7 @@ Migrations are under `backend/db/migrations/`. Tenant scoping is enforced in the
 
 - Inbox APIs provide cursor-paginated conversations and message history, assignment/availability, read/unread, tags, notes, close/reopen, authenticated media access and delivery states.
 - Workspace updates use authenticated Server-Sent Events (SSE). Clients reconnect/refetch after a stream update; normal REST APIs remain the source of truth.
+- Selected thread details refresh independently of inbox filters. Request ordering and workspace/thread guards keep old responses from undoing a close or mixing customer histories.
 - The current visual chatbot editor uses React Flow with start, message, choice, condition and human-handover nodes. Drafts are validated and published as immutable versions. Runtime state is persisted and bot execution stops after human takeover/agent reply.
 - The simulator runs the draft without sending messages to a customer. It is not an emulator of all live WhatsApp behavior.
 

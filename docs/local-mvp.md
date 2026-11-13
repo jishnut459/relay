@@ -51,6 +51,13 @@ Each workspace has its own membership, conversations, media, workflow and connec
 Workspace selection persists locally; onboarding profile and connection persist
 on the server. Agents can participate in conversations and change their availability;
 only owners/admins can invite people, change business settings/connections or publish.
+
+The selected thread stays current even when it leaves the active status/assignment
+filter. Its details are fetched independently of the list. Late responses from an
+older selection, filter or workspace are ignored, including history pagination and
+attachment uploads. Switching threads clears the previous draft; an older send
+completion does not erase the new thread's draft. Backend errors remain visible
+with a retry action.
 Automation shows agents a read-only explanation while leaving the simulator available.
 
 Automation uses immutable published versions and persists the current choice node.

@@ -1,5 +1,11 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ArrowLeft,
   CheckCheck,
@@ -84,22 +90,86 @@ export function Inbox({
       ) + (template.footer ? `\n\n${template.footer}` : "")
     : "";
   useEffect(() => {
+    let current = true;
     if (connected)
       api<Template[]>(`${base}/templates`)
-        .then(setTemplates)
-        .catch((e) => setLoadError(e.message));
+        .then((value) => {
+          if (current) setTemplates(value);
+        })
+        .catch((e) => {
+          if (current) setLoadError(e.message);
+        });
     else setTemplates([]);
+    return () => {
+      current = false;
+    };
   }, [base, connected]);
   const [activeSnapshot, setActiveSnapshot] = useState<Conversation | null>(
     null,
   );
-  useEffect(() => {
-    const c = conversations.find((c) => c.id === selected);
-    if (c) setActiveSnapshot(c);
-  }, [conversations, selected]);
+  const listRequest = useRef(0),
+    messageRequest = useRef(0),
+    detailRequest = useRef(0),
+    mounted = useRef(true);
+  const scope = useRef({ base, selected, filter, assigned });
+  const invalidateList = useCallback(() => {
+    listRequest.current++;
+  }, []);
+  const invalidateSelection = useCallback(() => {
+    messageRequest.current++;
+    detailRequest.current++;
+  }, []);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      invalidateList();
+      invalidateSelection();
+    };
+  }, [invalidateList, invalidateSelection]);
+  useLayoutEffect(() => {
+    scope.current = { base, selected, filter, assigned };
+  }, [base, selected, filter, assigned]);
+  const currentSelection = useCallback(
+    (workspace: string, id: string) =>
+      mounted.current &&
+      scope.current.base === workspace &&
+      scope.current.selected === id,
+    [],
+  );
+  const currentList = useCallback(
+    (workspace: string, status: string, assignment: string) =>
+      mounted.current &&
+      scope.current.base === workspace &&
+      scope.current.filter === status &&
+      scope.current.assigned === assignment,
+    [],
+  );
+  useLayoutEffect(() => {
+    invalidateList();
+    setConversations([]);
+    setHasMoreConversations(false);
+    setLoading(true);
+    return invalidateList;
+  }, [base, filter, assigned, invalidateList]);
+  useLayoutEffect(() => {
+    invalidateSelection();
+    setMessages([]);
+    setHasMore(false);
+    setBody("");
+    setMedia("");
+    setTemplate(null);
+    setTag("");
+    setNote(false);
+    setAudit([]);
+    setLoadError("");
+    setActiveSnapshot((c) => (c?.id === selected ? c : null));
+    setLoadingMessages(!!selected);
+    return invalidateSelection;
+  }, [base, selected, invalidateSelection]);
   const active =
-      conversations.find((c) => c.id === selected) ||
-      (activeSnapshot?.id === selected ? activeSnapshot : undefined),
+      (activeSnapshot?.id === selected ? activeSnapshot : undefined) ||
+      conversations.find((c) => c.id === selected),
     path = `${base}/conversations/${selected}`;
   const messageArea = useRef<HTMLDivElement>(null);
   const latestMessage = messages[0]?.id;
@@ -107,60 +177,92 @@ export function Inbox({
     if (messageArea.current)
       messageArea.current.scrollTop = messageArea.current.scrollHeight;
     if (selected && latestMessage)
-      api(path, "PATCH", { read: true }).catch((e) => setLoadError(e.message));
-  }, [selected, latestMessage, path]);
+      api(path, "PATCH", { read: true }).catch((e) => {
+        if (currentSelection(base, selected)) setLoadError(e.message);
+      });
+  }, [selected, latestMessage, path, base, currentSelection]);
   const load = useCallback(async () => {
+    if (!currentList(base, filter, assigned)) return;
+    const request = ++listRequest.current;
     try {
       setLoadError("");
       const cs = await api<Conversation[]>(
         `${base}/conversations?status=${filter}&assigned=${assigned}&limit=50`,
       );
+      if (
+        request !== listRequest.current ||
+        !currentList(base, filter, assigned)
+      )
+        return;
       setConversations(cs);
       setHasMoreConversations(cs.length === 50);
     } catch (e) {
-      setLoadError((e as Error).message);
+      if (
+        request === listRequest.current &&
+        currentList(base, filter, assigned)
+      )
+        setLoadError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (
+        request === listRequest.current &&
+        currentList(base, filter, assigned)
+      )
+        setLoading(false);
     }
-  }, [base, filter, assigned]);
+  }, [base, filter, assigned, currentList]);
+  const loadSelected = useCallback(async () => {
+    if (!selected || !currentSelection(base, selected)) return;
+    const request = ++detailRequest.current;
+    try {
+      const conversation = await api<Conversation>(
+        `${base}/conversations/${selected}`,
+      );
+      if (request === detailRequest.current && currentSelection(base, selected))
+        setActiveSnapshot(conversation);
+    } catch (e) {
+      if (request === detailRequest.current && currentSelection(base, selected))
+        setLoadError((e as Error).message);
+    }
+  }, [base, selected, currentSelection]);
   const loadMessages = useCallback(async () => {
-    if (!selected) return;
-    const ms = await api<Message[]>(
-      `${base}/conversations/${selected}/messages?limit=50`,
-    );
-    setMessages((old) =>
-      [...new Map([...old, ...ms].map((m) => [m.id, m])).values()].sort(
-        (a, b) => b.position - a.position,
-      ),
-    );
-    setHasMore(ms.length === 50);
-  }, [selected, base]);
+    if (!selected || !currentSelection(base, selected)) return;
+    const request = ++messageRequest.current;
+    try {
+      const ms = await api<Message[]>(
+        `${base}/conversations/${selected}/messages?limit=50`,
+      );
+      if (
+        request !== messageRequest.current ||
+        !currentSelection(base, selected)
+      )
+        return;
+      setMessages((old) =>
+        [...new Map([...old, ...ms].map((m) => [m.id, m])).values()].sort(
+          (a, b) => b.position - a.position,
+        ),
+      );
+      setHasMore(ms.length === 50);
+    } catch (e) {
+      if (
+        request === messageRequest.current &&
+        currentSelection(base, selected)
+      )
+        setLoadError((e as Error).message);
+    } finally {
+      if (
+        request === messageRequest.current &&
+        currentSelection(base, selected)
+      )
+        setLoadingMessages(false);
+    }
+  }, [selected, base, currentSelection]);
   useEffect(() => {
     load();
   }, [load, revision]);
   useEffect(() => {
-    if (selected) loadMessages().catch((e) => setLoadError(e.message));
-  }, [loadMessages, revision, selected]);
-  useEffect(() => {
-    setMessages([]);
-    setBody("");
-    setMedia("");
-    setTemplate(null);
-    setTag("");
-    if (selected) {
-      setLoadingMessages(true);
-      api(`${base}/conversations/${selected}`, "PATCH", { read: true })
-        .then(() => load())
-        .catch((e) => setLoadError(e.message));
-      api<Message[]>(`${base}/conversations/${selected}/messages?limit=50`)
-        .then((ms) => {
-          setMessages(ms);
-          setHasMore(ms.length === 50);
-        })
-        .catch((e) => setLoadError(e.message))
-        .finally(() => setLoadingMessages(false));
-    }
-  }, [selected, base, load]);
+    loadMessages();
+    loadSelected();
+  }, [loadMessages, loadSelected, revision]);
   const update = (data: {
     status?: string;
     assigned_to?: string;
@@ -169,10 +271,27 @@ export function Inbox({
     takeover?: boolean;
   }) =>
     run(async () => {
+      listRequest.current++;
+      detailRequest.current++;
       await api(path, "PATCH", data);
-      if (data.status)
-        setActiveSnapshot((c) => (c ? { ...c, status: data.status! } : c));
-      await load();
+      if (currentList(base, filter, assigned)) listRequest.current++;
+      if (currentSelection(base, selected)) {
+        detailRequest.current++;
+        const patch = (c: Conversation) => ({
+          ...c,
+          ...(data.status ? { status: data.status } : {}),
+          ...(data.assigned_to !== undefined
+            ? { assigned_to: data.assigned_to || null, human: true }
+            : {}),
+          ...(data.tags ? { tags: data.tags } : {}),
+          ...(data.takeover ? { human: true } : {}),
+        });
+        setActiveSnapshot((c) => (c?.id === selected ? patch(c) : c));
+        setConversations((cs) =>
+          cs.map((c) => (c.id === selected ? patch(c) : c)),
+        );
+      }
+      await Promise.all([load(), loadSelected()]);
     });
   return (
     <section
@@ -244,7 +363,10 @@ export function Inbox({
               .map((c) => (
                 <button
                   key={c.id}
-                  onClick={() => setSelected(c.id)}
+                  onClick={() => {
+                    setActiveSnapshot(c);
+                    setSelected(c.id);
+                  }}
                   className={`conversation-row ${selected === c.id ? "active" : ""}`}
                   aria-pressed={selected === c.id}
                 >
@@ -297,10 +419,21 @@ export function Inbox({
               className="w-full"
               onClick={() =>
                 run(async () => {
+                  const request = listRequest.current;
                   const more = await api<Conversation[]>(
                     `${base}/conversations?status=${filter}&assigned=${assigned}&limit=50&before=${conversations.at(-1)?.id}`,
                   );
-                  setConversations((old) => [...old, ...more]);
+                  if (
+                    request !== listRequest.current ||
+                    !currentList(base, filter, assigned)
+                  )
+                    return;
+                  setConversations((old) => [
+                    ...old,
+                    ...more.filter(
+                      (c) => !old.some((existing) => existing.id === c.id),
+                    ),
+                  ]);
                   setHasMoreConversations(more.length === 50);
                 })
               }
@@ -376,7 +509,12 @@ export function Inbox({
                     size="icon"
                     aria-label="Conversation history"
                     onClick={() =>
-                      run(async () => setAudit(await api(`${path}/audit`)))
+                      run(async () => {
+                        const history = await api<typeof audit>(
+                          `${path}/audit`,
+                        );
+                        if (currentSelection(base, selected)) setAudit(history);
+                      })
                     }
                   >
                     <History size={17} />
@@ -473,8 +611,8 @@ export function Inbox({
                     await api(path, "PATCH", {
                       tags: [...new Set([...(active?.tags || []), tag.trim()])],
                     });
-                    setTag("");
-                    await load();
+                    if (currentSelection(base, selected)) setTag("");
+                    await Promise.all([load(), loadSelected()]);
                   });
               }}
             >
@@ -508,14 +646,22 @@ export function Inbox({
                   disabled={busy}
                   onClick={() =>
                     run(async () => {
+                      const request = messageRequest.current;
                       const older = await api<Message[]>(
                         `${path}/messages?limit=50&before=${messages.at(-1)?.id}`,
                       );
-                      setMessages((old) => [
-                        ...new Map(
-                          [...old, ...older].map((m) => [m.id, m]),
-                        ).values(),
-                      ]);
+                      if (
+                        request !== messageRequest.current ||
+                        !currentSelection(base, selected)
+                      )
+                        return;
+                      setMessages((old) =>
+                        [
+                          ...new Map(
+                            [...old, ...older].map((m) => [m.id, m]),
+                          ).values(),
+                        ].sort((a, b) => b.position - a.position),
+                      );
                       setHasMore(older.length === 50);
                     })
                   }
@@ -682,7 +828,9 @@ export function Inbox({
                           });
                           if (!res.ok)
                             throw new Error((await res.json()).detail);
-                          setMedia((await res.json()).id);
+                          const uploaded = await res.json();
+                          if (currentSelection(base, selected))
+                            setMedia(uploaded.id);
                         });
                     }}
                   />
@@ -707,11 +855,14 @@ export function Inbox({
                       template_values: template ? templateValues : [],
                       client_key: crypto.randomUUID(),
                     });
-                    setBody("");
-                    setMedia("");
-                    setTemplate(null);
+                    if (currentSelection(base, selected)) {
+                      setBody("");
+                      setMedia("");
+                      setTemplate(null);
+                    }
                     await loadMessages();
                     await load();
+                    await loadSelected();
                   });
                 }}
               >

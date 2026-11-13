@@ -1,8 +1,57 @@
 # Local MVP implementation handoff
 
-## Active continuation: send recovery (2026-11-13)
+## Active checkpoint: inbox refresh reliability (2026-11-13)
 
-Current branch: `feat/send-recovery`. Migration 000007 adds send intent time/original
+Branch `fix/inbox-refresh-ordering`, based on merged PR #95. The user explicitly
+selected inbox reliability as the next priority. A deterministic browser regression
+held an old open-list response until after close, then reproduced #91 by losing the
+Reopen button (16.5s failed run). Evidence is under ignored
+`artifacts/inbox-race-before/` (trace, screenshot, error context).
+
+The fix gives list/history/selected-detail requests independent generations and
+workspace/thread/filter scope checks. Selected conversation details now use a
+tenant-authorized GET endpoint independently of list filters, so another agent's
+close/reassignment still refreshes an omitted row. Mutations invalidate older reads
+and preserve the confirmed status. Selection changes reset history/drafts before
+paint. Pagination, audit, uploads and delayed send completion cannot overwrite a
+newly selected thread. Duplicate initial message fetches were removed.
+
+The regression now covers close/reopen, delayed history during thread/workspace
+switches, delayed list responses after filter changes and visible backend errors.
+The existing two-agent journey also checks the owner's Reopen action after the
+agent closes the thread. Full Go tests/vet and scoped endpoint tests passed;
+frontend tests/typecheck/lint passed after replacing cleanup counter access with
+stable invalidation callbacks. The warning-free production rebuild, HTTP smoke
+and OpenAPI lint passed. All four local browser tests passed in 1.1m; the dedicated
+stale-response regression passed in 14.6s after the baseline failed on Reopen.
+The final error assertion targets the alert including its Retry button. CI remains
+the checkpoint gate; use the feature PR for authoritative merge/CI status.
+
+## Remaining after this checkpoint
+
+- Credentials/account acceptance is still unavailable. Verify public DNS/ACME,
+  exact HTTPS origin, selected Graph version, real WABA/phone/token permissions,
+  signed incoming webhooks, attachments/templates/delivery and opaque correlation.
+  Never claim the live path is seamless solely because mocked/local checks passed.
+- Hosted Embedded Signup is unimplemented. Credential-based owner/admin connection
+  exists; guided multi-customer signup needs a real app/configuration and current
+  official-contract review, single-use workspace-bound state and code exchange.
+- Extend named/richer templates and pagination beyond 100, plus inbound formats
+  beyond PNG/JPEG/PDF and 5 MiB. Keep clear unsupported states until implemented.
+- Real authenticated SMTP/configurable sender, worker/queue monitoring and alerts,
+  off-host encrypted backup transfer/retention, credential-key rotation and a
+  production security/operations review remain pending. Current live infrastructure
+  defaults to private Mailpit capture and a single Docker host.
+- Billing, campaigns and commerce integrations remain later product phases.
+  Keep the shared inbox/WhatsApp path ahead of advanced chatbot redesign.
+
+## Merged send recovery (2026-11-13)
+
+PR #95 merged at `69e518c0acfcab78c9aa1f64ad7480e0011618ea` after Verify run 159
+(`43341625654`) passed all five jobs. Head was
+`01262b947ad1fd317418a939411d1f66b46b2cb2`.
+
+Branch `feat/send-recovery`. Migration 000007 adds send intent time/original
 phone and includes phone in delivery-event deduplication. Live external message
 POSTs are preceded by a committed `sending` intent. Lost/5xx/malformed responses
 and reclaimed in-flight jobs become `uncertain` with no automatic resend. Explicit

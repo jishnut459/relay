@@ -245,6 +245,9 @@ test("onboarding, bot handover and two-agent support", async ({
     "Follow up tomorrow",
   );
   await agent.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Reopen", exact: true }),
+  ).toBeVisible();
   await agent.getByRole("button", { name: "Reopen", exact: true }).click();
   await page.setViewportSize({ width: 1536, height: 960 });
   await expect(

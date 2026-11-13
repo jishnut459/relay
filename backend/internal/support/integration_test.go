@@ -278,6 +278,14 @@ func TestLocalJourney(t *testing.T) {
 	}
 	agent.request("POST", base+"/conversations/"+conv+"/messages", map[string]any{"body": "Internal note", "note": true, "client_key": "note-0001"}, 201)
 	agent.request("PATCH", base+"/conversations/"+conv, map[string]any{"status": "closed"}, 204)
+	var detail map[string]any
+	json.Unmarshal(agent.request("GET", base+"/conversations/"+conv, nil, 200), &detail)
+	if detail["status"] != "closed" {
+		t.Fatal("closed detail missing", detail)
+	}
+	outsider.request("GET", base+"/conversations/"+conv, nil, 403)
+	outsider.request("GET", "/api/v1/workspaces/"+other+"/conversations/"+conv, nil, 404)
+	agent.request("GET", base+"/conversations/not-a-uuid", nil, 404)
 	agent.request("PATCH", base+"/conversations/"+conv, map[string]any{"status": "open"}, 204)
 	outsider.request("GET", "/api/v1/workspaces/"+other+"/conversations/"+conv+"/messages", nil, 404)
 	pool.Exec(ctx, `UPDATE conversations SET last_inbound=now()-interval '25 hours' WHERE id=$1`, conv)
