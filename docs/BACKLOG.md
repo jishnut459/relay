@@ -18,6 +18,9 @@ This is the planning index for the WhatsApp SaaS implementation. The canonical w
 **Planning total:** 73 GitHub issues: 46 initial MVP issues plus 27 supplementary backlog issues. Pull requests #47 and #48 are not backlog issues.
 
 ## Current status (2026-11-13)
+- Live-account infrastructure is being delivered as an isolated HTTPS Compose stack;
+  see [configuration, encrypted backups and recovery](live-infrastructure.md).
+  It can run without credentials; live Meta acceptance remains pending.
 - Foundation, Compose, migrations/sqlc, CI, API conventions, module boundaries and config/logging are merged.
 - Authentication PR #82 is merged after successful backend, frontend, OpenAPI and Compose CI.
 - Local MVP implementation covers workspaces/invitations, simulated WhatsApp, durable River processing, shared inbox and basic workflow automation. Verification evidence is recorded in each feature PR.

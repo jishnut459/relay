@@ -1,0 +1,10 @@
+# Credential-free CI only: same live routing, internal TLS and loopback ports.
+services:
+  api:
+    environment:
+      APP_ORIGIN: https://localhost:18443
+  worker:
+    environment:
+      APP_ORIGIN: https://localhost:18443
+  proxy:
+    ports: !override ["127.0.0.1:18080:80", "127.0.0.1:18443:443"]

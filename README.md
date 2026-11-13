@@ -167,6 +167,13 @@ Open [http://localhost:3000](http://localhost:3000) and register. Password-reset
 
 Full demo steps, verification commands and recovery guidance are in [docs/local-mvp.md](docs/local-mvp.md). API contract: [docs/openapi.yaml](docs/openapi.yaml). Migration operations: [docs/database-migrations.md](docs/database-migrations.md).
 
+An independent live-account infrastructure stack is available in
+[`deploy/compose.live.yaml`](deploy/compose.live.yaml), with HTTPS ingress, private
+database/API/workers, file-mounted secrets and encrypted backup/restore tooling.
+It starts without Meta credentials and keeps simulator endpoints disabled. See
+[live infrastructure setup and recovery](docs/live-infrastructure.md); real Meta
+acceptance and production launch review remain outstanding.
+
 ## Current status and roadmap boundary
 
 **Implemented and verified locally:** authentication/reset, workspaces/memberships/invitations, fake WhatsApp integration, durable inbound/outbound processing, shared inbox, assignment, notes/tags/media, SSE updates, and a basic versioned chatbot with human handover.

@@ -1,5 +1,38 @@
 # Local MVP implementation handoff
 
+## Active continuation: live infrastructure (2026-11-13)
+
+The user's priority is now building infrastructure before live-account testing.
+They cannot supply a Meta business account yet. They approved this next order:
+inbound attachments, template parameters, then recovery from uncertain sends.
+Keep shared inbox reliability ahead of an advanced automation-editor redesign.
+
+Branch `feat/live-meta-infrastructure` adds the standalone
+`deploy/compose.live.yaml`, Caddy HTTPS/webhook/SSE ingress, private services,
+file-mounted runtime secrets, isolated persistent volumes, a cross-platform Node
+operations wrapper, authenticated encrypted backups, disposable restore drills and
+an optional daily systemd backup timer. See `docs/live-infrastructure.md`.
+
+Local verification passed: Go tests with disposable Postgres/vet; backup
+roundtrip, corrupt/wrong-key rejection and partial-file cleanup; live-mode HTTPS
+smoke including secure cookies/CSRF/session revocation, absent fake routes,
+unsigned webhook rejection and streamed SSE; actual encrypted pg_dump and restore
+into a disposable database. Frontend checks/build and CI remain checkpoint gates
+until recorded in the PR. No live Meta secret/token, external send or deployment
+was used. The local demo stack/volume was not changed. The smoke project is
+`whatsapp-live-smoke` on loopback 18080/18443 with ignored config/state.
+
+PR #88 (Meta readiness), #89 (README architecture) and #90 (Mermaid parse fix) are
+merged. Issue #91 tracks intermittent inbox close/reopen refresh state; it remains
+unfixed. Required CI may expose it again; do not mask failures with larger timeouts.
+
+Remaining infrastructure work includes real SMTP delivery/configurable sender,
+central monitoring/alerts, off-host backup destination/retention, credential-key
+rotation, worker heartbeat and production security review. Current mail defaults
+to private acceptance capture. Public DNS/certificate issuance and live account
+acceptance remain unverified. Hosted Embedded Signup, provider inbound-media
+downloads, template parameters and ambiguous-send recovery remain pending.
+
 ## User instructions
 
 - Implement the supplied WhatsApp SaaS local MVP plan, preserving Go/Next/Postgres.
