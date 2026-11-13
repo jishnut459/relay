@@ -60,9 +60,23 @@ provider ID is committed. See Meta's [webhook verification reference](https://wh
 
 Free-form replies require a customer message within 24 hours, checked both when
 queued and before a provider send. Outside that window, select a currently approved
-template from the WABA. This basic adapter supports approved body/footer templates
-without parameters, headers or buttons. Approval is refreshed from Meta when the
-template is selected for sending. Parameterized templates need a later extension.
+template from the WABA. The adapter supports approved body/footer templates with
+up to 20 positional text parameters (`{{1}}`, `{{2}}`, in contiguous order). Each
+value must be a nonempty single line of at most 1024 UTF-8 bytes, and the rendered
+body/footer must fit 4096 bytes. The inbox shows required inputs and a preview;
+the server renders the stored message and persists the ordered values before
+queueing. Template choices distinguish the language even when names match.
+
+Approval, parameter shape and rendered content are rechecked by the worker before
+sending. Changed/revoked templates fail visibly and require a refreshed selection
+and new reply. No template parameters are inferred from arbitrary client text.
+Named variables, headers, buttons, currency/date objects and carousel/flow templates
+remain unsupported. Template discovery currently reads the first 100 WABA templates;
+bounded pagination and a full template-management interface remain pending.
+The text component shape is cross-checked with Meta's
+[template send endpoint](https://www.postman.com/meta/whatsapp-business-platform/request/o65u5m5/send-message-template-text)
+and [official SDK types](https://github.com/WhatsApp/WhatsApp-Nodejs-SDK/blob/main/src/types/messages.ts).
+That SDK is archived; actual account/version compatibility remains live acceptance.
 Uploads are authenticated and scoped; outbound PNG/JPEG/PDF media is uploaded to Meta
 before sending. Supported inbound PNG/JPEG/PDF attachments up to 5 MiB are persisted
 as messages immediately, then downloaded by durable River jobs. Metadata lookup

@@ -103,8 +103,8 @@ jobs:
         run: |
           docker compose stop api
           docker compose --profile tools run --rm migrate down 1
-          if docker compose exec -T postgres psql -U whatsapp -d whatsapp -c 'SELECT media_state FROM messages' >/dev/null 2>&1; then
-            echo "media_state should not exist after rollback"
+          if docker compose exec -T postgres psql -U whatsapp -d whatsapp -c 'SELECT template_values FROM messages' >/dev/null 2>&1; then
+            echo "template_values should not exist after rollback"
             exit 1
           fi
           docker compose --profile tools run --rm migrate up

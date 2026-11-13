@@ -333,6 +333,54 @@ test("onboarding, bot handover and two-agent support", async ({
   await second.close();
 });
 
+test("order update template values preview and delivery", async ({ page }) => {
+  await signup(page, `templates-${Date.now()}@example.test`);
+  await page.getByLabel("Workspace name").fill("Order updates");
+  await page
+    .getByRole("button", { name: "Create workspace", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Connect simulated WhatsApp" })
+    .click();
+  await expect(page.getByText("Your simulated number is ready")).toBeVisible();
+  await page.getByRole("button", { name: "Shared inbox", exact: true }).click();
+  await page.getByRole("button", { name: "Simulate message" }).click();
+  await page.getByLabel("Customer name").fill("Template Customer");
+  await page.getByRole("button", { name: "Receive message" }).click();
+  await page.getByRole("button", { name: /Template Customer/ }).click();
+  await page.getByLabel("Approved template").selectOption("order_update:en_US");
+  await expect(page.getByRole("button", { name: "Send reply" })).toBeDisabled();
+  await page.getByLabel("Template value 1").fill("Aarav");
+  await page.getByLabel("Template value 2").fill("ORD-1001");
+  await expect(page.getByLabel("Reply message")).toHaveValue(
+    "Hi Aarav, your order ORD-1001 is on its way.",
+  );
+  await page.screenshot({
+    path: "test-results/template-preview-desktop.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    )
+    .toBeTruthy();
+  await page.screenshot({
+    path: "test-results/template-preview-mobile.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page.getByRole("button", { name: "Send reply" }).click();
+  const bubble = page
+    .locator(".bubble")
+    .filter({ hasText: "Hi Aarav, your order ORD-1001 is on its way." });
+  await expect(bubble.getByText("read", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Reply message")).toHaveValue("");
+});
+
 test("password reset through local email revokes sessions and changes login", async ({
   page,
   browser,

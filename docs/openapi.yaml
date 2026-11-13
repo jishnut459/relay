@@ -1115,8 +1115,8 @@
     "/api/v1/workspaces/{workspace}/templates": {
       "get": {
         "operationId": "templates",
-        "summary": "List currently approved templates without parameters",
-        "description": "Live revalidates Meta approval. Only simple body/footer templates are supported; parameterized templates are excluded.",
+        "summary": "List approved body/footer templates with positional text parameters",
+        "description": "Returns the first 100 WABA templates filtered to approved supported definitions. Parameters are contiguous numeric body placeholders, up to 20. Named/richer components remain unsupported.",
         "security": [
           {
             "session": []
@@ -1408,7 +1408,7 @@
       "post": {
         "operationId": "send",
         "summary": "Persist and queue a reply or private note",
-        "description": "client_key deduplicates per workspace (replay returns 200). Free-form sends require a customer message in the last 24 hours. Outside that window a currently approved simple template and its language are required. 409 means disconnected or ineligible.",
+        "description": "client_key deduplicates per workspace (replay returns 200). Free-form sends require a customer message in the last 24 hours. Outside that window a currently approved supported template and its language are required. Provide every positional text variable in template_values. Approval/content are rechecked before send. 409 means disconnected or ineligible.",
         "security": [
           {
             "session": []
@@ -2686,6 +2686,16 @@
           },
           "language": {
             "type": "string"
+          },
+          "template_values": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "description": "Ordered nonempty single-line text values matching all positional body parameters. Server enforces byte limits and renders the stored body."
           }
         },
         "required": [
@@ -2873,12 +2883,23 @@
           },
           "body": {
             "type": "string"
+          },
+          "footer": {
+            "type": "string"
+          },
+          "parameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "name",
           "language",
-          "body"
+          "body",
+          "footer",
+          "parameters"
         ]
       },
       "Audit": {

@@ -47,3 +47,12 @@ Drain pending `support_media` River jobs first; an older binary cannot run this 
 kind. Reapply before restarting a binary that expects these columns. Rollback loses
 metadata needed to retry old pending attachments; reapplying does not recreate it.
 Back up the database before rollback and use a disposable database for verification.
+
+## Template values (000006)
+
+Migration 000006 adds `messages.template_values`, an ordered JSON array, defaulting
+to empty for existing messages. The rendered message text and selected template
+name/language remain in the existing columns. Workers verify current approval and
+rendered content before sending. Stop API/workers and drain queued template sends
+before rollback; dropping the values column loses pending-send parameters. Existing
+rendered message history is retained. Reapplying cannot recover dropped parameters.
