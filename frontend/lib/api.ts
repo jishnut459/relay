@@ -59,5 +59,7 @@ export type Message = {
   state: string;
   failure: string;
   media_id: string | null;
+  media_state: "" | "pending" | "ready" | "failed" | "unsupported";
+  media_failure: string;
   created_at: string;
 };

@@ -539,6 +539,38 @@ export function Inbox({
                       </p>
                     )}
                     {m.body}
+                    {m.media_state === "pending" && (
+                      <p
+                        className="text-xs text-muted-foreground mt-2"
+                        role="status"
+                      >
+                        Downloading attachment…
+                      </p>
+                    )}
+                    {m.media_failure && (
+                      <div className="text-xs text-red-700 mt-2">
+                        <p>{m.media_failure}</p>
+                        {m.media_state === "failed" && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="mt-2"
+                            disabled={busy || !connected}
+                            onClick={() =>
+                              run(async () => {
+                                await api(
+                                  `${path}/messages/${m.id}/media/retry`,
+                                  "POST",
+                                );
+                                await loadMessages();
+                              })
+                            }
+                          >
+                            Retry attachment
+                          </Button>
+                        )}
+                      </div>
+                    )}
                     {m.media_id && (
                       <a
                         className="flex items-center gap-2 underline text-primary my-2"

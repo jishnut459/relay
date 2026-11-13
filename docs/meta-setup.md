@@ -64,14 +64,31 @@ template from the WABA. This basic adapter supports approved body/footer templat
 without parameters, headers or buttons. Approval is refreshed from Meta when the
 template is selected for sending. Parameterized templates need a later extension.
 Uploads are authenticated and scoped; outbound PNG/JPEG/PDF media is uploaded to Meta
-before sending. Inbound media currently appears as a typed placeholder; automatic
-download of provider media is not included in the local acceptance journey.
+before sending. Supported inbound PNG/JPEG/PDF attachments up to 5 MiB are persisted
+as messages immediately, then downloaded by durable River jobs. Metadata lookup
+includes the receiving `phone_number_id`. Downloads use fresh Meta metadata on each
+attempt, allow only HTTPS `lookaside.fbsbx.com/whatsapp_business/attachments/`, reject
+redirects, and verify declared size, sniffed MIME and SHA-256 before storing bytes.
+No token or temporary URL is returned to the browser. The host restriction is an
+application policy and must be checked against the actual account's download URL
+during live acceptance; unexpected destinations fail visibly.
+
+The inbox shows pending, failed and unsupported attachment states. Transient failures
+retry four times; a member can retry a failed attachment after reconnecting. Downloads
+remain tenant-scoped and recheck connection status/credentials before saving. Audio,
+video, stickers, other document formats and files over 5 MiB are not yet supported;
+their message remains visible with an explanation. The local simulator can attach a
+workspace-owned upload without calling Meta. Endpoint shapes are checked against
+Meta's official [media lookup](https://www.postman.com/meta/whatsapp-business-platform/request/ptjyi84/retrieve-media-url)
+and [download](https://www.postman.com/meta/whatsapp-business-platform/request/zsq66eh/download-media)
+collection; real downloads remain live acceptance.
 
 ## Live acceptance still required
 
 - Complete Embedded Signup/app review and validate permissions using the customer's account.
 - Verify webhook challenge/signature with actual Meta test events and replay them safely.
-- Send a test text, each supported media type and an approved simple template to an
+- Receive each supported attachment type and verify authenticated download, then
+  send a test text, each supported media type and an approved simple template to an
   allowlisted recipient; verify delivery callbacks and the service-window boundary.
 - Exercise token expiry/revocation, disconnect, rate limits and ambiguous provider timeouts.
 - Validate credential rotation and recovery; changing CREDENTIAL_KEY without re-encrypting

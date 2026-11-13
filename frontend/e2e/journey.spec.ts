@@ -148,6 +148,30 @@ test("onboarding, bot handover and two-agent support", async ({
   await expect(page.getByLabel("Message history")).toContainText(
     "A teammate will be with you shortly.",
   );
+  await page.getByRole("button", { name: "Simulate message" }).click();
+  await page.getByLabel("Customer name").fill("Demo Customer");
+  await page
+    .getByRole("textbox", { name: "Message", exact: true })
+    .fill("Customer invoice attached");
+  await page.getByLabel("Customer attachment (optional)").setInputFiles({
+    name: "invoice.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\nlocal customer invoice"),
+  });
+  await page.getByRole("button", { name: "Receive message" }).click();
+  const inboundAttachment = page
+    .locator(".bubble")
+    .filter({ hasText: "Customer invoice attached" })
+    .getByRole("link", { name: "Attachment", exact: true });
+  await expect(inboundAttachment).toBeVisible();
+  const invoiceResponse = await page.request.get(
+    (await inboundAttachment.getAttribute("href"))!,
+  );
+  expect(invoiceResponse.status()).toBe(200);
+  expect(invoiceResponse.headers()["content-type"]).toContain(
+    "application/pdf",
+  );
+  expect(await invoiceResponse.text()).toBe("%PDF-1.4\nlocal customer invoice");
   await page
     .getByRole("combobox", { name: "Assign agent" })
     .selectOption({ label: agentEmail });
@@ -190,7 +214,8 @@ test("onboarding, bot handover and two-agent support", async ({
   await agent.getByLabel("Reply message").fill("Here is your attachment");
   await agent.getByRole("button", { name: "Send reply" }).click();
   const attachment = agent
-    .getByLabel("Message history")
+    .locator(".bubble")
+    .filter({ hasText: "Here is your attachment" })
     .getByRole("link", { name: "Attachment" });
   await expect(attachment).toBeVisible();
   const mediaResponse = await agent.request.get(

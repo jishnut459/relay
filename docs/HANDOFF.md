@@ -1,13 +1,41 @@
 # Local MVP implementation handoff
 
-## Active continuation: live infrastructure (2026-11-13)
+## Active continuation: inbound attachments (2026-11-13)
+
+Current branch: `feat/inbound-media`, based on merged PR #92. Migration 000005
+adds private source JSON and public media state/failure columns to messages.
+Signed inbound media is accepted durably before any provider call; River jobs
+download PNG/JPEG/PDF up to 5 MiB with phone-scoped lookup, fixed trusted HTTPS
+host/path, no redirects, size/MIME/checksum checks and connection revalidation.
+Four transient attempts, visible terminal/unsupported states, tenant-scoped retry
+endpoint and authenticated downloads are implemented. Fake inbound accepts a
+workspace-owned upload, and the simulator/browser journey includes a customer PDF.
+
+Targeted mocked-provider and disposable PostgreSQL tests passed, including webhook
+replay/dedup, retry/reconnect, revoked/expired credentials, throttling, malicious
+URLs/redirects, bad hashes/size/type, tenant isolation and disconnect during fetch.
+Full Go tests/vet and frontend tests/typecheck/lint passed. Docker production build,
+API/frontend smoke and OpenAPI lint passed. Both local browser journeys passed in
+54.5s, including the customer PDF, two-agent support, responsive views and password
+reset. An earlier browser invocation ran before frontend startup and failed with
+connection-refused; it was rerun only after both HTTP smoke endpoints returned 200.
+CI remains the final gate until recorded in PR.
+No live Meta account/credential was used. Other inbound formats remain unsupported.
+
+Next after merging this checkpoint: template parameters, then ambiguous-send
+recovery, per the user's approved order. Issue #91 inbox refresh remains open.
+User asks to build without business credentials, commit/PR/merge verified steps,
+give periodic updates and document the remainder before context compaction.
+
+## Merged live infrastructure (2026-11-13)
 
 The user's priority is now building infrastructure before live-account testing.
 They cannot supply a Meta business account yet. They approved this next order:
 inbound attachments, template parameters, then recovery from uncertain sends.
 Keep shared inbox reliability ahead of an advanced automation-editor redesign.
 
-Branch `feat/live-meta-infrastructure` adds the standalone
+PR #92 merged at `7cadff78401abe77e881f641c7243c5222b9c7cd` after Verify run 150
+(`43333188827`) passed all five jobs. It adds the standalone
 `deploy/compose.live.yaml`, Caddy HTTPS/webhook/SSE ingress, private services,
 file-mounted runtime secrets, isolated persistent volumes, a cross-platform Node
 operations wrapper, authenticated encrypted backups, disposable restore drills and
@@ -17,8 +45,8 @@ Local verification passed: Go tests with disposable Postgres/vet; backup
 roundtrip, corrupt/wrong-key rejection and partial-file cleanup; live-mode HTTPS
 smoke including secure cookies/CSRF/session revocation, absent fake routes,
 unsigned webhook rejection and streamed SSE; actual encrypted pg_dump and restore
-into a disposable database. Frontend checks/build and CI remain checkpoint gates
-until recorded in the PR. No live Meta secret/token, external send or deployment
+into a disposable database. Frontend tests/typecheck/lint/build, OpenAPI and the
+existing browser/migration journey also passed CI. No live Meta secret/token, external send or deployment
 was used. The local demo stack/volume was not changed. The smoke project is
 `whatsapp-live-smoke` on loopback 18080/18443 with ignored config/state.
 
@@ -30,8 +58,8 @@ Remaining infrastructure work includes real SMTP delivery/configurable sender,
 central monitoring/alerts, off-host backup destination/retention, credential-key
 rotation, worker heartbeat and production security review. Current mail defaults
 to private acceptance capture. Public DNS/certificate issuance and live account
-acceptance remain unverified. Hosted Embedded Signup, provider inbound-media
-downloads, template parameters and ambiguous-send recovery remain pending.
+acceptance remain unverified. Hosted Embedded Signup, template parameters and
+ambiguous-send recovery remain pending. Inbound downloads are the active checkpoint above.
 
 ## User instructions
 

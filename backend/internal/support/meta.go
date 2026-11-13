@@ -66,6 +66,7 @@ func (s *Server) Queue(ctx context.Context, start bool) error {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &sendWorker{s: s})
 	river.AddWorker(workers, &eventWorker{s: s})
+	river.AddWorker(workers, &mediaWorker{s: s})
 	cfg := &river.Config{Workers: workers}
 	if start {
 		cfg.Queues = map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}}
@@ -240,6 +241,11 @@ type metaValue struct {
 		Text      struct {
 			Body string `json:"body"`
 		} `json:"text"`
+		Image       *mediaSource `json:"image"`
+		Document    *mediaSource `json:"document"`
+		Audio       *mediaSource `json:"audio"`
+		Video       *mediaSource `json:"video"`
+		Sticker     *mediaSource `json:"sticker"`
 		Interactive struct {
 			Button struct {
 				Title string `json:"title"`
@@ -302,6 +308,31 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 					name = v.Contacts[0].Profile.Name
 				}
 				body := m.Text.Body
+				var source *mediaSource
+				switch m.Type {
+				case "image":
+					source = m.Image
+				case "document":
+					source = m.Document
+				case "audio":
+					source = m.Audio
+				case "video":
+					source = m.Video
+				case "sticker":
+					source = m.Sticker
+				}
+				mediaState, mediaFailure := "", ""
+				var sourceJSON []byte
+				if source != nil {
+					body = source.Caption
+					sourceJSON, _ = json.Marshal(mediaSource{ID: source.ID, MIME: source.MIME, SHA256: source.SHA256})
+					mediaState = "pending"
+					if !supportedAttachment(source.MIME) {
+						mediaState, mediaFailure = "unsupported", "This attachment type is not supported yet. Ask the customer for PNG, JPEG or PDF."
+					} else if len(source.ID) > 100 || len(source.MIME) > 100 || len(source.SHA256) > 100 || source.ID == "" {
+						mediaState, mediaFailure = "failed", "Invalid attachment metadata"
+					}
+				}
 				if m.Type == "interactive" {
 					body = m.Interactive.Button.Title
 					if body == "" {
@@ -321,12 +352,18 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 				if e = tx.QueryRow(ctx, `INSERT INTO conversations(workspace_id,contact_id) VALUES($1,$2) ON CONFLICT(workspace_id,contact_id) DO UPDATE SET contact_id=excluded.contact_id RETURNING id`, workspace, contact).Scan(&conversation); e != nil {
 					return e
 				}
-				tag, e := tx.Exec(ctx, `INSERT INTO messages(workspace_id,conversation_id,direction,body,provider_id) VALUES($1,$2,'inbound',$3,$4) ON CONFLICT(provider_id) DO NOTHING`, workspace, conversation, body, m.ID)
+				var message string
+				e = tx.QueryRow(ctx, `INSERT INTO messages(workspace_id,conversation_id,direction,body,provider_id,media_source,media_state,media_failure) VALUES($1,$2,'inbound',$3,$4,$5,$6,$7) ON CONFLICT(provider_id) DO NOTHING RETURNING id`, workspace, conversation, body, m.ID, sourceJSON, mediaState, mediaFailure).Scan(&message)
+				if e == pgx.ErrNoRows {
+					continue
+				}
 				if e != nil {
 					return e
 				}
-				if tag.RowsAffected() == 0 {
-					continue
+				if mediaState == "pending" {
+					if _, e = s.Jobs.InsertTx(ctx, tx, MediaArgs{Workspace: workspace, Message: message}, &river.InsertOpts{MaxAttempts: 4}); e != nil {
+						return e
+					}
 				}
 				timestamp := time.Now()
 				if n, e := strconv.ParseInt(m.Timestamp, 10, 64); e == nil {
@@ -382,10 +419,11 @@ func applyDelivery(ctx context.Context, tx pgx.Tx, workspace, id string) error {
 }
 func (s *Server) fakeInbound(w http.ResponseWriter, r *http.Request, a actor) {
 	var in struct {
-		ID    string `json:"id"`
-		Phone string `json:"phone"`
-		Name  string `json:"name"`
-		Body  string `json:"body"`
+		ID      string `json:"id"`
+		Phone   string `json:"phone"`
+		Name    string `json:"name"`
+		Body    string `json:"body"`
+		MediaID string `json:"media_id"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -400,7 +438,24 @@ func (s *Server) fakeInbound(w http.ResponseWriter, r *http.Request, a actor) {
 		problem(w, 409, "Connect simulated WhatsApp first")
 		return
 	}
-	v := map[string]any{"metadata": map[string]string{"phone_number_id": phone}, "contacts": []any{map[string]any{"profile": map[string]string{"name": in.Name}}}, "messages": []any{map[string]any{"id": "fake." + a.Workspace + "." + in.ID, "from": in.Phone, "type": "text", "timestamp": strconv.FormatInt(time.Now().Unix(), 10), "text": map[string]string{"body": in.Body}}}}
+	message := map[string]any{"id": "fake." + a.Workspace + "." + in.ID, "from": in.Phone, "type": "text", "timestamp": strconv.FormatInt(time.Now().Unix(), 10), "text": map[string]string{"body": in.Body}}
+	if in.MediaID != "" {
+		if !uuid(in.MediaID) {
+			problem(w, 400, "Invalid simulated attachment")
+			return
+		}
+		var ct string
+		if e = s.Pool.QueryRow(r.Context(), `SELECT content_type FROM media WHERE workspace_id=$1 AND id=$2`, a.Workspace, in.MediaID).Scan(&ct); e != nil {
+			problem(w, 400, "Simulated attachment not found")
+			return
+		}
+		kind := "image"
+		if ct == "application/pdf" {
+			kind = "document"
+		}
+		message["type"], message[kind] = kind, mediaSource{ID: in.MediaID, MIME: ct, Caption: in.Body}
+	}
+	v := map[string]any{"metadata": map[string]string{"phone_number_id": phone}, "contacts": []any{map[string]any{"profile": map[string]string{"name": in.Name}}}, "messages": []any{message}}
 	if fail(w, s.ingest(r.Context(), envelop(v))) {
 		return
 	}
@@ -430,7 +485,9 @@ func (s *Server) graph(ctx context.Context, method, path, token string, body []b
 	if client == nil {
 		client = &http.Client{Timeout: 20 * time.Second}
 	}
-	res, e := client.Do(req)
+	bounded := *client
+	bounded.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	res, e := bounded.Do(req)
 	if e != nil {
 		return e
 	}

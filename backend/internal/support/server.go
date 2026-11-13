@@ -100,6 +100,7 @@ func (s *Server) Register(m *http.ServeMux) {
 	s.route(m, "PATCH /api/v1/workspaces/{workspace}/conversations/{conversation}", false, s.updateConversation)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/conversations/{conversation}/messages", false, s.messages)
 	s.route(m, "POST /api/v1/workspaces/{workspace}/conversations/{conversation}/messages", false, s.send)
+	s.route(m, "POST /api/v1/workspaces/{workspace}/conversations/{conversation}/messages/{message}/media/retry", false, s.retryInboundMedia)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/conversations/{conversation}/audit", false, s.history)
 	s.route(m, "POST /api/v1/workspaces/{workspace}/media", false, s.upload)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/media/{media}", false, s.media)
