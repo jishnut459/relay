@@ -256,8 +256,10 @@ type metaValue struct {
 		} `json:"interactive"`
 	} `json:"messages"`
 	Statuses []struct {
-		ID     string `json:"id"`
-		Status string `json:"status"`
+		ID        string `json:"id"`
+		Status    string `json:"status"`
+		Opaque    string `json:"biz_opaque_callback_data"`
+		Recipient string `json:"recipient_id"`
 	} `json:"statuses"`
 }
 type envelope struct {
@@ -383,10 +385,16 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 				}
 			}
 			for _, st := range v.Statuses {
+				if st.ID == "" || len(st.ID) > 300 {
+					continue
+				}
 				if st.Status != "sent" && st.Status != "delivered" && st.Status != "read" && st.Status != "failed" {
 					continue
 				}
 				if _, e = tx.Exec(ctx, `INSERT INTO delivery_events(provider_id,state,phone_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, st.ID, st.Status, v.Metadata.Phone); e != nil {
+					return e
+				}
+				if e = s.correlateDelivery(ctx, tx, workspace, v.Metadata.Phone, st.ID, st.Opaque, st.Recipient); e != nil {
 					return e
 				}
 				if e = applyDelivery(ctx, tx, workspace, st.ID); e != nil {
@@ -414,7 +422,7 @@ func applyDelivery(ctx context.Context, tx pgx.Tx, workspace, id string) error {
 	if err != nil {
 		return err
 	}
-	_, e := tx.Exec(ctx, `UPDATE messages SET state=CASE WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='read') THEN 'read' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='delivered') THEN 'delivered' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='failed') THEN 'failed' ELSE 'sent' END WHERE workspace_id=$1 AND provider_id=$2`, workspace, id)
+	_, e := tx.Exec(ctx, `UPDATE messages SET state=CASE WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='read') THEN 'read' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='delivered') THEN 'delivered' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='failed') THEN 'failed' ELSE CASE WHEN state='confirmed' THEN 'confirmed' ELSE 'sent' END END,failure=CASE WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state IN ('sent','delivered','read')) THEN '' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='failed') THEN 'Meta reported a failed delivery' ELSE failure END WHERE workspace_id=$1 AND provider_id=$2`, workspace, id)
 	return e
 }
 func (s *Server) fakeInbound(w http.ResponseWriter, r *http.Request, a actor) {
@@ -513,11 +521,14 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 	if e != nil {
 		return e
 	}
+	if state == "sending" {
+		return s.uncertainSend(ctx, j.Args, conversation)
+	}
 	if state != "queued" && state != "retrying" {
 		return nil
 	}
 	var preceding bool
-	if e = s.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM messages prior JOIN messages current ON current.workspace_id=prior.workspace_id AND current.conversation_id=prior.conversation_id WHERE current.workspace_id=$1 AND current.id=$2 AND prior.position<current.position AND prior.direction='outbound' AND prior.state IN ('queued','retrying'))`, j.Args.Workspace, j.Args.Message).Scan(&preceding); e != nil {
+	if e = s.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM messages prior JOIN messages current ON current.workspace_id=prior.workspace_id AND current.conversation_id=prior.conversation_id WHERE current.workspace_id=$1 AND current.id=$2 AND prior.position<current.position AND prior.direction='outbound' AND prior.state IN ('queued','retrying','sending','uncertain'))`, j.Args.Workspace, j.Args.Message).Scan(&preceding); e != nil {
 		return e
 	}
 	if preceding {
@@ -550,7 +561,16 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 	} else if status != "connected" || (template == "" && (last == nil || time.Since(*last) > 24*time.Hour)) {
 		e = providerError{409}
 	} else if mode == "fake" && s.Local {
-		if strings.Contains(body, "[fail]") {
+		if strings.Contains(body, "[uncertain]") {
+			var started bool
+			started, e = s.beginSend(ctx, j.Args, conversation, phoneID, secret)
+			if e == nil && !started {
+				return nil
+			}
+			if e == nil {
+				e = uncertainSendError{}
+			}
+		} else if strings.Contains(body, "[fail]") {
 			e = providerError{400}
 		} else if strings.Contains(body, "[retry]") && j.Attempt == 1 {
 			e = providerError{503}
@@ -592,18 +612,33 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 				}
 			}
 			if e == nil {
+				payload["biz_opaque_callback_data"] = "support:" + j.Args.Message
 				b, _ := json.Marshal(payload)
 				var sent struct {
 					Messages []struct {
 						ID string `json:"id"`
 					} `json:"messages"`
 				}
-				e = s.graph(ctx, "POST", phoneID+"/messages", string(token), b, "application/json", &sent)
+				var started bool
+				started, e = s.beginSend(ctx, j.Args, conversation, phoneID, secret)
+				if e == nil && !started {
+					return nil
+				}
 				if e == nil {
-					if len(sent.Messages) == 0 {
-						return errors.New("missing provider identifier")
+					e = s.graph(ctx, "POST", phoneID+"/messages", string(token), b, "application/json", &sent)
+					if e != nil {
+						var pe providerError
+						if !errors.As(e, &pe) || pe.status < 400 || pe.status >= 500 {
+							e = uncertainSendError{}
+						}
 					}
-					providerID = sent.Messages[0].ID
+				}
+				if e == nil {
+					if len(sent.Messages) != 1 || sent.Messages[0].ID == "" || len(sent.Messages[0].ID) > 300 {
+						e = uncertainSendError{}
+					} else {
+						providerID = sent.Messages[0].ID
+					}
 				}
 			}
 		}
@@ -611,6 +646,10 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 		e = providerError{400}
 	}
 	if e != nil {
+		var unknown uncertainSendError
+		if errors.As(e, &unknown) {
+			return s.uncertainSend(ctx, j.Args, conversation)
+		}
 		permanent := false
 		var policy sendPolicyError
 		if errors.As(e, &policy) {
@@ -632,9 +671,12 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 		if _, dbErr = tx.Exec(ctx, `SELECT id FROM conversations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, j.Args.Workspace, conversation); dbErr != nil {
 			return dbErr
 		}
-		_, dbErr = tx.Exec(ctx, `UPDATE messages SET state=$3,failure=$4 WHERE workspace_id=$1 AND id=$2`, j.Args.Workspace, j.Args.Message, next, e.Error())
+		tag, dbErr := tx.Exec(ctx, `UPDATE messages SET state=$3,failure=$4 WHERE workspace_id=$1 AND id=$2 AND state IN ('queued','retrying','sending') AND provider_id IS NULL`, j.Args.Workspace, j.Args.Message, next, e.Error())
 		if dbErr != nil {
 			return dbErr
+		}
+		if tag.RowsAffected() == 0 {
+			return tx.Commit(ctx)
 		}
 		if dbErr = s.audit(ctx, tx, j.Args.Workspace, conversation, "", "message "+next); dbErr != nil {
 			return dbErr
@@ -655,7 +697,7 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 	if _, e = tx.Exec(ctx, `SELECT id FROM conversations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, j.Args.Workspace, conversation); e != nil {
 		return e
 	}
-	if _, e = tx.Exec(ctx, `UPDATE messages SET state='sent',provider_id=$3,failure='' WHERE workspace_id=$1 AND id=$2`, j.Args.Workspace, j.Args.Message, providerID); e != nil {
+	if _, e = tx.Exec(ctx, `UPDATE messages SET state=CASE WHEN state IN ('read','delivered','confirmed') THEN state ELSE 'sent' END,provider_id=$3,failure='' WHERE workspace_id=$1 AND id=$2 AND (provider_id IS NULL OR provider_id=$3)`, j.Args.Workspace, j.Args.Message, providerID); e != nil {
 		return e
 	}
 	if e = applyDelivery(ctx, tx, j.Args.Workspace, providerID); e != nil {

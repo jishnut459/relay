@@ -602,17 +602,38 @@ export function Inbox({
                               className="inline mr-1 text-primary"
                             />
                           )}
-                          {m.state}
+                          {m.state === "uncertain"
+                            ? "Delivery uncertain"
+                            : m.state === "confirmed"
+                              ? "Confirmed by teammate"
+                              : m.state}
                         </span>
                       )}
                     </div>
                     {m.failure && (
                       <p className="text-xs text-red-700 mt-2">
                         {m.failure}
-                        {m.state === "retrying"
-                          ? " · Retrying automatically"
-                          : " · Send a new reply to try again"}
+                        {m.state === "uncertain"
+                          ? " · Resolve delivery before replying"
+                          : m.state === "retrying"
+                            ? " · Retrying automatically"
+                            : " · Send a new reply to try again"}
                       </p>
+                    )}
+                    {m.state === "uncertain" && (
+                      <ResolveDelivery
+                        busy={busy}
+                        onResolve={(outcome) =>
+                          run(async () => {
+                            await api(
+                              `${path}/messages/${m.id}/resolve`,
+                              "POST",
+                              { outcome, confirmed: true },
+                            );
+                            await loadMessages();
+                          })
+                        }
+                      />
                     )}
                   </div>
                 </div>
@@ -767,14 +788,18 @@ export function Inbox({
                       ? "WhatsApp is disconnected"
                       : note
                         ? "Only your team can see this"
-                        : template
-                          ? "Preview your approved template before sending."
-                          : "Free-form replies are available within 24 hours of the last customer message."}
+                        : messages.some((m) => m.state === "uncertain")
+                          ? "Resolve the earlier uncertain delivery before sending another reply."
+                          : template
+                            ? "Preview your approved template before sending."
+                            : "Free-form replies are available within 24 hours of the last customer message."}
                   </p>
                   <Button
                     type="submit"
                     disabled={
                       busy ||
+                      (!note &&
+                        messages.some((m) => m.state === "uncertain")) ||
                       (!body.trim() && !media && !template) ||
                       (!connected && !note) ||
                       (!!template &&
@@ -815,6 +840,72 @@ export function Inbox({
         )}
       </aside>
     </section>
+  );
+}
+
+function ResolveDelivery({
+  busy,
+  onResolve,
+}: {
+  busy: boolean;
+  onResolve: (outcome: string) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false),
+    [checked, setChecked] = useState(false),
+    [outcome, setOutcome] = useState("received");
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(value) => {
+        setOpen(value);
+        setChecked(false);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline" className="mt-2">
+          Resolve delivery
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Confirm message outcome</DialogTitle>
+          <DialogDescription>
+            The provider response was lost. Check the recipient or provider
+            records first. Sending again without checking can duplicate a
+            message.
+          </DialogDescription>
+        </DialogHeader>
+        <label className="space-y-2 text-sm">
+          Verified outcome
+          <select
+            aria-label="Verified delivery outcome"
+            className="w-full"
+            value={outcome}
+            onChange={(e) => setOutcome(e.target.value)}
+          >
+            <option value="received">Recipient confirmed receipt</option>
+            <option value="not_sent">Confirmed not sent</option>
+          </select>
+        </label>
+        <label className="flex gap-2 text-sm items-start">
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={(e) => setChecked(e.target.checked)}
+          />
+          I checked the recipient or provider records
+        </label>
+        <Button
+          disabled={busy || !checked}
+          onClick={async () => {
+            await onResolve(outcome);
+            setOpen(false);
+          }}
+        >
+          Record verified outcome
+        </Button>
+      </DialogContent>
+    </Dialog>
   );
 }
 

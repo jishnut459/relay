@@ -379,6 +379,33 @@ test("order update template values preview and delivery", async ({ page }) => {
     .filter({ hasText: "Hi Aarav, your order ORD-1001 is on its way." });
   await expect(bubble.getByText("read", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Reply message")).toHaveValue("");
+  await page.getByLabel("Reply message").fill("Testing [uncertain]");
+  await page.getByRole("button", { name: "Send reply" }).click();
+  await expect(
+    page.getByText("Delivery uncertain", { exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Reply message").fill("A follow-up after verification");
+  await expect(page.getByRole("button", { name: "Send reply" })).toBeDisabled();
+  await page.getByRole("button", { name: "Resolve delivery" }).click();
+  await expect(
+    page.getByRole("button", { name: "Record verified outcome" }),
+  ).toBeDisabled();
+  await page.getByLabel("Verified delivery outcome").selectOption("not_sent");
+  await page.getByLabel("I checked the recipient or provider records").check();
+  await page.screenshot({
+    path: "test-results/delivery-reconciliation-mobile.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page.getByRole("button", { name: "Record verified outcome" }).click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await page.getByRole("button", { name: "Send reply" }).click();
+  await expect(
+    page
+      .locator(".bubble")
+      .filter({ hasText: "A follow-up after verification" })
+      .getByText("read", { exact: true }),
+  ).toBeVisible();
 });
 
 test("password reset through local email revokes sessions and changes login", async ({
