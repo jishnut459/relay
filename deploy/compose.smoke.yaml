@@ -3,6 +3,10 @@ services:
   api:
     environment:
       APP_ORIGIN: https://localhost:18443
+      SMTP_MODE: capture
+      SMTP_ADDR: mailpit:1025
+      SMTP_FROM: Acceptance Support <acceptance@example.test>
+      SMTP_USERNAME: ""
   worker:
     environment:
       APP_ORIGIN: https://localhost:18443

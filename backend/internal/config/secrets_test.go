@@ -8,7 +8,7 @@ import (
 )
 
 func TestLoadSecrets(t *testing.T) {
-	for _, name := range []string{"DATABASE_URL", "CREDENTIAL_KEY", "META_APP_SECRET", "META_VERIFY_TOKEN"} {
+	for _, name := range []string{"DATABASE_URL", "CREDENTIAL_KEY", "META_APP_SECRET", "META_VERIFY_TOKEN", "SMTP_PASSWORD"} {
 		t.Setenv(name, "")
 		t.Setenv(name+"_FILE", "")
 	}
@@ -17,10 +17,11 @@ func TestLoadSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("CREDENTIAL_KEY_FILE", path)
+	t.Setenv("SMTP_PASSWORD_FILE", path)
 	if err := LoadSecrets(); err != nil {
 		t.Fatal(err)
 	}
-	if os.Getenv("CREDENTIAL_KEY") != "sensitive-value" {
+	if os.Getenv("CREDENTIAL_KEY") != "sensitive-value" || os.Getenv("SMTP_PASSWORD") != "sensitive-value" {
 		t.Fatal("secret not loaded")
 	}
 	if err := LoadSecrets(); err == nil || strings.Contains(err.Error(), "sensitive-value") {
@@ -44,7 +45,7 @@ func TestReadSecretRejectsInvalidFiles(t *testing.T) {
 }
 
 func TestLoadSecretsRedactsReadFailures(t *testing.T) {
-	for _, name := range []string{"DATABASE_URL", "CREDENTIAL_KEY", "META_APP_SECRET", "META_VERIFY_TOKEN"} {
+	for _, name := range []string{"DATABASE_URL", "CREDENTIAL_KEY", "META_APP_SECRET", "META_VERIFY_TOKEN", "SMTP_PASSWORD"} {
 		t.Setenv(name, "")
 		t.Setenv(name+"_FILE", "")
 	}

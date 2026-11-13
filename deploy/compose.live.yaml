@@ -58,6 +58,20 @@ services:
 
   api:
     <<: *backend
+    environment:
+      <<: *runtime
+      SMTP_MODE: ${SMTP_MODE:-capture}
+      SMTP_FROM: ${SMTP_FROM:-support@example.test}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+    secrets:
+      [
+        database_url,
+        credential_key,
+        meta_app_secret,
+        meta_verify_token,
+        smtp_password,
+      ]
     build:
       context: ../backend
     depends_on:
@@ -117,7 +131,7 @@ services:
     logging: *logging
 
   # Private mail capture for acceptance only. No host ports and no outbound mail.
-  # Set SMTP_ADDR to a trusted private relay before inviting real customers.
+  # Configure authenticated TLS SMTP and a verified sender for real customers.
   mailpit:
     image: axllent/mailpit:v1.27.8
     restart: unless-stopped
@@ -139,3 +153,5 @@ secrets:
     file: ./state/secrets/meta_app_secret
   meta_verify_token:
     file: ./state/secrets/meta_verify_token
+  smtp_password:
+    file: ./state/secrets/smtp_password

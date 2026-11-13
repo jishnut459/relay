@@ -77,6 +77,7 @@ async function init() {
   await secret("credential_key", randomBytes(32).toString("base64"));
   await secret("meta_verify_token", randomBytes(32).toString("hex"));
   await secret("meta_app_secret", "");
+  await secret("smtp_password", "");
   // This key remains on the host; application containers never receive it.
   await secret("backup_key", randomBytes(32).toString("base64"));
   await copyFile(path.join(deploy, ".env.live.example"), env);
@@ -193,6 +194,16 @@ try {
     case "init":
       await init();
       break;
+    case "prepare-mail":
+      try {
+        await secret("smtp_password", "");
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
+      }
+      console.log(
+        "SMTP secret file is available. Existing credentials were preserved.",
+      );
+      break;
     case "config":
       await run(["config", "--quiet"]);
       break;
@@ -216,7 +227,7 @@ try {
       break;
     default:
       throw new Error(
-        "Usage: node scripts/live.mjs init|config|up|status|logs [service]|down|backup|restore-drill <archive>",
+        "Usage: node scripts/live.mjs init|prepare-mail|config|up|status|logs [service]|down|backup|restore-drill <archive>",
       );
   }
 } catch (error) {

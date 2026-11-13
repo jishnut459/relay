@@ -23,7 +23,9 @@ Set the following on the API and every worker using the same values:
 | META_APP_SECRET | Meta app secret for webhook HMAC verification |
 | META_VERIFY_TOKEN | Random webhook challenge verification token |
 | META_GRAPH_VERSION | Explicit supported Graph version, in `vNN.0` form |
-| SMTP_ADDR | Reachable SMTP relay for reset/invitation emails |
+| SMTP_ADDR | API only: reachable SMTP relay for reset/invitation emails |
+| SMTP_MODE / SMTP_FROM | API only: `starttls` or `tls` and a verified sender |
+| SMTP_USERNAME / SMTP_PASSWORD_FILE | API only: paired SMTP credentials; see [email setup](live-infrastructure.md#configure-email-delivery) |
 
 The local Compose file deliberately hardcodes local mode. Use a separate environment
 configuration for live acceptance. The [live infrastructure stack](live-infrastructure.md)

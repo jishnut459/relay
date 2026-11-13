@@ -198,7 +198,10 @@ test("onboarding, bot handover and two-agent support", async ({
     "Hi, I can help with that.",
   );
   await agent.getByLabel("Add tag").fill("follow-up");
-  await agent.getByLabel("Add tag").press("Enter");
+  // The reply may be visible to the owner before the agent's send/refresh has
+  // finished. Clicking waits for the submit button to become enabled; pressing
+  // Enter while it is disabled can skip the submission entirely.
+  await agent.getByRole("button", { name: "Add tag", exact: true }).click();
   await expect(page.getByText("follow-up ×", { exact: true })).toBeVisible();
   await agent.getByLabel("Attach file").setInputFiles({
     name: "test.png",

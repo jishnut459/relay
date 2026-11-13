@@ -43,7 +43,7 @@ The application is a **Go modular monolith**, not a set of independently deploye
 | `frontend/` | Next.js App Router, React, TypeScript, shadcn/ui components, shared inbox, workspace settings, and React Flow automation editor/simulator. |
 | `frontend/app/api/[...path]/route.ts` | Same-origin proxy to the internal Go API; forwards cookies, origin, CSRF and SSE resume headers; disables caching. |
 | `backend/cmd/api` | Loads configuration, connects to PostgreSQL, registers auth/support routes, starts River workers, and serves health checks. |
-| `backend/internal/identity` | Signup/login, password hashing, cookie sessions, logout/revocation, password reset, SMTP delivery, request validation and rate limiting. |
+| `backend/internal/identity` | Signup/login, password hashing, cookie sessions, logout/revocation, password reset, configurable sender and authenticated TLS SMTP, request validation and rate limiting. |
 | `backend/internal/support` | Workspace membership/roles, WhatsApp connection, webhook ingestion, inbox and media APIs, message processing, SSE, and chatbot runtime. |
 | `backend/internal/tenancy` | Shared tenant-scope helpers and isolation tests. Tenant authorization is enforced in request handling and workspace-qualified SQL queries. |
 | `backend/cmd/worker` | Optional second River worker process using the same database and support adapters. |
@@ -166,6 +166,11 @@ docker compose up --build -d
 ```
 
 Open [http://localhost:3000](http://localhost:3000) and register. Password-reset and invitation mail is captured in [Mailpit](http://localhost:8025). PostgreSQL data persists in the `postgres_data` volume. To run an additional worker process, start the Compose `worker` profile. The API already runs workers by default.
+
+For real invitation and reset email, configure a verified sender and authenticated
+STARTTLS/implicit TLS SMTP using the [email setup guide](docs/live-infrastructure.md#configure-email-delivery).
+The password is mounted into API only. Private capture remains the default;
+external provider delivery requires separate acceptance.
 
 Full demo steps, verification commands and recovery guidance are in [docs/local-mvp.md](docs/local-mvp.md). API contract: [docs/openapi.yaml](docs/openapi.yaml). Migration operations: [docs/database-migrations.md](docs/database-migrations.md).
 

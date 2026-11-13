@@ -8,6 +8,9 @@ docker compose up --build -d
 ```
 
 Open http://localhost:3000. Local email capture is at http://localhost:8025.
+Emails use `support@example.test`; set `SMTP_FROM` before starting Compose to
+choose another demo sender. Local capture sends no external email. Real TLS SMTP
+configuration is documented in [email setup](live-infrastructure.md#configure-email-delivery).
 Migrations run before the API starts. The API starts River workers; the optional
 `worker` profile adds another worker process against the same durable queue.
 PostgreSQL persists in the `postgres_data` named volume. All exposed ports bind

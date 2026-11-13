@@ -22,5 +22,13 @@ func FromEnv(pool *pgxpool.Pool, auth *identity.HTTPHandler) (*Server, error) {
 	if e != nil {
 		return nil, e
 	}
-	return &Server{Pool: pool, Auth: auth, Local: local, Origin: origin, SMTP: os.Getenv("SMTP_ADDR"), Key: key, AppSecret: os.Getenv("META_APP_SECRET"), VerifyToken: os.Getenv("META_VERIFY_TOKEN"), GraphVersion: os.Getenv("META_GRAPH_VERSION")}, nil
+	var mailer *identity.Mailer
+	if auth != nil {
+		mailer, e = identity.MailerFromEnv(os.Getenv, local)
+		if e != nil {
+			return nil, e
+		}
+		auth.Mailer = mailer
+	}
+	return &Server{Pool: pool, Auth: auth, Local: local, Origin: origin, SMTP: os.Getenv("SMTP_ADDR"), Mailer: mailer, Key: key, AppSecret: os.Getenv("META_APP_SECRET"), VerifyToken: os.Getenv("META_VERIFY_TOKEN"), GraphVersion: os.Getenv("META_GRAPH_VERSION")}, nil
 }

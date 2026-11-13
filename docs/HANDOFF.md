@@ -1,6 +1,43 @@
 # Local MVP implementation handoff
 
-## Active checkpoint: inbox refresh reliability (2026-11-13)
+## Active checkpoint: authenticated SMTP (2026-11-13)
+
+Branch `feat/authenticated-smtp`, based on merged PR #96. The user selected
+authenticated SMTP and a configurable sender. Identity recovery and workspace
+invitations share one validated mailer, with required STARTTLS or implicit TLS,
+verified certificates, optional paired AUTH PLAIN credentials, configurable From,
+15-second cancellation-aware deadlines and sanitized errors. Plaintext is local
+only; non-local capture is restricted to private `mailpit:1025`. DATA must be
+acknowledged; a failed QUIT after acceptance does not cause a duplicate-send retry.
+
+The live stack mounts `SMTP_PASSWORD_FILE` into API only. Initialization creates
+an empty password file; `node scripts/live.mjs prepare-mail` upgrades existing
+state without replacing credentials or keys. No schema or dependency change.
+[Email setup and rollback](live-infrastructure.md#configure-email-delivery)
+documents sender/domain verification, secret reload and provider acceptance.
+
+Full Go tests with disposable PostgreSQL databases and vet passed. Local TLS
+fixtures cover authentication in both modes, certificate/downgrade/auth failures,
+DATA rejection, lost QUIT, injection and cancellation. Runtime tests verify shared
+configuration and that the worker needs no SMTP credentials. Frontend tests,
+typecheck, lint and production build passed. Local and live Compose validation,
+build/start/health checks passed; all four browser journeys passed in 1.2m.
+An initial two-agent run pressed Enter on a tag while its submit button was still
+disabled by the preceding send. The preserved trace in ignored
+`artifacts/smtp-browser-check/` showed no tag PATCH request. The test now clicks
+the button, waiting for it to enable; no product behavior was changed for this.
+OpenAPI validation passed with the existing license warning. Infrastructure backup
+unit tests and a live-stack encrypted backup/disposable restore at schema 7 passed.
+The feature PR remains the authoritative CI/merge gate.
+The HTTPS smoke checks configured sender and origin for captured invitations and
+password resets without exposing Mailpit or making external SMTP calls. Real
+provider inbox delivery remains unverified because no credentials are supplied.
+
+## Merged inbox refresh reliability (2026-11-13)
+
+PR #96 merged at `b30949bf6cda5fc0cb5ef9fc5e211465d2b6093d` after Verify run 161
+(`43344439363`) passed all five jobs. Head was
+`1440d01642a95d0d367849dffcbb6e5678fedad6`. Issue #91 remains open for acceptance.
 
 Branch `fix/inbox-refresh-ordering`, based on merged PR #95. The user explicitly
 selected inbox reliability as the next priority. A deterministic browser regression
@@ -38,7 +75,7 @@ the checkpoint gate; use the feature PR for authoritative merge/CI status.
   official-contract review, single-use workspace-bound state and code exchange.
 - Extend named/richer templates and pagination beyond 100, plus inbound formats
   beyond PNG/JPEG/PDF and 5 MiB. Keep clear unsupported states until implemented.
-- Real authenticated SMTP/configurable sender, worker/queue monitoring and alerts,
+- External SMTP provider delivery acceptance, worker/queue monitoring and alerts,
   off-host encrypted backup transfer/retention, credential-key rotation and a
   production security/operations review remain pending. Current live infrastructure
   defaults to private Mailpit capture and a single Docker host.
