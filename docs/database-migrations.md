@@ -33,3 +33,17 @@ make sqlc-generate
 ```
 
 CI runs `sqlc generate`, compiles the Go backend, and applies, rolls back, and reapplies the migrations against the Compose PostgreSQL service.
+
+## Inbound attachments (000005)
+
+Migration 000005 adds private source metadata and public attachment state/failure
+columns to messages. It is additive and existing messages receive empty state.
+Application queries never expose the private source JSON. Media bytes remain in the
+existing workspace-owned media table with its 5 MiB database constraint.
+
+Stop API and all workers before rolling this migration back. The down migration
+removes source/state information, but preserves messages and downloaded media bytes.
+Drain pending `support_media` River jobs first; an older binary cannot run this job
+kind. Reapply before restarting a binary that expects these columns. Rollback loses
+metadata needed to retry old pending attachments; reapplying does not recreate it.
+Back up the database before rollback and use a disposable database for verification.

@@ -726,11 +726,24 @@ function FakeMessage({
             e.preventDefault();
             const d = new FormData(e.currentTarget);
             run(async () => {
+              let mediaID = "";
+              const file = d.get("attachment");
+              if (file instanceof File && file.size > 0) {
+                const uploaded = await fetch(`/api/v1${base}/media`, {
+                  method: "POST",
+                  headers: { "Content-Type": file.type, "X-CSRF": "1" },
+                  body: file,
+                });
+                if (!uploaded.ok)
+                  throw new Error((await uploaded.json()).detail);
+                mediaID = (await uploaded.json()).id;
+              }
               await api(`${base}/fake/inbound`, "POST", {
                 id: crypto.randomUUID(),
                 name: d.get("name"),
                 phone: d.get("phone"),
                 body: d.get("body"),
+                media_id: mediaID,
               });
               setOpen(false);
             });
@@ -764,6 +777,18 @@ function FakeMessage({
               required
               maxLength={4096}
             />
+          </label>
+          <label className="block space-y-2">
+            Customer attachment (optional)
+            <Input
+              name="attachment"
+              type="file"
+              accept="image/png,image/jpeg,application/pdf"
+              disabled={busy}
+            />
+            <span className="text-xs text-muted-foreground">
+              PNG, JPEG or PDF, up to 5 MiB.
+            </span>
           </label>
           <Button disabled={busy}>Receive message</Button>
         </form>

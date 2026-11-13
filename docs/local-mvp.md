@@ -29,6 +29,9 @@ to loopback. This Compose configuration explicitly selects local simulation mode
    publish. The simulator can run the draft without sending any messages.
 5. Open Shared inbox and Simulate message. Use the same customer phone for replies.
    The menu responds automatically. Send `Talk to a person` to hand over.
+   The optional **Customer attachment** field accepts PNG/JPEG/PDF up to 5 MiB.
+   Attach an invoice to exercise durable inbound attachment processing and download
+   it from the resulting customer bubble. No provider credentials are involved.
 6. Assign the conversation to the second agent, or use automatic assignment.
    The agent can reply, attach PNG/JPEG/PDF files, add private notes/tags, and
    close/reopen the conversation. Delivery progresses through the fake adapter.

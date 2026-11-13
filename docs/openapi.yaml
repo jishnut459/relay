@@ -1547,6 +1547,82 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace}/conversations/{conversation}/messages/{message}/media/retry": {
+      "post": {
+        "operationId": "retryInboundMedia",
+        "summary": "Retry a failed inbound attachment download",
+        "description": "Requires authenticated workspace membership and a connected provider. Queues a bounded background download; only failed attachments can be retried. PNG/JPEG/PDF up to 5 MiB. Media source identifiers and temporary provider URLs are never returned.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "message",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must exactly match APP_ORIGIN"
+          },
+          {
+            "name": "X-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace}/media": {
       "post": {
         "operationId": "upload",
@@ -2037,7 +2113,7 @@
       "post": {
         "operationId": "fakeInbound",
         "summary": "Enqueue simulated customer message (local/test only)",
-        "description": "Same ID deduplicates inbound messages. Absent outside local/test. Fake replies containing [retry] fail once; [fail] fails permanently.",
+        "description": "Same ID deduplicates inbound messages. Optional media_id exercises asynchronous attachment processing using a workspace-owned local upload. Absent outside local/test. Fake replies containing [retry] fail once; [fail] fails permanently.",
         "security": [
           {
             "session": []
@@ -2097,6 +2173,10 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 4096
+                  },
+                  "media_id": {
+                    "type": "string",
+                    "description": "Optional workspace-owned upload UUID or empty string"
                   }
                 },
                 "required": [
@@ -2551,6 +2631,18 @@
             ],
             "format": "uuid"
           },
+          "media_state": {
+            "enum": [
+              "",
+              "pending",
+              "ready",
+              "failed",
+              "unsupported"
+            ]
+          },
+          "media_failure": {
+            "type": "string"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -2564,6 +2656,8 @@
           "state",
           "failure",
           "media_id",
+          "media_state",
+          "media_failure",
           "created_at"
         ]
       },
