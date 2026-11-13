@@ -120,3 +120,32 @@ live credentials locally. The endpoint shapes are cross-checked against Meta's
 [official Cloud API collection](https://www.postman.com/meta/whatsapp-business-platform/documentation/wlk6lh4/whatsapp-cloud-api?entity=folder-3880d23a-495c-4c5e-9146-2d9db8afb629).
 These are mocked-provider tests; they do not certify live account eligibility or
 replace Meta Embedded Signup acceptance. Hosted signup is not implemented yet.
+
+## Uncertain sends and reconciliation
+
+Before the live message POST, the worker commits a `sending` intent with the
+original phone. A network error, server error, malformed success response or
+reclaimed in-flight job becomes `uncertain` and is not automatically resent.
+Explicit HTTP 429 rejection remains retryable; definite other 4xx responses fail.
+Metadata/template lookups and media uploads can still retry because they do not
+deliver a customer message. This prioritizes duplicate prevention and may require
+manual verification even when a crash happened before the request left the server.
+
+Requests carry `biz_opaque_callback_data=support:<message UUID>`. A signed status
+callback can bind a missing provider ID only when workspace, original phone,
+recipient and recorded intent all match. Delivery events are deduplicated by
+provider ID, state **and phone**, so an unrelated phone cannot consume a legitimate
+callback. Read/delivered states survive a later timeout response; positive callbacks
+clear uncertainty. The correlation field is also described in the first-party
+[AWS messaging integration documentation](https://docs.aws.amazon.com/social-messaging/latest/userguide/managing-event-destinations-generated.html).
+Direct Meta callback echo/format on the selected Graph version still requires
+live acceptance; this is not a provider idempotency key or exactly-once guarantee.
+
+While an earlier delivery is uncertain, new replies are blocked for that
+conversation. Private notes remain available. Use **Resolve delivery**, check the
+recipient or provider records, then record **Recipient confirmed receipt** or
+**Confirmed not sent**. The action is tenant-authorized and audited; human receipt
+confirmation has its own `confirmed` state and never fabricates a Meta receipt.
+Resolution does not send anything. If the teammate is mistaken, a later new reply
+can still duplicate the original. Matching delayed callbacks may reconcile the
+original after manual resolution. Inspect both records before further action.

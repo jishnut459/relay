@@ -1,8 +1,43 @@
 # Local MVP implementation handoff
 
-## Active continuation: template parameters (2026-11-13)
+## Active continuation: send recovery (2026-11-13)
 
-Current branch: `feat/template-parameters`, based on PR #93. Migration 000006
+Current branch: `feat/send-recovery`. Migration 000007 adds send intent time/original
+phone and includes phone in delivery-event deduplication. Live external message
+POSTs are preceded by a committed `sending` intent. Lost/5xx/malformed responses
+and reclaimed in-flight jobs become `uncertain` with no automatic resend. Explicit
+429 remains retryable; other definite 4xx fail. Matching callbacks use opaque
+`support:<message UUID>`, verified workspace/original phone/recipient/intent, and
+can bind the provider ID before the response is committed. Earlier positive
+callbacks survive later errors. New replies are blocked until uncertainty resolves;
+notes stay available. An audited confirmation dialog records a distinct human
+receipt confirmation or confirmed-not-sent outcome, without sending anything.
+Local `[uncertain]` exercises this without credentials. Idempotent client replays
+return the accepted message even during uncertainty.
+
+Targeted PostgreSQL tests passed for lost responses, crash recovery, callback-before-
+response, duplicate/out-of-order events, wrong phone/recipient/workspace denial,
+manual confirmation, explicit rejection and throttling. Full Go tests/vet,
+frontend tests/typecheck/lint, Docker production build, HTTP smoke and OpenAPI lint
+passed. npm exec twice reported ECOMPROMISED on cache locks; direct execution of
+the existing pinned Redocly 1.27.0 passed (existing license warning). All three
+browser journeys passed, including mobile confirmation gating and a new reply
+after verified resolution; the screenshot was inspected. The API was rebuilt with
+the latest idempotency fix before browser checks. CI remains the merge gate.
+No live account was used. Local Compose schema is 000007.
+
+Next: finish and merge this verified checkpoint, then reproduce/fix inbox request
+ordering in #91 with delayed responses, selected-thread/workspace isolation and
+two-agent close/reopen checks. Hosted Embedded Signup and broader production ops
+remain pending. The user approved this sequence and selected the order-update demo.
+
+## Merged template parameters (2026-11-13)
+
+PR #94 merged at `451f7af6b5f8ef4339d97db9685c99da67aa655c` after Verify run 156
+(`43338511608`) passed all five jobs. Head was
+`39e7f6c332a6f13de042851534b6b66b554ae969`.
+
+Branch `feat/template-parameters`, based on PR #93. Migration 000006
 persists ordered `template_values` on messages. Approved body/footer templates
 support up to 20 contiguous positional text variables, bounded single-line values
 and server-rendered history. Inbox inputs show a preview and distinguish locale

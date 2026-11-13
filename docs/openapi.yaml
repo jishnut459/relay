@@ -1623,6 +1623,109 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace}/conversations/{conversation}/messages/{message}/resolve": {
+      "post": {
+        "operationId": "resolveSend",
+        "summary": "Record a manually verified uncertain send outcome",
+        "description": "Only uncertain outbound messages in this workspace/conversation may be resolved. The teammate must check the recipient or provider records first. received records a human confirmation distinct from a Meta delivery receipt; not_sent allows a new reply. Confirmation is audited and never triggers an external send.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "message",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must exactly match APP_ORIGIN"
+          },
+          {
+            "name": "X-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "outcome": {
+                    "enum": [
+                      "received",
+                      "not_sent"
+                    ]
+                  },
+                  "confirmed": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "outcome",
+                  "confirmed"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace}/media": {
       "post": {
         "operationId": "upload",
@@ -2614,6 +2717,9 @@
               "received",
               "queued",
               "retrying",
+              "sending",
+              "uncertain",
+              "confirmed",
               "sent",
               "delivered",
               "read",

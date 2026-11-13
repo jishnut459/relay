@@ -56,3 +56,14 @@ name/language remain in the existing columns. Workers verify current approval an
 rendered content before sending. Stop API/workers and drain queued template sends
 before rollback; dropping the values column loses pending-send parameters. Existing
 rendered message history is retained. Reapplying cannot recover dropped parameters.
+
+## Send recovery (000007)
+
+Migration 000007 records send intent time/original phone and extends delivery-event
+deduplication to `(provider_id,state,phone_id)`. Existing message history is unchanged.
+Stop all writers and resolve or preserve sending/uncertain outcomes before rollback;
+an older worker cannot safely recover the new intent state. The down migration is
+transactional. Reverting to the old delivery-event key may fail if the same provider
+ID/state exists for multiple phones. That failure preserves data; do not delete
+tenant delivery evidence to force rollback. Prefer forward repair or a separately
+reviewed restore after preserving current records and external-send evidence.

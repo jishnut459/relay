@@ -100,14 +100,15 @@ sequenceDiagram
   API->>DB: Persist message and enqueue outbound job in same transaction
   API-->>UI: Queued message
   Q->>DB: Load message and current connection
+  Q->>DB: Commit live send intent before the external POST
   Q->>Provider: Send through selected adapter
   Provider-->>Q: Provider message ID / error
-  Q->>DB: Persist sent or retry/terminal failure state
+  Q->>DB: Persist sent, definite failure or uncertain outcome
   Provider-->>API: Later delivery/read/failure webhook
   API->>DB: Reconcile monotonic delivery state
 ```
 
-Free-form customer replies are allowed only while the 24-hour service window is open. Outside that window, the backend requires a currently approved template. The current live adapter supports simple body/footer templates without parameters, headers, or buttons. A send is persisted before a provider call and transient failures have bounded retries. Exactly-once delivery to an external provider cannot be guaranteed if the process fails after provider acceptance but before the provider ID is saved; ambiguous-send reconciliation is a live-acceptance item.
+Free-form customer replies are allowed only while the 24-hour service window is open. Outside that window, the backend requires a currently approved template. Body/footer templates support bounded positional text parameters with server-rendered history and approval checks before sending. Live sends commit intent before the external POST. Unknown outcomes stop automatic resend and require a matching callback or audited human confirmation; definite throttling remains retryable. Exactly-once external delivery cannot be guaranteed. Real-provider callback and recovery behavior still require live acceptance.
 
 ## Fake and live provider modes
 
@@ -178,7 +179,7 @@ acceptance and production launch review remain outstanding.
 
 **Implemented and verified locally:** authentication/reset, workspaces/memberships/invitations, fake WhatsApp integration, durable inbound/outbound processing, shared inbox, assignment, notes/tags/media, SSE updates, and a basic versioned chatbot with human handover.
 
-**Remaining for live WhatsApp acceptance:** hosted Embedded Signup, actual app/account permissions and credentials, public HTTPS webhook validation, real sends/media/templates/delivery callbacks, token expiry/revocation and credential rotation/recovery, and reconciliation of ambiguous sends. Positional text template parameters and inbound PNG/JPEG/PDF downloads up to 5 MiB are implemented with mocked-provider coverage. Named/richer template components, template-list pagination, other attachment formats and real provider behavior remain acceptance work.
+**Remaining for live WhatsApp acceptance:** hosted Embedded Signup, actual app/account permissions and credentials, public HTTPS webhook validation, real sends/media/templates/delivery callbacks, token expiry/revocation and credential rotation/recovery, and real-provider acceptance of ambiguous-send reconciliation. Positional text template parameters, inbound PNG/JPEG/PDF downloads up to 5 MiB, persisted send intent and uncertain-outcome controls are implemented with mocked-provider coverage. Named/richer template components, template-list pagination, other attachment formats and real provider behavior remain acceptance work.
 
 **Later product scope:** broadcast marketing campaigns, Shopify/Amazon Seller integrations, billing, additional channels, advanced AI, and production hosting are not part of the current local support MVP. The eventual architecture should add these behind explicit modules/adapters and workspace-scoped APIs, not imply they are already available.
 

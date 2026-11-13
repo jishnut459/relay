@@ -41,6 +41,11 @@ to loopback. This Compose configuration explicitly selects local simulation mode
    name in value 1 and an order ID in value 2. Review the rendered preview, then
    send. The local adapter tracks delivery without contacting Meta. Real mode
    lists supported approved templates from the connected WABA instead of demo data.
+9. Send `[uncertain]` in a local agent reply to simulate a lost provider response.
+   The message becomes **Delivery uncertain** and further replies are blocked.
+   Add a private note while checking, then open **Resolve delivery**, select the
+   verified outcome and confirm the check. A recorded "not sent" outcome allows
+   a new reply. This control is local-only and never sends through Meta.
 
 Each workspace has its own membership, conversations, media, workflow and connection.
 Workspace selection persists locally; onboarding profile and connection persist
@@ -118,6 +123,8 @@ history; it must be migrated separately with the matching River version if neede
 Never roll back while workers are running.
 
 The queue and application persistence cannot guarantee exactly-once external Meta
-sends if a process dies after Meta accepts a request but before the provider ID is
-committed. Local sends use deterministic provider IDs. Live acceptance must test
-and document reconciliation of ambiguous send outcomes.
+sends. Live sends persist intent before the external request and stop automatic
+resending after an unknown outcome. Matching signed callbacks or an audited human
+confirmation resolve uncertainty. Local ordinary sends use deterministic provider
+IDs; `[uncertain]` exercises the manual path. Live acceptance must still verify
+actual callback correlation, timeout behavior and recipient checks.

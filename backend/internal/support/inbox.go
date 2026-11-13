@@ -188,6 +188,19 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 		problem(w, 400, "Invalid media")
 		return
 	}
+	var priorID, priorConversation string
+	replayErr := s.Pool.QueryRow(r.Context(), `SELECT id,conversation_id FROM messages WHERE workspace_id=$1 AND client_key=$2`, a.Workspace, in.ClientKey).Scan(&priorID, &priorConversation)
+	if replayErr == nil {
+		if priorConversation != r.PathValue("conversation") {
+			problem(w, 409, "Idempotency key already used")
+			return
+		}
+		respond(w, 200, map[string]string{"id": priorID})
+		return
+	}
+	if replayErr != pgx.ErrNoRows && fail(w, replayErr) {
+		return
+	}
 	if len(in.TemplateValues) > 20 || (in.Template == "" && len(in.TemplateValues) > 0) {
 		problem(w, 400, "Template values require a selected template and at most 20 parameters")
 		return
@@ -227,6 +240,21 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 	if fail(w, e) {
 		return
 	}
+	// A replay must return the accepted record even when its send is uncertain
+	// or the service window/template approval changed after the original request.
+	var existing, existingConversation string
+	e = tx.QueryRow(r.Context(), `SELECT id,conversation_id FROM messages WHERE workspace_id=$1 AND client_key=$2`, a.Workspace, in.ClientKey).Scan(&existing, &existingConversation)
+	if e == nil {
+		if existingConversation != r.PathValue("conversation") {
+			problem(w, 409, "Idempotency key already used")
+			return
+		}
+		respond(w, 200, map[string]string{"id": existing})
+		return
+	}
+	if e != pgx.ErrNoRows && fail(w, e) {
+		return
+	}
 	if !in.Note && (last == nil || time.Since(*last) > 24*time.Hour) && in.Template == "" {
 		problem(w, 409, "Customer service window expired; use an approved template")
 		return
@@ -244,6 +272,14 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 	}
 	if !in.Note {
 		var ok bool
+		var uncertain bool
+		if e = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND direction='outbound' AND state='uncertain')`, a.Workspace, r.PathValue("conversation")).Scan(&uncertain); fail(w, e) {
+			return
+		}
+		if uncertain {
+			problem(w, 409, "Resolve the earlier uncertain delivery before sending another reply")
+			return
+		}
 		e = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM connections WHERE workspace_id=$1 AND status='connected')`, a.Workspace).Scan(&ok)
 		if fail(w, e) {
 			return
