@@ -35,6 +35,25 @@ func page(r *http.Request) (int, string) {
 	n, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	return api.NormalizePageLimit(n), r.URL.Query().Get("before")
 }
+
+const conversationJSON = `jsonb_build_object('id',c.id,'name',p.name,'phone',p.phone,'status',c.status,'assigned_to',c.assigned_to,'unread',c.unread,'human',c.human,'tags',c.tags,'last_inbound',c.last_inbound,'updated_at',c.updated_at,'preview',coalesce((SELECT body FROM messages WHERE workspace_id=c.workspace_id AND conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1),''))`
+
+func (s *Server) conversation(w http.ResponseWriter, r *http.Request, a actor) {
+	id := r.PathValue("conversation")
+	if !uuid(id) {
+		problem(w, 404, "Conversation not found")
+		return
+	}
+	var out json.RawMessage
+	err := s.Pool.QueryRow(r.Context(), `SELECT `+conversationJSON+` FROM conversations c JOIN contacts p ON p.workspace_id=c.workspace_id AND p.id=c.contact_id WHERE c.workspace_id=$1 AND c.id=$2`, a.Workspace, id).Scan(&out)
+	if err == pgx.ErrNoRows {
+		problem(w, 404, "Conversation not found")
+		return
+	}
+	if !fail(w, err) {
+		respond(w, 200, out)
+	}
+}
 func (s *Server) conversations(w http.ResponseWriter, r *http.Request, a actor) {
 	n, b := page(r)
 	if b != "" && !uuid(b) {
@@ -47,7 +66,7 @@ func (s *Server) conversations(w http.ResponseWriter, r *http.Request, a actor) 
 		problem(w, 400, "Invalid assignment filter")
 		return
 	}
-	s.list(w, r, `SELECT jsonb_build_object('id',c.id,'name',p.name,'phone',p.phone,'status',c.status,'assigned_to',c.assigned_to,'unread',c.unread,'human',c.human,'tags',c.tags,'last_inbound',c.last_inbound,'updated_at',c.updated_at,'preview',coalesce((SELECT body FROM messages WHERE workspace_id=c.workspace_id AND conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1),'')) FROM conversations c JOIN contacts p ON p.workspace_id=c.workspace_id AND p.id=c.contact_id WHERE c.workspace_id=$1 AND ($2='' OR c.status=$2) AND ($3='' OR ($3='unassigned' AND c.assigned_to IS NULL) OR ($3='me' AND c.assigned_to=$4::uuid)) AND ($5='' OR (c.updated_at,c.id)<(SELECT updated_at,id FROM conversations WHERE workspace_id=$1 AND id=nullif($5,'')::uuid)) ORDER BY c.updated_at DESC,c.id DESC LIMIT $6`, a.Workspace, status, assigned, a.ID, b, n)
+	s.list(w, r, `SELECT `+conversationJSON+` FROM conversations c JOIN contacts p ON p.workspace_id=c.workspace_id AND p.id=c.contact_id WHERE c.workspace_id=$1 AND ($2='' OR c.status=$2) AND ($3='' OR ($3='unassigned' AND c.assigned_to IS NULL) OR ($3='me' AND c.assigned_to=$4::uuid)) AND ($5='' OR (c.updated_at,c.id)<(SELECT updated_at,id FROM conversations WHERE workspace_id=$1 AND id=nullif($5,'')::uuid)) ORDER BY c.updated_at DESC,c.id DESC LIMIT $6`, a.Workspace, status, assigned, a.ID, b, n)
 }
 func (s *Server) conversationExists(w http.ResponseWriter, r *http.Request, a actor) bool {
 	var exists bool
