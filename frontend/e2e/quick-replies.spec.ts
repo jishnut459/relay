@@ -267,6 +267,22 @@ test("WATI quick replies are managed in the inbox and inserted as editable draft
     expect(listBounds!.x + listBounds!.width).toBeLessThanOrEqual(width);
     expect(listBounds!.width).toBeCloseTo(inputBounds!.width, 0);
     expect(listBounds!.y + listBounds!.height).toBeLessThan(inputBounds!.y);
+    const firstOption = list.getByRole("option").first();
+    const rowBounds = await firstOption.boundingBox();
+    expect(rowBounds!.height).toBeLessThanOrEqual(40);
+    // Highlight covers the row up to the list border, without white side gutters.
+    expect(rowBounds!.x - listBounds!.x).toBeLessThanOrEqual(1);
+    expect(rowBounds!.width).toBeCloseTo(
+      await list.evaluate((el) => el.clientWidth),
+      0,
+    );
+    const hoveredOption = list.getByRole("option").nth(1);
+    await hoveredOption.hover();
+    await expect(hoveredOption).toHaveAttribute("aria-selected", "true");
+    await expect(firstOption).toHaveAttribute("aria-selected", "false");
+    await reply.press("Enter");
+    await expect(reply).toHaveValue(/Hello Aarav, this is a longer preview/);
+    await reply.fill("/");
     expect(
       await list.evaluate((el) => el.scrollHeight > el.clientHeight),
     ).toBeTruthy();
@@ -279,6 +295,7 @@ test("WATI quick replies are managed in the inbox and inserted as editable draft
       "quick-reply-7",
     );
     await expect(list.getByRole("option").last()).toBeInViewport();
+    await page.mouse.move(0, 0);
     await page.screenshot({
       path: `test-results/quick-response-slash-${width}.png`,
       fullPage: true,
