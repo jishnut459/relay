@@ -18,7 +18,6 @@ import {
   History,
   Search,
   ContactRound,
-  MessageCircle,
   CircleCheck,
   Headset,
   Bot,
@@ -31,6 +30,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip } from "@/components/ui/tooltip";
+import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { activityText, type AuditEvent } from "@/lib/activity";
 import {
   Dialog,
@@ -366,7 +366,7 @@ export function Inbox({
         <div className="inbox-views-title">Team Inbox</div>
         <div className="inbox-views-caption">Channel</div>
         <div className="inbox-channel">
-          <MessageCircle size={14} />
+          <WhatsAppIcon size={14} />
           WhatsApp
           <CircleCheck size={12} className="ml-auto" />
         </div>
@@ -1320,7 +1320,7 @@ function ContactDetails({
           <dd>+{c.phone}</dd>
           <dt>Channel</dt>
           <dd className="flex items-center gap-1.5">
-            <MessageCircle size={12} className="text-primary" />
+            <WhatsAppIcon size={12} className="text-primary" />
             WhatsApp
           </dd>
         </dl>

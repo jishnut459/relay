@@ -3,6 +3,7 @@
 import { Bell, Headset, LogOut, MessageCircle, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
+import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import {
   Dialog,
   DialogContent,
@@ -60,7 +61,7 @@ export function WorkspaceHeader({
             aria-label="Manage WhatsApp connection"
             onClick={onSettings}
           >
-            <MessageCircle size={17} />
+            <WhatsAppIcon size={17} />
             <span>
               WhatsApp{" "}
               <strong>{connected ? "Connected" : "Disconnected"}</strong>

@@ -21,6 +21,7 @@ import {
 import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
+import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import {
   Card,
   CardHeader,
@@ -260,7 +261,7 @@ export default function Home() {
           </Tooltip>
           <div className="channel-card">
             <div className="flex items-center gap-2 text-xs font-semibold">
-              <MessageCircle size={15} /> WhatsApp
+              <WhatsAppIcon size={15} /> WhatsApp
             </div>
             <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
               <i
@@ -1024,7 +1025,7 @@ function WorkspaceSettings({
         <CardHeader>
           <div className="flex gap-3 items-center">
             <span className="settings-icon">
-              <MessageCircle size={19} />
+              <WhatsAppIcon size={19} />
             </span>
             <CardTitle>3. Connect WhatsApp</CardTitle>
             <Badge className="ml-auto" variant="secondary">
