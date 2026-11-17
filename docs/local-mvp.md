@@ -11,8 +11,15 @@ Open http://localhost:3000. Local email capture is at http://localhost:8025.
 The left sidebar contains Team Inbox, Campaigns, Contacts and Automations.
 Campaigns and Contacts currently show availability pages for planned features;
 customer details remain available inside Team Inbox. Workspace settings and
-connection setup are accessible at the bottom of the sidebar. On small screens,
-the sidebar becomes a compact icon rail with accessible button labels.
+connection setup are accessible at the bottom of the sidebar. The sidebar starts
+as a compact icon rail with accessible button labels; use **Expand navigation**
+to show the labels and **Collapse navigation** to return to icons. On phones,
+expanded navigation overlays the page and closes after choosing a destination.
+Your avatar and **Sign out** control are in the top-right corner.
+The top bar spans the page with the Relay logo on the left. Workspace switching
+and creation are available in **Workspace settings**.
+Dropdowns and navigation tooltips use the shared Radix UI components with the
+same green theme, including keyboard navigation and visible focus states.
 Emails use `support@example.test`; set `SMTP_FROM` before starting Compose to
 choose another demo sender. Local capture sends no external email. Real TLS SMTP
 configuration is documented in [email setup](live-infrastructure.md#configure-email-delivery).
