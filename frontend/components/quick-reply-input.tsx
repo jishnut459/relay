@@ -28,6 +28,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Select, SelectItem } from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -266,7 +267,9 @@ export function QuickReplyInput({
                   onClick={() => pick(reply, true)}
                 >
                   <span className="quick-reply-name">/{reply.name}</span>
-                  <span aria-hidden="true"> – </span>
+                  <span className="quick-reply-separator" aria-hidden="true">
+                    -
+                  </span>
                   {reply.media_id &&
                     (reply.content_type.startsWith("image/") ? (
                       <ImageIcon size={16} aria-label="Image" />
@@ -384,14 +387,14 @@ export function QuickReplyInput({
             </DialogTitle>
             {!draft && !deleting && (
               <div className="quick-response-tools">
-                <select
+                <Select
                   aria-label="Sort quick responses"
                   value={sort}
-                  onChange={(e) => setSort(e.target.value)}
+                  onValueChange={setSort}
                 >
-                  <option value="used">Most Used</option>
-                  <option value="name">Name</option>
-                </select>
+                  <SelectItem value="used">Most Used</SelectItem>
+                  <SelectItem value="name">Name</SelectItem>
+                </Select>
                 <Input
                   aria-label="Search quick responses"
                   placeholder="Search"
