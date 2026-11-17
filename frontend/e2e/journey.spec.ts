@@ -1,3 +1,4 @@
+import { assignAgent, conversationStatus } from "./chat-controls";
 import { test, expect, type Page } from "@playwright/test";
 const password = "correct-horse-battery-staple";
 async function signup(page: Page, email: string) {
@@ -178,16 +179,14 @@ test("onboarding, bot handover and two-agent support", async ({
     "application/pdf",
   );
   expect(await invoiceResponse.text()).toBe("%PDF-1.4\nlocal customer invoice");
-  await page.getByRole("combobox", { name: "Assign agent" }).click();
-  await page.getByRole("option", { name: agentEmail, exact: true }).click();
+  await assignAgent(page, agentEmail);
   await expect(
     page
       .getByLabel("Message history")
       .locator(".timeline-activity")
       .filter({ hasText: `Conversation assigned to ${agentEmail}` }),
   ).toBeVisible();
-  await page.getByRole("combobox", { name: "Assign agent" }).click();
-  await page.getByRole("option", { name: "You", exact: true }).click();
+  await assignAgent(page, "You");
   await expect(
     page
       .getByLabel("Message history")
@@ -196,8 +195,7 @@ test("onboarding, bot handover and two-agent support", async ({
         hasText: `Conversation reassigned from ${agentEmail} to ${ownerEmail}`,
       }),
   ).toBeVisible();
-  await page.getByRole("combobox", { name: "Assign agent" }).click();
-  await page.getByRole("option", { name: agentEmail, exact: true }).click();
+  await assignAgent(page, agentEmail);
   await page.reload();
   await page.getByRole("button", { name: /Demo Customer/ }).click();
   await expect(
@@ -280,11 +278,11 @@ test("onboarding, bot handover and two-agent support", async ({
   await expect(page.getByLabel("Message history")).toContainText(
     "Follow up tomorrow",
   );
-  await agent.getByRole("button", { name: "Close", exact: true }).click();
+  await conversationStatus(agent, "Closed");
   await expect(
-    page.getByRole("button", { name: "Reopen", exact: true }),
-  ).toBeVisible();
-  await agent.getByRole("button", { name: "Reopen", exact: true }).click();
+    page.getByRole("combobox", { name: "Conversation status", exact: true }),
+  ).toHaveText("Closed");
+  await conversationStatus(agent, "Open");
   await page.setViewportSize({ width: 1536, height: 960 });
   await expect(
     page.getByRole("complementary", { name: "Customer overview" }),

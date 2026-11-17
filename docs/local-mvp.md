@@ -33,6 +33,15 @@ and bot messages. Opening a chat, assignment, tags, status changes, private note
 and delivery receipts do not move it. Row previews and timestamps use the same
 latest message. Pagination follows that message order and stays tenant scoped.
 The compact reply box keeps templates behind **Message templates** in its toolbar.
+The active chat has a compact header with customer actions, **Manage assignment**,
+the actual remaining 24-hour reply window, an **Open/Closed** status selector,
+more actions/history and a contact-panel toggle. The timer is capped at 24 hours;
+an expired or missing inbound timestamp shows **Expired**. Backend rules remain
+authoritative. Assignment and tag controls retain their existing permissions.
+The reply box follows the reference with a borderless field and four icons:
+message templates, attachments, emoji and private notes. Press `/` in an empty
+reply to show approved templates. The moon icon switches between reply and note;
+private-note mode stays yellow and shows a team-only reminder.
 The selected chat has a soft full-row highlight. Unread chats show a green
 timestamp and numbered badge (capped visually at 99+); opening a chat marks it
 read and clears the badge after the server confirms the update.

@@ -1,3 +1,4 @@
+import { assignAgent, conversationStatus } from "./chat-controls";
 import { test, expect } from "@playwright/test";
 
 test("inbox fills the workspace and keeps assignment activity visible across layouts", async ({
@@ -134,9 +135,9 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
     "Priya Menon",
     "Rahul Patel",
   ]);
+
   await priya.click();
-  await page.getByRole("combobox", { name: "Assign agent" }).click();
-  await page.getByRole("option", { name: "You", exact: true }).click();
+  await assignAgent(page, "You");
   await expect(rowNames).toHaveText([
     "Aarav Sharma",
     "Priya Menon",
@@ -147,6 +148,84 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
     /active/,
   );
   await expect(priya).not.toHaveClass(/active/);
+  const header = page.locator(".thread-header");
+  expect((await header.boundingBox())!.height).toBeLessThanOrEqual(60);
+  await expect(page.getByLabel(/^Reply window: \d{2}:\d{2}$/)).toBeVisible();
+  await expect(page.locator(".thread-tools")).toHaveCount(0);
+  await header
+    .getByRole("button", { name: "Contact details", exact: true })
+    .click();
+  await expect(page.locator(".contact-panel")).toBeHidden();
+  await header
+    .getByRole("button", { name: "Contact details", exact: true })
+    .click();
+  await expect(page.locator(".contact-panel")).toBeVisible();
+  await header
+    .getByRole("button", { name: "Customer actions", exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Contact details", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Contact details", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await header
+    .getByRole("button", { name: "More conversation actions", exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Conversation history", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Conversation history", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  const reply = page.getByLabel("Reply message", { exact: true });
+  await reply.fill("Thanks");
+  await page.getByRole("button", { name: "Add emoji", exact: true }).click();
+  await page.getByRole("button", { name: "Thumbs up", exact: true }).click();
+  await expect(reply).toHaveValue("Thanks👍");
+  await reply.fill("");
+  await reply.press("/");
+  await expect(
+    page.getByRole("combobox", { name: "Approved template", exact: true }),
+  ).toBeVisible();
+  await expect(reply).toHaveValue("");
+  await page
+    .getByRole("button", { name: "Message templates", exact: true })
+    .click();
+  await expect(page.locator(".composer-hint")).toHaveCount(0);
+  await expect(page.locator(".composer-actions svg")).toHaveCount(4);
+  await expect(
+    page.getByRole("button", { name: "Send reply", exact: true }),
+  ).toHaveText("Send");
+  await page.route(`**/api/v1${path}`, (route) => {
+    if (
+      route.request().method() === "PATCH" &&
+      route.request().postDataJSON().status
+    )
+      return route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ detail: "Status unavailable" }),
+      });
+    return route.continue();
+  });
+  await conversationStatus(page, "Closed");
+  await expect(
+    header.getByRole("combobox", { name: "Conversation status" }),
+  ).toHaveText("Open");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Status unavailable" }),
+  ).toBeVisible();
+  await page.unroute(`**/api/v1${path}`);
+  await page.getByRole("button", { name: "Dismiss error" }).click();
+  await conversationStatus(page, "Closed");
+  await expect(
+    header.getByRole("combobox", { name: "Conversation status" }),
+  ).toHaveText("Closed");
+  await conversationStatus(page, "Open");
+
   await api(`${base}/fake/inbound`, "POST", {
     id: crypto.randomUUID(),
     name: "Priya Menon",
@@ -184,26 +263,27 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
       });
     return route.continue();
   });
-  await page.getByRole("combobox", { name: "Assign agent" }).click();
-  await page.getByRole("option", { name: "Unassigned", exact: true }).click();
+  await assignAgent(page, "Unassigned");
   await expect(
     page.getByRole("alert").filter({ hasText: "Assignment unavailable" }),
   ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Manage assignment", exact: true })
+    .click();
   await expect(page.getByRole("combobox", { name: "Assign agent" })).toHaveText(
     "You",
   );
+  await page.keyboard.press("Escape");
   await expect(history.locator(".timeline-activity")).toHaveCount(eventsBefore);
   await page.unroute(`**/api/v1${path}`);
   await page.getByRole("button", { name: "Dismiss error" }).click();
-  await page.getByRole("combobox", { name: "Assign agent" }).click();
-  await page.getByRole("option", { name: "Unassigned", exact: true }).click();
+  await assignAgent(page, "Unassigned");
   await expect(
     history
       .locator(".timeline-activity")
       .filter({ hasText: "Conversation unassigned from" }),
   ).toBeVisible();
-  await page.getByRole("combobox", { name: "Assign agent" }).click();
-  await page.getByRole("option", { name: "You", exact: true }).click();
+  await assignAgent(page, "You");
   for (const width of [1440, 1280, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     const inbox = await page
@@ -213,7 +293,8 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
     expect(Math.round(inbox!.y + inbox!.height)).toBe(900);
     const composer = await page.locator(".message-composer").boundingBox();
     expect(composer!.y + composer!.height).toBeLessThanOrEqual(900);
-    expect(composer!.height).toBeGreaterThan(100);
+    expect(composer!.height).toBeGreaterThan(90);
+    expect(composer!.height).toBeLessThanOrEqual(145);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
