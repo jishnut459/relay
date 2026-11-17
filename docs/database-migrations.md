@@ -67,3 +67,13 @@ transactional. Reverting to the old delivery-event key may fail if the same prov
 ID/state exists for multiple phones. That failure preserves data; do not delete
 tenant delivery evidence to force rollback. Prefer forward repair or a separately
 reviewed restore after preserving current records and external-send evidence.
+
+## Quick replies (000008)
+
+Migration 000008 adds `quick_replies` with workspace-scoped unique names, text,
+optional media, insertion counts and timestamps. A composite foreign key prevents
+cross-workspace attachment references. No environment changes or new services are
+required. Apply before starting the updated API. Stop API/workers and back up the
+database before `migrate down 1`; rollback drops the saved library and insertion
+counts, while preserving attachments, sent messages and their rendered contents.
+Reapplying creates an empty library; restore a backup to recover saved responses.

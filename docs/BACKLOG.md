@@ -27,6 +27,8 @@ This is the planning index for the WhatsApp SaaS implementation. The canonical w
 - See [local startup and recovery](local-mvp.md) and [Meta setup and live acceptance](meta-setup.md).
 - Issues remain open for acceptance; live Meta onboarding/credentials and approvals have not been verified.
 - Campaigns, billing, production hosting and advanced integrations remain planned.
+- Workspace quick replies extend composer issue #25: inline slash selection,
+  editable drafts and an inbox response library; Meta template sync remains #37.
 
 ## Recommended implementation order
 
