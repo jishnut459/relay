@@ -99,9 +99,9 @@ test("onboarding, bot handover and two-agent support", async ({
   await agent.goto(`/?invite=${token}`);
   await agent.getByRole("button", { name: "Accept invitation" }).click();
   await expect(
-    agent.getByRole("heading", { name: "Shared inbox", exact: true }),
+    agent.getByRole("heading", { name: "Team Inbox", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Automation", exact: true }).click();
+  await page.getByRole("button", { name: "Automations", exact: true }).click();
   await expect(page.getByText("Your conversation flow")).toBeVisible();
   await expect(
     page.locator('.react-flow__node[data-id="start"]'),
@@ -128,7 +128,7 @@ test("onboarding, bot handover and two-agent support", async ({
     .fill("Talk to a person");
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByText("→ Handed over to your team")).toBeVisible();
-  await page.getByRole("button", { name: "Shared inbox", exact: true }).click();
+  await page.getByRole("button", { name: "Team Inbox", exact: true }).click();
   await page.getByRole("button", { name: "Simulate message" }).click();
   await page.getByLabel("Customer name").fill("Demo Customer");
   await page
@@ -322,7 +322,7 @@ test("onboarding, bot handover and two-agent support", async ({
   await expect(
     page.getByText(agentEmail, { exact: true }).first(),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Automation", exact: true }).click();
+  await page.getByRole("button", { name: "Automations", exact: true }).click();
   await expect(
     page.getByText("You have agent access.", { exact: false }),
   ).toBeVisible();
@@ -349,7 +349,7 @@ test("order update template values preview and delivery", async ({ page }) => {
     .getByRole("button", { name: "Connect simulated WhatsApp" })
     .click();
   await expect(page.getByText("Your simulated number is ready")).toBeVisible();
-  await page.getByRole("button", { name: "Shared inbox", exact: true }).click();
+  await page.getByRole("button", { name: "Team Inbox", exact: true }).click();
   await page.getByRole("button", { name: "Simulate message" }).click();
   await page.getByLabel("Customer name").fill("Template Customer");
   await page.getByRole("button", { name: "Receive message" }).click();

@@ -15,6 +15,8 @@ import {
   ChevronRight,
   ShieldCheck,
   Sparkles,
+  Megaphone,
+  ContactRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -161,18 +163,21 @@ export default function Home() {
             Relay<span className="text-primary">.</span>
           </span>
         </div>
-        <div className="nav-caption desktop-label">WORKSPACE</div>
-        <nav className="space-y-1">
+        <div className="nav-caption desktop-label">YOUR BUSINESS</div>
+        <nav className="space-y-2" aria-label="Main navigation">
           {[
-            ["inbox", "Shared inbox", InboxIcon],
-            ["automation", "Automation", Workflow],
-            ["settings", "Workspace", Settings],
+            ["inbox", "Team Inbox", InboxIcon],
+            ["campaigns", "Campaigns", Megaphone],
+            ["contacts", "Contacts", ContactRound],
+            ["automation", "Automations", Workflow],
           ].map(([id, label, Icon]) => (
             <Button
               key={id as string}
               variant={view === id ? "secondary" : "ghost"}
               className={`nav-item ${view === id ? "active" : ""}`}
               aria-current={view === id ? "page" : undefined}
+              aria-label={label as string}
+              title={label as string}
               onClick={() => setView(id as string)}
             >
               {typeof Icon !== "string" && <Icon size={17} />}
@@ -181,6 +186,16 @@ export default function Home() {
           ))}
         </nav>
         <div className="sidebar-bottom mt-auto space-y-4">
+          <Button
+            variant="ghost"
+            className={`nav-item ${view === "settings" ? "active" : ""}`}
+            aria-label="Workspace settings"
+            title="Workspace settings"
+            aria-current={view === "settings" ? "page" : undefined}
+            onClick={() => setView("settings")}
+          >
+            <Settings size={17} /> <span>Workspace settings</span>
+          </Button>
           <div className="channel-card">
             <div className="flex items-center gap-2 text-xs font-semibold">
               <MessageCircle size={15} /> WhatsApp
@@ -222,6 +237,8 @@ export default function Home() {
             <Button
               variant="ghost"
               size="sm"
+              aria-label="Sign out"
+              title="Sign out"
               onClick={() =>
                 run(async () => {
                   await api("/auth/logout", "POST", {});
@@ -232,7 +249,7 @@ export default function Home() {
                 })
               }
             >
-              <LogOut size={14} /> Sign out
+              <LogOut size={14} /> <span>Sign out</span>
             </Button>
           </div>
         </div>
@@ -271,23 +288,6 @@ export default function Home() {
             <Badge variant="outline" className="hidden sm:inline-flex">
               {workspace?.role || "New account"}
             </Badge>
-            <Button
-              className="sm:hidden"
-              variant="ghost"
-              size="icon"
-              aria-label="Sign out"
-              onClick={() =>
-                run(async () => {
-                  await api("/auth/logout", "POST", {});
-                  notifySessionChange();
-                  setUser(null);
-                  setWorkspaces([]);
-                  setWid("");
-                })
-              }
-            >
-              <LogOut size={16} />
-            </Button>
           </div>
         </header>
         <div
@@ -297,20 +297,29 @@ export default function Home() {
             <div>
               <h1 className="text-[22px] font-semibold tracking-tight">
                 {view === "inbox"
-                  ? "Shared inbox"
-                  : view === "automation"
-                    ? "Automation studio"
-                    : "Your workspace"}
+                  ? "Team Inbox"
+                  : view === "campaigns"
+                    ? "Campaigns"
+                    : view === "contacts"
+                      ? "Contacts"
+                      : view === "automation"
+                        ? "Automations"
+                        : "Your workspace"}
               </h1>
               <p className="text-xs text-muted-foreground mt-1.5">
                 {view === "inbox"
                   ? "Every conversation. One connected team."
-                  : view === "automation"
-                    ? "Build helpful conversations, from first hello to human handover."
-                    : "Set up your business, invite teammates and connect WhatsApp."}
+                  : view === "campaigns"
+                    ? "Reach your customers with messages that matter."
+                    : view === "contacts"
+                      ? "A home for your customer relationships."
+                      : view === "automation"
+                        ? "Build helpful conversations, from first hello to human handover."
+                        : "Set up your business, invite teammates and connect WhatsApp."}
               </p>
             </div>
-            {connection?.mode === "fake" &&
+            {view === "inbox" &&
+              connection?.mode === "fake" &&
               connection.status === "connected" && (
                 <FakeMessage base={base} run={run} busy={busy} />
               )}
@@ -398,6 +407,8 @@ export default function Home() {
                 await loadWorkspaces();
               }}
             />
+          ) : view === "campaigns" || view === "contacts" ? (
+            <UpcomingSection section={view} onInbox={() => setView("inbox")} />
           ) : view === "automation" ? (
             <Automation
               key={wid}
@@ -408,7 +419,7 @@ export default function Home() {
             />
           ) : (
             <>
-              <div className="flex items-center gap-2 mb-4">
+              <div className="flex flex-wrap items-center gap-2 mb-4">
                 <Badge
                   variant={
                     connection?.status === "connected" ? "secondary" : "outline"
@@ -443,6 +454,39 @@ export default function Home() {
         </div>
       </main>
     </div>
+  );
+}
+
+function UpcomingSection({
+  section,
+  onInbox,
+}: {
+  section: "campaigns" | "contacts";
+  onInbox: () => void;
+}) {
+  const campaigns = section === "campaigns";
+  const Icon = campaigns ? Megaphone : ContactRound;
+  return (
+    <section
+      className="upcoming-section"
+      aria-label={`${campaigns ? "Campaigns" : "Contacts"} availability`}
+    >
+      <div className="upcoming-icon">
+        <Icon size={32} strokeWidth={1.5} />
+      </div>
+      <Badge variant="secondary">Coming soon</Badge>
+      <h2>
+        {campaigns ? "Make every message count" : "Get to know your customers"}
+      </h2>
+      <p>
+        {campaigns
+          ? "Campaign creation, audiences and broadcast messaging are planned for a future release."
+          : "A dedicated contact directory, customer segments and consent management are planned for a future release. You can view individual customer details in Team Inbox today."}
+      </p>
+      <Button onClick={onInbox}>
+        Go to Team Inbox <ChevronRight size={16} />
+      </Button>
+    </section>
   );
 }
 
@@ -835,7 +879,7 @@ function WorkspaceSettings({
     };
   }, [base, admin]);
   return (
-    <div className="grid xl:grid-cols-2 gap-6 max-w-6xl">
+    <div className="workspace-settings grid xl:grid-cols-2 gap-6 max-w-6xl">
       <Card>
         <CardHeader>
           <div className="flex gap-3 items-center">
@@ -948,7 +992,7 @@ function WorkspaceSettings({
                 placeholder="teammate@business.com"
                 required
               />
-              <div className="flex gap-3">
+              <div className="flex flex-wrap gap-3">
                 <select name="role" aria-label="Invitation role">
                   <option value="agent">Agent</option>
                   <option value="admin">Admin</option>
@@ -994,7 +1038,7 @@ function WorkspaceSettings({
         </CardHeader>
         <CardContent className="space-y-4">
           {connection?.status === "connected" ? (
-            <div className="flex gap-4 items-center justify-between rounded-xl border bg-muted/50 p-5">
+            <div className="flex flex-wrap gap-4 items-center justify-between rounded-xl border bg-muted/50 p-5">
               <div>
                 <p className="font-medium">
                   {connection.mode === "fake"

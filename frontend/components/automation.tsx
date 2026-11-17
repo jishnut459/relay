@@ -281,7 +281,7 @@ export function Automation({
       <p className="text-sm text-muted-foreground">Loading your workflow…</p>
     );
   return (
-    <div className="space-y-5">
+    <div className="automation-page space-y-5">
       {!admin && (
         <p role="status" className="rounded-lg border bg-muted p-4 text-sm">
           You have agent access. Only workspace owners and admins can edit or
@@ -352,7 +352,7 @@ export function Automation({
       )}
       <div className="grid xl:grid-cols-[1fr_300px] gap-5">
         <Card className="overflow-hidden gap-0 py-0">
-          <div className="p-4 border-b flex items-center gap-3">
+          <div className="workflow-canvas-toolbar p-4 border-b flex items-center gap-3">
             <Workflow size={16} className="text-primary" />
             <h2 className="font-medium text-sm flex-1">
               Your conversation flow
