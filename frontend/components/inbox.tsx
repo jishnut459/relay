@@ -71,6 +71,8 @@ export function Inbox({
     [filter, setFilter] = useState("open"),
     [assigned, setAssigned] = useState(""),
     [search, setSearch] = useState(""),
+    [searchExpanded, setSearchExpanded] = useState(false),
+    [unreadOnly, setUnreadOnly] = useState(false),
     [loading, setLoading] = useState(true),
     [loadingMessages, setLoadingMessages] = useState(false),
     [body, setBody] = useState(""),
@@ -85,6 +87,10 @@ export function Inbox({
   const [templates, setTemplates] = useState<Template[]>([]),
     [template, setTemplate] = useState<Template | null>(null),
     [templateValues, setTemplateValues] = useState<string[]>([]);
+  const searchInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (searchExpanded) searchInput.current?.focus();
+  }, [searchExpanded]);
   useEffect(() => {
     setTemplateValues(template?.parameters.map(() => "") || []);
   }, [template]);
@@ -341,27 +347,104 @@ export function Inbox({
       </Button>
     </form>
   );
+  const visibleConversations = conversations.filter(
+    (c) =>
+      (c.name + c.phone).toLowerCase().includes(search.toLowerCase()) &&
+      (!unreadOnly || c.unread > 0),
+  );
   return (
     <section
       className={`inbox-grid ${selected ? "selected" : ""}`}
       aria-label="Shared inbox"
     >
+      <aside className="inbox-views" aria-label="Inbox views">
+        <div className="inbox-views-title">Team Inbox</div>
+        <div className="inbox-views-caption">Channel</div>
+        <div className="inbox-channel">
+          <MessageCircle size={14} />
+          WhatsApp
+          <CircleCheck size={12} className="ml-auto" />
+        </div>
+        <div className="inbox-views-caption mt-6!">Conversations</div>
+        <nav aria-label="Conversation views">
+          {[
+            { label: "All chats", status: "", assignment: "" },
+            { label: "Active chats", status: "open", assignment: "" },
+            { label: "Assigned to me", status: "open", assignment: "me" },
+            { label: "Unassigned", status: "open", assignment: "unassigned" },
+          ].map((item) => (
+            <button
+              key={item.label}
+              className={`inbox-view ${!unreadOnly && filter === item.status && assigned === item.assignment ? "active" : ""}`}
+              aria-pressed={
+                !unreadOnly &&
+                filter === item.status &&
+                assigned === item.assignment
+              }
+              onClick={() => {
+                setFilter(item.status);
+                setAssigned(item.assignment);
+                setUnreadOnly(false);
+                setSelected("");
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      </aside>
       <div className="thread-list border-r flex flex-col min-h-0">
-        <div className="list-toolbar p-4 space-y-3">
+        <div className="list-toolbar p-3 space-y-2">
           <div className="flex items-center justify-between">
-            <h1 className="text-sm font-semibold">Team Inbox</h1>
-            {toolbarAction && (
-              <Tooltip content="Simulate message" side="bottom">
-                <span>{toolbarAction}</span>
+            <div>
+              <h1 className="text-sm font-semibold" aria-label="Team Inbox">
+                {unreadOnly
+                  ? "Unread chats"
+                  : filter === "open"
+                    ? "Active chats"
+                    : filter === "closed"
+                      ? "Closed chats"
+                      : "All chats"}
+              </h1>
+              <p className="inbox-list-count">
+                {visibleConversations.length} chats ·{" "}
+                {conversations.reduce((total, c) => total + c.unread, 0)} unread
+              </p>
+            </div>
+            <div className="flex items-center gap-1">
+              <Tooltip content="Search conversations" side="bottom">
+                <Button
+                  className="inbox-search-toggle"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Search chats"
+                  aria-expanded={searchExpanded}
+                  aria-controls="conversation-search"
+                  onClick={() => {
+                    setSearchExpanded((open) => !open);
+                    if (searchExpanded) setSearch("");
+                  }}
+                >
+                  <Search size={14} />
+                </Button>
               </Tooltip>
-            )}
+              {toolbarAction && (
+                <Tooltip content="Simulate message" side="bottom">
+                  <span>{toolbarAction}</span>
+                </Tooltip>
+              )}
+            </div>
           </div>
-          <div className="relative">
+          <div
+            className={`inbox-search-row relative ${searchExpanded ? "expanded" : ""}`}
+            id="conversation-search"
+          >
             <Search
               size={15}
               className="absolute left-3 top-3 text-muted-foreground"
             />
             <Input
+              ref={searchInput}
               aria-label="Search conversations"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -370,27 +453,32 @@ export function Inbox({
             />
           </div>
           <Tabs
-            value={filter}
+            className="inbox-status-tabs"
+            value={unreadOnly ? "unread" : filter}
             onValueChange={(v) => {
-              setFilter(v);
+              setUnreadOnly(v === "unread");
+              setFilter(v === "unread" ? "" : v);
               setSelected("");
             }}
           >
             <TabsList className="w-full">
+              <TabsTrigger value="" className="flex-1">
+                All
+              </TabsTrigger>
               <TabsTrigger value="open" className="flex-1">
                 Open
               </TabsTrigger>
+              <TabsTrigger value="unread" className="flex-1">
+                Unread
+              </TabsTrigger>
               <TabsTrigger value="closed" className="flex-1">
                 Closed
-              </TabsTrigger>
-              <TabsTrigger value="" className="flex-1">
-                All
               </TabsTrigger>
             </TabsList>
           </Tabs>
           <Select
             aria-label="Filter assignment"
-            className="w-full"
+            className="assignment-filter w-full"
             value={assigned}
             onValueChange={(value) => {
               setAssigned(value);
@@ -403,13 +491,7 @@ export function Inbox({
           </Select>
         </div>
         <div className="list-summary">
-          Showing{" "}
-          {
-            conversations.filter((c) =>
-              (c.name + c.phone).toLowerCase().includes(search.toLowerCase()),
-            ).length
-          }{" "}
-          chats
+          Showing {visibleConversations.length} chats
         </div>
         <div className="conversation-scroll flex-1">
           {loading ? (
@@ -417,58 +499,59 @@ export function Inbox({
               Loading conversations…
             </p>
           ) : (
-            conversations
-              .filter((c) =>
-                (c.name + c.phone).toLowerCase().includes(search.toLowerCase()),
-              )
-              .map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => {
-                    setActiveSnapshot(c);
-                    setSelected(c.id);
-                  }}
-                  className={`conversation-row ${selected === c.id ? "active" : ""}`}
-                  aria-pressed={selected === c.id}
-                >
-                  <span className="customer-avatar">
-                    {c.name.slice(0, 2).toUpperCase()}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex justify-between items-center gap-2">
-                      <span className="font-medium text-sm truncate">
-                        {c.name}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground">
-                        {new Date(c.updated_at).toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground truncate mt-1.5">
-                      {c.preview}
-                    </p>
-                    <div className="mt-2 flex items-center gap-2">
-                      <span className="text-[10px] text-muted-foreground">
-                        <UserRound size={11} className="inline mr-1" />
-                        {members.find((m) => m.id === c.assigned_to)?.email ||
-                          (c.human ? "Unassigned" : "Automation")}
-                      </span>
-                      {c.unread > 0 && (
-                        <span className="ml-auto text-[10px] bg-primary text-white rounded-full px-1.5">
-                          {c.unread}
-                        </span>
-                      )}
-                    </div>
+            visibleConversations.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => {
+                  setActiveSnapshot(c);
+                  setSelected(c.id);
+                }}
+                className={`conversation-row ${selected === c.id ? "active" : ""} ${c.unread > 0 ? "unread" : ""}`}
+                aria-pressed={selected === c.id}
+              >
+                <span className="customer-avatar">
+                  {c.name.slice(0, 2).toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex justify-between items-center gap-2">
+                    <span className="conversation-name truncate">{c.name}</span>
+                    <time className="conversation-time" dateTime={c.updated_at}>
+                      {new Date(c.updated_at).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </time>
                   </div>
-                </button>
-              ))
+                  <div className="conversation-preview-row">
+                    <p className="conversation-preview truncate">{c.preview}</p>
+                    {c.unread > 0 && (
+                      <span
+                        className="conversation-unread"
+                        aria-label={`${c.unread} unread ${c.unread === 1 ? "message" : "messages"}`}
+                      >
+                        {c.unread > 99 ? "99+" : c.unread}
+                      </span>
+                    )}
+                  </div>
+                  <div className="conversation-assignee">
+                    <span>
+                      <UserRound size={11} className="inline mr-1" />
+                      {members.find((m) => m.id === c.assigned_to)?.email ||
+                        (c.human ? "Unassigned" : "Automation")}
+                    </span>
+                  </div>
+                </div>
+              </button>
+            ))
           )}
-          {!loading && !conversations.length && (
+          {!loading && !visibleConversations.length && (
             <div className="p-8 text-center text-sm text-muted-foreground">
               <InboxIcon className="mx-auto mb-3" size={26} />
-              <p>No conversations here yet.</p>
+              <p>
+                {conversations.length
+                  ? "No chats match this view."
+                  : "No conversations here yet."}
+              </p>
               <p className="mt-2 text-xs">
                 {connected
                   ? "Simulate a message to start your first conversation."
@@ -1174,21 +1257,34 @@ function ContactDetails({
   if (!c) return null;
   return (
     <div className="contact-overview">
-      <div className="contact-card">
-        <div className="flex items-center gap-3 mb-4">
-          <span className="customer-avatar size-10!">
-            {c.name.slice(0, 2).toUpperCase()}
-          </span>
-          <h3 className="text-sm font-semibold break-words">{c.name}</h3>
-        </div>
-        <p className="contact-card-label">Contact</p>
-        <p className="text-xs text-muted-foreground mt-1.5">+{c.phone}</p>
-        <Badge variant="secondary" className="mt-3 gap-1.5 text-[10px]">
-          <MessageCircle size={11} /> WhatsApp
-        </Badge>
+      <div className="contact-identity flex items-center gap-3">
+        <span className="customer-avatar size-10!">
+          {c.name.slice(0, 2).toUpperCase()}
+        </span>
+        <h3 className="text-sm font-semibold break-words">{c.name}</h3>
       </div>
-      <div className="contact-card">
-        <h3 className="contact-card-heading">Conversation</h3>
+      <details className="contact-card" open>
+        <summary className="contact-card-heading">
+          <ContactRound size={13} />
+          Contact info
+        </summary>
+        <dl className="contact-facts">
+          <dt>Display name</dt>
+          <dd>{c.name}</dd>
+          <dt>Phone</dt>
+          <dd>+{c.phone}</dd>
+          <dt>Channel</dt>
+          <dd className="flex items-center gap-1.5">
+            <MessageCircle size={12} className="text-primary" />
+            WhatsApp
+          </dd>
+        </dl>
+      </details>
+      <details className="contact-card" open>
+        <summary className="contact-card-heading">
+          <UserRound size={13} />
+          Contact attributes
+        </summary>
         <dl className="contact-facts">
           <dt>Status</dt>
           <dd className="capitalize flex gap-1.5 items-center">
@@ -1209,9 +1305,9 @@ function ContactDetails({
             })}
           </dd>
         </dl>
-      </div>
-      <div className="contact-card">
-        <h3 className="contact-card-heading">Tags</h3>
+      </details>
+      <details className="contact-card" open>
+        <summary className="contact-card-heading">Tags</summary>
         <div className="flex flex-wrap gap-1.5">
           {c.tags.length ? (
             c.tags.map((t) => (
@@ -1224,9 +1320,12 @@ function ContactDetails({
           )}
         </div>
         {tagEditor}
-      </div>
-      <div className="contact-card">
-        <h3 className="contact-card-heading">Private notes</h3>
+      </details>
+      <details className="contact-card">
+        <summary className="contact-card-heading">
+          <StickyNote size={13} />
+          Private notes
+        </summary>
         {notes.length ? (
           notes.map((note) => (
             <div key={note.id} className="contact-note">
@@ -1239,7 +1338,7 @@ function ContactDetails({
         ) : (
           <p className="text-xs text-muted-foreground">No notes added yet</p>
         )}
-      </div>
+      </details>
     </div>
   );
 }

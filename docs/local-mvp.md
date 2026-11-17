@@ -21,9 +21,16 @@ The top bar spans the page with the Relay logo on the left. Workspace switching
 and creation are available in **Workspace settings**.
 Dropdowns and navigation tooltips use the shared Radix UI components with the
 same green theme, including keyboard navigation and visible focus states.
-Team Inbox fills the area below the header. The conversation list and message
-history scroll independently; contact, conversation, tags and private-note cards
-appear on the right on wide screens. Use **Contact details** on smaller screens.
+Team Inbox fills the area below the header with a WATI-inspired layout. Wide
+screens have a WhatsApp-only filter panel, a compact chat list, the conversation
+and collapsible contact-info, attributes, tags and private-note sections. Use
+**Search chats** to open search, and the **All**, **Open**, **Unread** and **Closed**
+pills to change the view. Assignment filters remain available on smaller screens,
+where **Contact details** opens the customer sections. Lists and history scroll
+independently. Outgoing messages use a soft pink tint; private notes stay yellow.
+The selected chat has a soft full-row highlight. Unread chats show a green
+timestamp and numbered badge (capped visually at 99+); opening a chat marks it
+read and clears the badge after the server confirms the update.
 Assignment, reassignment, unassignment and close/reopen activity appears alongside
 messages with its timestamp. New assignment records retain the previous and next
 teammate's email and the actor, persist across reloads, and remain tenant scoped.

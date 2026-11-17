@@ -133,7 +133,20 @@ test("business navigation stays on the left on desktop and mobile", async ({
       if (label === "Automations") {
         await expect(page.getByText("Your conversation flow")).toBeVisible();
       }
-      if (label === "Team Inbox") {
+      if (label === "Team Inbox" && width >= 1280) {
+        const views = page.getByRole("complementary", { name: "Inbox views" });
+        await expect(views).toBeVisible();
+        await views
+          .getByRole("button", { name: "Assigned to me", exact: true })
+          .click();
+        await expect(
+          views.getByRole("button", { name: "Assigned to me", exact: true }),
+        ).toHaveAttribute("aria-pressed", "true");
+        await views
+          .getByRole("button", { name: "All chats", exact: true })
+          .click();
+      }
+      if (label === "Team Inbox" && width < 1280) {
         const filter = page.getByRole("combobox", {
           name: "Filter assignment",
         });

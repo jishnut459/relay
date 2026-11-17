@@ -53,6 +53,22 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
       return rows.length;
     })
     .toBe(3);
+  for (let index = 0; index < 2; index++) {
+    await api(`${base}/fake/inbound`, "POST", {
+      id: crypto.randomUUID(),
+      name: "Priya Menon",
+      phone: "919876543211",
+      body: "Just following up on my question.",
+    });
+  }
+  await expect
+    .poll(
+      async () =>
+        (await api(`${base}/conversations`)).find(
+          (row: { name: string }) => row.name === "Priya Menon",
+        )?.unread,
+    )
+    .toBe(3);
   const path = `${base}/conversations/${conversation}`;
   await api(path, "PATCH", {
     assigned_to: user.id,
@@ -69,7 +85,54 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
+  await page.getByRole("button", { name: "Search chats", exact: true }).click();
+  await page.getByLabel("Search conversations", { exact: true }).fill("Priya");
+  await expect(page.getByRole("button", { name: /Aarav Sharma/ })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("button", { name: /Priya Menon/ })).toBeVisible();
+  await page.getByRole("button", { name: "Search chats", exact: true }).click();
+  const views = page.getByRole("complementary", { name: "Inbox views" });
+  await expect(views).toBeVisible();
+  await expect(views.getByText("WhatsApp", { exact: true })).toBeVisible();
+  await views
+    .getByRole("button", { name: "Assigned to me", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: /Aarav Sharma/ }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Priya Menon/ })).toHaveCount(
+    0,
+  );
+  await views.getByRole("button", { name: "All chats", exact: true }).click();
+  const priya = page.getByRole("button", { name: /Priya Menon/ });
+  await expect(priya.locator(".conversation-unread")).toHaveText("3");
+  await expect(priya.locator(".conversation-unread")).toHaveAttribute(
+    "aria-label",
+    "3 unread messages",
+  );
+  await page.getByRole("tab", { name: "Unread", exact: true }).click();
+  await expect(priya).toBeVisible();
+  await page.screenshot({
+    path: "test-results/inbox-unread-badges.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  await priya.click();
+  await expect(
+    page
+      .locator(".thread-header")
+      .getByRole("heading", { name: "Priya Menon", exact: true }),
+  ).toBeVisible();
+  await expect(priya).toHaveCount(0);
+  await expect(priya.locator(".conversation-unread")).toHaveCount(0);
+  await page.getByRole("tab", { name: "All", exact: true }).click();
+  await expect(priya.locator(".conversation-unread")).toHaveCount(0);
   await page.getByRole("button", { name: /Aarav Sharma/ }).click();
+  await expect(page.getByRole("button", { name: /Aarav Sharma/ })).toHaveClass(
+    /active/,
+  );
+  await expect(priya).not.toHaveClass(/active/);
   const history = page.getByLabel("Message history");
   await expect(history.locator(".timeline-activity")).toContainText([
     `Conversation assigned to ${credentials.email}`,
@@ -123,6 +186,18 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
       ),
     ).toBeTruthy();
     if (width >= 1280) {
+      await expect(views).toBeVisible();
+      const notes = page
+        .locator(".contact-panel details")
+        .filter({ has: page.getByText("Private notes", { exact: true }) });
+      await notes.locator("summary").click();
+      await expect(
+        notes.getByText(
+          "Customer asked for an update. Check with the delivery team before replying.",
+          { exact: true },
+        ),
+      ).toBeVisible();
+      await notes.locator("summary").click();
       await expect(page.locator(".contact-panel")).toBeVisible();
       await expect(page.locator(".thread-list")).toBeVisible();
       await expect(
