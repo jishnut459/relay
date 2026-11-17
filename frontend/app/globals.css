@@ -583,11 +583,19 @@
     font-size: 20px;
   }
   .workspace-settings,
-  .automation-page > .grid {
+  .automation-page .grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .workspace-settings > [data-slot="card"] {
+  .workspace-settings > [data-slot="card"],
+  .automation-page [data-slot="card"] {
     min-width: 0;
+  }
+  .automation-page .workflow-toolbar > div {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .automation-page form {
+    flex-wrap: wrap;
   }
   .automation-page select {
     max-width: 100%;

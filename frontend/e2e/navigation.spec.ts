@@ -52,6 +52,12 @@ test("business navigation stays on the left on desktop and mobile", async ({
       expect(navigationBox!.x + navigationBox!.width).toBeLessThanOrEqual(
         contentBox!.x,
       );
+      if (width === 1440 || width === 390) {
+        await page.screenshot({
+          path: `test-results/${label.toLowerCase().replaceAll(" ", "-")}-${width}.png`,
+          fullPage: true,
+        });
+      }
       if (label === "Campaigns" || label === "Contacts") {
         await expect(
           page.getByText("Coming soon", { exact: true }),
