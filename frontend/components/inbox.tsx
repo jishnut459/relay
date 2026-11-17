@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import {
   ArrowLeft,
@@ -17,8 +18,10 @@ import {
   History,
   Search,
   ContactRound,
-  MessageCircle,
   CircleCheck,
+  Headset,
+  Bot,
+  LayoutTemplate,
 } from "lucide-react";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -26,6 +29,9 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip } from "@/components/ui/tooltip";
+import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
+import { activityText, type AuditEvent } from "@/lib/activity";
 import {
   Dialog,
   DialogContent,
@@ -51,6 +57,7 @@ export function Inbox({
   connected,
   run,
   busy,
+  toolbarAction,
 }: {
   base: string;
   user: User;
@@ -59,6 +66,7 @@ export function Inbox({
   connected: boolean;
   run: Run;
   busy: boolean;
+  toolbarAction?: ReactNode;
 }) {
   const [conversations, setConversations] = useState<Conversation[]>([]),
     [selected, setSelected] = useState(""),
@@ -66,21 +74,27 @@ export function Inbox({
     [filter, setFilter] = useState("open"),
     [assigned, setAssigned] = useState(""),
     [search, setSearch] = useState(""),
+    [searchExpanded, setSearchExpanded] = useState(false),
+    [unreadOnly, setUnreadOnly] = useState(false),
     [loading, setLoading] = useState(true),
     [loadingMessages, setLoadingMessages] = useState(false),
     [body, setBody] = useState(""),
     [note, setNote] = useState(false),
+    [showTemplates, setShowTemplates] = useState(false),
     [media, setMedia] = useState(""),
     [hasMore, setHasMore] = useState(false),
     [hasMoreConversations, setHasMoreConversations] = useState(false),
     [loadError, setLoadError] = useState(""),
-    [audit, setAudit] = useState<
-      { id: number; action: string; created_at: string }[]
-    >([]),
+    [audit, setAudit] = useState<AuditEvent[]>([]),
+    [activity, setActivity] = useState<AuditEvent[]>([]),
     [tag, setTag] = useState("");
   const [templates, setTemplates] = useState<Template[]>([]),
     [template, setTemplate] = useState<Template | null>(null),
     [templateValues, setTemplateValues] = useState<string[]>([]);
+  const searchInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (searchExpanded) searchInput.current?.focus();
+  }, [searchExpanded]);
   useEffect(() => {
     setTemplateValues(template?.parameters.map(() => "") || []);
   }, [template]);
@@ -162,7 +176,9 @@ export function Inbox({
     setTemplate(null);
     setTag("");
     setNote(false);
+    setShowTemplates(false);
     setAudit([]);
+    setActivity([]);
     setLoadError("");
     setActiveSnapshot((c) => (c?.id === selected ? c : null));
     setLoadingMessages(!!selected);
@@ -174,6 +190,11 @@ export function Inbox({
     path = `${base}/conversations/${selected}`;
   const messageArea = useRef<HTMLDivElement>(null);
   const latestMessage = messages[0]?.id;
+  const latestActivity = activity[0]?.id;
+  useEffect(() => {
+    if (messageArea.current)
+      messageArea.current.scrollTop = messageArea.current.scrollHeight;
+  }, [latestActivity]);
   useEffect(() => {
     if (messageArea.current)
       messageArea.current.scrollTop = messageArea.current.scrollHeight;
@@ -229,9 +250,12 @@ export function Inbox({
     if (!selected || !currentSelection(base, selected)) return;
     const request = ++messageRequest.current;
     try {
-      const ms = await api<Message[]>(
-        `${base}/conversations/${selected}/messages?limit=50`,
-      );
+      const [ms, history] = await Promise.all([
+        api<Message[]>(`${base}/conversations/${selected}/messages?limit=50`),
+        api<AuditEvent[]>(
+          `${base}/conversations/${selected}/audit?activity=true`,
+        ),
+      ]);
       if (
         request !== messageRequest.current ||
         !currentSelection(base, selected)
@@ -243,6 +267,7 @@ export function Inbox({
         ),
       );
       setHasMore(ms.length === 50);
+      setActivity(history);
     } catch (e) {
       if (
         request === messageRequest.current &&
@@ -292,54 +317,173 @@ export function Inbox({
           cs.map((c) => (c.id === selected ? patch(c) : c)),
         );
       }
-      await Promise.all([load(), loadSelected()]);
+      await Promise.all([load(), loadSelected(), loadMessages()]);
     });
+  const tagEditor = (
+    <form
+      className="tag-editor flex gap-2 mt-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (tag.trim())
+          run(async () => {
+            await api(path, "PATCH", {
+              tags: [...new Set([...(active?.tags || []), tag.trim()])],
+            });
+            if (currentSelection(base, selected)) setTag("");
+            await Promise.all([load(), loadSelected()]);
+          });
+      }}
+    >
+      <Input
+        aria-label="Add tag"
+        placeholder="Add a tag…"
+        className="h-7 text-xs max-w-40"
+        value={tag}
+        onChange={(e) => setTag(e.target.value)}
+        maxLength={40}
+      />
+      <Button
+        size="sm"
+        variant="ghost"
+        className="h-7"
+        disabled={busy || !tag.trim()}
+      >
+        Add tag
+      </Button>
+    </form>
+  );
+  const visibleConversations = conversations.filter(
+    (c) =>
+      (c.name + c.phone).toLowerCase().includes(search.toLowerCase()) &&
+      (!unreadOnly || c.unread > 0),
+  );
   return (
     <section
       className={`inbox-grid ${selected ? "selected" : ""}`}
       aria-label="Shared inbox"
     >
+      <aside className="inbox-views" aria-label="Inbox views">
+        <div className="inbox-views-title">Team Inbox</div>
+        <div className="inbox-views-caption">Channel</div>
+        <div className="inbox-channel">
+          <WhatsAppIcon size={14} />
+          WhatsApp
+          <CircleCheck size={12} className="ml-auto" />
+        </div>
+        <div className="inbox-views-caption mt-6!">Conversations</div>
+        <nav aria-label="Conversation views">
+          {[
+            { label: "All chats", status: "", assignment: "" },
+            { label: "Active chats", status: "open", assignment: "" },
+            { label: "Assigned to me", status: "open", assignment: "me" },
+            { label: "Unassigned", status: "open", assignment: "unassigned" },
+          ].map((item) => (
+            <button
+              key={item.label}
+              className={`inbox-view ${!unreadOnly && filter === item.status && assigned === item.assignment ? "active" : ""}`}
+              aria-pressed={
+                !unreadOnly &&
+                filter === item.status &&
+                assigned === item.assignment
+              }
+              onClick={() => {
+                setFilter(item.status);
+                setAssigned(item.assignment);
+                setUnreadOnly(false);
+                setSelected("");
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      </aside>
       <div className="thread-list border-r flex flex-col min-h-0">
-        <div className="list-toolbar p-4 border-b space-y-3">
+        <div className="list-toolbar p-3 space-y-2">
           <div className="flex items-center justify-between">
-            <h2 className="font-semibold">Conversations</h2>
-            <Badge variant="secondary">{conversations.length}</Badge>
+            <div>
+              <h1 className="text-sm font-semibold" aria-label="Team Inbox">
+                {unreadOnly
+                  ? "Unread chats"
+                  : filter === "open"
+                    ? "Active chats"
+                    : filter === "closed"
+                      ? "Closed chats"
+                      : "All chats"}
+              </h1>
+              <p className="inbox-list-count">
+                {visibleConversations.length} chats ·{" "}
+                {conversations.reduce((total, c) => total + c.unread, 0)} unread
+              </p>
+            </div>
+            <div className="flex items-center gap-1">
+              <Tooltip content="Search conversations" side="bottom">
+                <Button
+                  className="inbox-search-toggle"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Search chats"
+                  aria-expanded={searchExpanded}
+                  aria-controls="conversation-search"
+                  onClick={() => {
+                    setSearchExpanded((open) => !open);
+                    if (searchExpanded) setSearch("");
+                  }}
+                >
+                  <Search size={14} />
+                </Button>
+              </Tooltip>
+              {toolbarAction && (
+                <Tooltip content="Simulate message" side="bottom">
+                  <span>{toolbarAction}</span>
+                </Tooltip>
+              )}
+            </div>
           </div>
-          <div className="relative">
+          <div
+            className={`inbox-search-row relative ${searchExpanded ? "expanded" : ""}`}
+            id="conversation-search"
+          >
             <Search
               size={15}
               className="absolute left-3 top-3 text-muted-foreground"
             />
             <Input
+              ref={searchInput}
               aria-label="Search conversations"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search this page"
-              className="pl-9"
+              placeholder="Search conversations"
+              className="pl-9 rounded-full"
             />
           </div>
           <Tabs
-            value={filter}
+            className="inbox-status-tabs"
+            value={unreadOnly ? "unread" : filter}
             onValueChange={(v) => {
-              setFilter(v);
+              setUnreadOnly(v === "unread");
+              setFilter(v === "unread" ? "" : v);
               setSelected("");
             }}
           >
             <TabsList className="w-full">
+              <TabsTrigger value="" className="flex-1">
+                All
+              </TabsTrigger>
               <TabsTrigger value="open" className="flex-1">
                 Open
               </TabsTrigger>
+              <TabsTrigger value="unread" className="flex-1">
+                Unread
+              </TabsTrigger>
               <TabsTrigger value="closed" className="flex-1">
                 Closed
-              </TabsTrigger>
-              <TabsTrigger value="" className="flex-1">
-                All
               </TabsTrigger>
             </TabsList>
           </Tabs>
           <Select
             aria-label="Filter assignment"
-            className="w-full"
+            className="assignment-filter w-full"
             value={assigned}
             onValueChange={(value) => {
               setAssigned(value);
@@ -351,62 +495,85 @@ export function Inbox({
             <SelectItem value="unassigned">Unassigned</SelectItem>
           </Select>
         </div>
+        <div className="list-summary">
+          Showing {visibleConversations.length} chats
+        </div>
         <div className="conversation-scroll flex-1">
           {loading ? (
             <p className="p-6 text-sm text-muted-foreground">
               Loading conversations…
             </p>
           ) : (
-            conversations
-              .filter((c) =>
-                (c.name + c.phone).toLowerCase().includes(search.toLowerCase()),
-              )
-              .map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => {
-                    setActiveSnapshot(c);
-                    setSelected(c.id);
-                  }}
-                  className={`conversation-row ${selected === c.id ? "active" : ""}`}
-                  aria-pressed={selected === c.id}
-                >
-                  <span className="customer-avatar">
-                    {c.name.slice(0, 2).toUpperCase()}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex justify-between items-center gap-2">
-                      <span className="font-medium text-sm truncate">
-                        {c.name}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground">
-                        {new Date(c.updated_at).toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground truncate mt-1.5">
+            visibleConversations.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => {
+                  setActiveSnapshot(c);
+                  setSelected(c.id);
+                }}
+                className={`conversation-row ${selected === c.id ? "active" : ""} ${c.unread > 0 ? "unread" : ""}`}
+                aria-pressed={selected === c.id}
+              >
+                <span className="customer-avatar">
+                  {c.name.slice(0, 2).toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex justify-between items-center gap-2">
+                    <span className="conversation-name truncate">{c.name}</span>
+                    <span className="conversation-agent">
+                      {c.human ? <Headset size={11} /> : <Bot size={11} />}
+                      {members.find((m) => m.id === c.assigned_to)?.email ||
+                        (c.human ? "Unassigned" : "Bot")}
+                    </span>
+                  </div>
+                  <div className="conversation-preview-row">
+                    <p className="conversation-preview truncate">
+                      {c.last_message_direction === "outbound" &&
+                        c.last_message_state === "read" && (
+                          <CheckCheck
+                            size={12}
+                            className="inline mr-1 text-sky-500"
+                          />
+                        )}
                       {c.preview}
                     </p>
-                    <div className="mt-2 flex items-center gap-2">
-                      <span className="text-[10px] text-muted-foreground">
-                        {c.human ? "Team conversation" : "Automation ready"}
+                    {c.unread > 0 && (
+                      <span
+                        className="conversation-unread"
+                        aria-label={`${c.unread} unread ${c.unread === 1 ? "message" : "messages"}`}
+                      >
+                        {c.unread > 99 ? "99+" : c.unread}
                       </span>
-                      {c.unread > 0 && (
-                        <span className="ml-auto text-[10px] bg-primary text-white rounded-full px-1.5">
-                          {c.unread}
-                        </span>
-                      )}
-                    </div>
+                    )}
                   </div>
-                </button>
-              ))
+                  <div className="conversation-row-footer">
+                    <span className={`conversation-status ${c.status}`}>
+                      {c.status === "closed" ? "Closed" : "Open"}
+                    </span>
+                    <time
+                      className="conversation-time"
+                      dateTime={c.last_message_at || undefined}
+                    >
+                      {c.last_message_at
+                        ? new Date(c.last_message_at).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })
+                        : "—"}
+                    </time>
+                  </div>
+                </div>
+              </button>
+            ))
           )}
-          {!loading && !conversations.length && (
+          {!loading && !visibleConversations.length && (
             <div className="p-8 text-center text-sm text-muted-foreground">
               <InboxIcon className="mx-auto mb-3" size={26} />
-              <p>No conversations here yet.</p>
+              <p>
+                {conversations.length
+                  ? "No chats match this view."
+                  : "No conversations here yet."}
+              </p>
               <p className="mt-2 text-xs">
                 {connected
                   ? "Simulate a message to start your first conversation."
@@ -482,6 +649,20 @@ export function Inbox({
                   {active?.human ? "Human support" : "Bot available"}
                 </p>
               </div>
+              <Select
+                aria-label="Assign agent"
+                value={active?.assigned_to || ""}
+                onValueChange={(value) => update({ assigned_to: value })}
+                className="max-w-44 py-1 text-xs"
+              >
+                <SelectItem value="">Unassigned</SelectItem>
+                {members.map((m) => (
+                  <SelectItem key={m.id} value={m.id}>
+                    {m.id === user.id ? "You" : m.email}
+                    {m.available ? "" : " (away)"}
+                  </SelectItem>
+                ))}
+              </Select>
               <Dialog>
                 <DialogTrigger asChild>
                   <Button
@@ -493,14 +674,19 @@ export function Inbox({
                     <ContactRound size={17} />
                   </Button>
                 </DialogTrigger>
-                <DialogContent>
+                <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
                   <DialogHeader>
                     <DialogTitle>Contact details</DialogTitle>
                     <DialogDescription>
                       Customer and conversation overview.
                     </DialogDescription>
                   </DialogHeader>
-                  <ContactDetails conversation={active} members={members} />
+                  <ContactDetails
+                    conversation={active}
+                    members={members}
+                    tagEditor={tagEditor}
+                    notes={messages.filter((m) => m.direction === "note")}
+                  />
                 </DialogContent>
               </Dialog>
               <Dialog>
@@ -553,22 +739,9 @@ export function Inbox({
                 {active?.status === "closed" ? "Reopen" : "Close"}
               </Button>
             </header>
-            <div className="p-3 border-b flex flex-wrap items-center gap-2 bg-muted/30">
+            <div className="thread-tools flex flex-wrap items-center gap-2">
               <UserRound size={14} className="text-muted-foreground" />
-              <Select
-                aria-label="Assign agent"
-                value={active?.assigned_to || ""}
-                onValueChange={(value) => update({ assigned_to: value })}
-                className="max-w-44 py-1 text-xs"
-              >
-                <SelectItem value="">Unassigned</SelectItem>
-                {members.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.id === user.id ? "You" : m.email}
-                    {m.available ? "" : " (away)"}
-                  </SelectItem>
-                ))}
-              </Select>
+
               <Button
                 size="sm"
                 variant="ghost"
@@ -603,37 +776,7 @@ export function Inbox({
                 ))}
               </div>
             </div>
-            <form
-              className="flex gap-2 border-b px-4 py-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (tag.trim())
-                  run(async () => {
-                    await api(path, "PATCH", {
-                      tags: [...new Set([...(active?.tags || []), tag.trim()])],
-                    });
-                    if (currentSelection(base, selected)) setTag("");
-                    await Promise.all([load(), loadSelected()]);
-                  });
-              }}
-            >
-              <Input
-                aria-label="Add tag"
-                placeholder="Add a tag…"
-                className="h-7 text-xs max-w-40"
-                value={tag}
-                onChange={(e) => setTag(e.target.value)}
-                maxLength={40}
-              />
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7"
-                disabled={busy || !tag.trim()}
-              >
-                Add tag
-              </Button>
-            </form>
+
             <div
               ref={messageArea}
               className="message-timeline conversation-scroll flex-1 p-5 space-y-4"
@@ -675,168 +818,169 @@ export function Inbox({
                   Loading messages…
                 </p>
               )}
-              {[...messages].reverse().map((m) => (
-                <div
-                  key={m.id}
-                  className={`flex ${m.direction === "inbound" ? "justify-start" : "justify-end"}`}
-                >
-                  <div
-                    className={`bubble text-sm border ${m.direction === "inbound" ? "bubble-inbound" : m.direction === "note" ? "bubble-note" : "bubble-outbound"}`}
-                  >
-                    {m.direction === "note" && (
-                      <p className="text-[10px] font-semibold text-amber-700 mb-1">
-                        PRIVATE NOTE
-                      </p>
-                    )}
-                    {m.body}
-                    {m.media_state === "pending" && (
-                      <p
-                        className="text-xs text-muted-foreground mt-2"
-                        role="status"
+              {[
+                ...messages.map((message) => ({
+                  kind: "message" as const,
+                  time: message.created_at,
+                  message,
+                })),
+                ...activity.flatMap((event) => {
+                  const text = activityText(event, members);
+                  return text
+                    ? [
+                        {
+                          kind: "activity" as const,
+                          time: event.created_at,
+                          event,
+                          text,
+                        },
+                      ]
+                    : [];
+                }),
+              ]
+                .sort(
+                  (a, b) =>
+                    new Date(a.time).getTime() - new Date(b.time).getTime(),
+                )
+                .map((item) => {
+                  if (item.kind === "activity")
+                    return (
+                      <div
+                        className="timeline-activity"
+                        key={`activity-${item.event.id}`}
                       >
-                        Downloading attachment…
-                      </p>
-                    )}
-                    {m.media_failure && (
-                      <div className="text-xs text-red-700 mt-2">
-                        <p>{m.media_failure}</p>
-                        {m.media_state === "failed" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="mt-2"
-                            disabled={busy || !connected}
-                            onClick={() =>
+                        <span>
+                          <UserRound size={13} />
+                          {item.text}
+                        </span>
+                        <time dateTime={item.time}>
+                          {new Date(item.time).toLocaleString([], {
+                            month: "short",
+                            day: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </time>
+                      </div>
+                    );
+                  const m = item.message;
+                  return (
+                    <div
+                      key={m.id}
+                      className={`flex ${m.direction === "inbound" ? "justify-start" : "justify-end"}`}
+                    >
+                      <div
+                        className={`bubble text-sm border ${m.direction === "inbound" ? "bubble-inbound" : m.direction === "note" ? "bubble-note" : "bubble-outbound"}`}
+                      >
+                        {m.direction === "note" && (
+                          <p className="text-[10px] font-semibold text-amber-700 mb-1">
+                            PRIVATE NOTE
+                          </p>
+                        )}
+                        {m.body}
+                        {m.media_state === "pending" && (
+                          <p
+                            className="text-xs text-muted-foreground mt-2"
+                            role="status"
+                          >
+                            Downloading attachment…
+                          </p>
+                        )}
+                        {m.media_failure && (
+                          <div className="text-xs text-red-700 mt-2">
+                            <p>{m.media_failure}</p>
+                            {m.media_state === "failed" && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="mt-2"
+                                disabled={busy || !connected}
+                                onClick={() =>
+                                  run(async () => {
+                                    await api(
+                                      `${path}/messages/${m.id}/media/retry`,
+                                      "POST",
+                                    );
+                                    await loadMessages();
+                                  })
+                                }
+                              >
+                                Retry attachment
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                        {m.media_id && (
+                          <a
+                            className="flex items-center gap-2 underline text-primary my-2"
+                            href={`/api/v1${base}/media/${m.media_id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <Paperclip size={13} />
+                            Attachment
+                          </a>
+                        )}
+                        <div className="message-meta flex items-center justify-end gap-2 mt-2 text-[10px] text-muted-foreground">
+                          <time>
+                            {new Date(m.created_at).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </time>
+                          {m.direction === "outbound" && (
+                            <span
+                              className={
+                                m.state === "failed" ? "text-red-700" : ""
+                              }
+                            >
+                              {m.state === "read" && (
+                                <CheckCheck
+                                  size={12}
+                                  className="inline mr-1 text-primary"
+                                />
+                              )}
+                              {m.state === "uncertain"
+                                ? "Delivery uncertain"
+                                : m.state === "confirmed"
+                                  ? "Confirmed by teammate"
+                                  : m.state}
+                            </span>
+                          )}
+                        </div>
+                        {m.failure && (
+                          <p className="text-xs text-red-700 mt-2">
+                            {m.failure}
+                            {m.state === "uncertain"
+                              ? " · Resolve delivery before replying"
+                              : m.state === "retrying"
+                                ? " · Retrying automatically"
+                                : " · Send a new reply to try again"}
+                          </p>
+                        )}
+                        {m.state === "uncertain" && (
+                          <ResolveDelivery
+                            busy={busy}
+                            onResolve={(outcome) =>
                               run(async () => {
                                 await api(
-                                  `${path}/messages/${m.id}/media/retry`,
+                                  `${path}/messages/${m.id}/resolve`,
                                   "POST",
+                                  { outcome, confirmed: true },
                                 );
                                 await loadMessages();
                               })
                             }
-                          >
-                            Retry attachment
-                          </Button>
+                          />
                         )}
                       </div>
-                    )}
-                    {m.media_id && (
-                      <a
-                        className="flex items-center gap-2 underline text-primary my-2"
-                        href={`/api/v1${base}/media/${m.media_id}`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        <Paperclip size={13} />
-                        Attachment
-                      </a>
-                    )}
-                    <div className="flex items-center justify-end gap-2 mt-2 text-[10px] text-muted-foreground">
-                      <time>
-                        {new Date(m.created_at).toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </time>
-                      {m.direction === "outbound" && (
-                        <span
-                          className={m.state === "failed" ? "text-red-700" : ""}
-                        >
-                          {m.state === "read" && (
-                            <CheckCheck
-                              size={12}
-                              className="inline mr-1 text-primary"
-                            />
-                          )}
-                          {m.state === "uncertain"
-                            ? "Delivery uncertain"
-                            : m.state === "confirmed"
-                              ? "Confirmed by teammate"
-                              : m.state}
-                        </span>
-                      )}
                     </div>
-                    {m.failure && (
-                      <p className="text-xs text-red-700 mt-2">
-                        {m.failure}
-                        {m.state === "uncertain"
-                          ? " · Resolve delivery before replying"
-                          : m.state === "retrying"
-                            ? " · Retrying automatically"
-                            : " · Send a new reply to try again"}
-                      </p>
-                    )}
-                    {m.state === "uncertain" && (
-                      <ResolveDelivery
-                        busy={busy}
-                        onResolve={(outcome) =>
-                          run(async () => {
-                            await api(
-                              `${path}/messages/${m.id}/resolve`,
-                              "POST",
-                              { outcome, confirmed: true },
-                            );
-                            await loadMessages();
-                          })
-                        }
-                      />
-                    )}
-                  </div>
-                </div>
-              ))}
+                  );
+                })}
             </div>
             <div
               className={`message-composer p-4 border-t ${note ? "note-mode" : ""}`}
             >
-              <div className="flex gap-2 mb-3">
-                <Button
-                  variant={note ? "ghost" : "secondary"}
-                  size="sm"
-                  onClick={() => setNote(false)}
-                >
-                  Reply
-                </Button>
-                <Button
-                  variant={note ? "secondary" : "ghost"}
-                  size="sm"
-                  onClick={() => {
-                    setNote(true);
-                    setTemplate(null);
-                    setBody("");
-                  }}
-                >
-                  <StickyNote size={13} />
-                  Private note
-                </Button>
-                <label className="ml-auto text-xs flex gap-2 items-center cursor-pointer text-muted-foreground">
-                  <Paperclip size={15} />
-                  <span className="hidden sm:inline">Attach</span>
-                  <input
-                    aria-label="Attach file"
-                    type="file"
-                    className="sr-only"
-                    accept="image/png,image/jpeg,application/pdf"
-                    disabled={busy}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f)
-                        run(async () => {
-                          const res = await fetch(`/api/v1${base}/media`, {
-                            method: "POST",
-                            headers: { "Content-Type": f.type, "X-CSRF": "1" },
-                            body: f,
-                          });
-                          if (!res.ok)
-                            throw new Error((await res.json()).detail);
-                          const uploaded = await res.json();
-                          if (currentSelection(base, selected))
-                            setMedia(uploaded.id);
-                        });
-                    }}
-                  />
-                </label>
-              </div>
               {media && (
                 <div className="mb-2 text-xs text-primary">
                   Attachment ready{" "}
@@ -867,7 +1011,7 @@ export function Inbox({
                   });
                 }}
               >
-                {!note && templates.length > 0 && (
+                {!note && templates.length > 0 && showTemplates && (
                   <Select
                     aria-label="Approved template"
                     className="mb-3 w-full text-xs"
@@ -927,25 +1071,85 @@ export function Inbox({
                   placeholder={
                     note
                       ? "Leave a note for your teammates…"
-                      : "Write a thoughtful reply…"
+                      : "Type your message here…"
                   }
                   value={template && !note ? templatePreview : body}
                   onChange={(e) => setBody(e.target.value)}
                   maxLength={4096}
                   className={note ? "bg-amber-50" : ""}
                 />
-                <div className="flex justify-between items-center gap-3 mt-3">
-                  <p className="text-[10px] text-muted-foreground">
-                    {!connected && !note
-                      ? "WhatsApp is disconnected"
-                      : note
-                        ? "Only your team can see this"
-                        : messages.some((m) => m.state === "uncertain")
-                          ? "Resolve the earlier uncertain delivery before sending another reply."
-                          : template
-                            ? "Preview your approved template before sending."
-                            : "Free-form replies are available within 24 hours of the last customer message."}
-                  </p>
+                <div className="composer-footer flex justify-between items-center gap-3 mt-2">
+                  <div className="composer-actions flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant={note ? "ghost" : "secondary"}
+                      size="sm"
+                      onClick={() => setNote(false)}
+                    >
+                      Reply
+                    </Button>
+                    <Button
+                      type="button"
+                      aria-label="Private note"
+                      variant={note ? "secondary" : "ghost"}
+                      size="sm"
+                      onClick={() => {
+                        setNote(true);
+                        setTemplate(null);
+                        setBody("");
+                      }}
+                    >
+                      <StickyNote size={13} />
+                      Notes
+                    </Button>
+                    {!note && templates.length > 0 && (
+                      <Tooltip content="Message templates">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Message templates"
+                          aria-expanded={showTemplates}
+                          onClick={() =>
+                            setShowTemplates((visible) => !visible)
+                          }
+                        >
+                          <LayoutTemplate size={16} />
+                        </Button>
+                      </Tooltip>
+                    )}
+                    <label className="ml-auto text-xs flex gap-2 items-center cursor-pointer text-muted-foreground">
+                      <Paperclip size={15} />
+
+                      <input
+                        aria-label="Attach file"
+                        type="file"
+                        className="sr-only"
+                        accept="image/png,image/jpeg,application/pdf"
+                        disabled={busy}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f)
+                            run(async () => {
+                              const res = await fetch(`/api/v1${base}/media`, {
+                                method: "POST",
+                                headers: {
+                                  "Content-Type": f.type,
+                                  "X-CSRF": "1",
+                                },
+                                body: f,
+                              });
+                              if (!res.ok)
+                                throw new Error((await res.json()).detail);
+                              const uploaded = await res.json();
+                              if (currentSelection(base, selected))
+                                setMedia(uploaded.id);
+                            });
+                        }}
+                      />
+                    </label>
+                  </div>
+
                   <Button
                     type="submit"
                     disabled={
@@ -965,6 +1169,17 @@ export function Inbox({
                     <Send size={13} />
                   </Button>
                 </div>
+                <p className="composer-hint text-[10px] text-muted-foreground mt-2">
+                  {!connected && !note
+                    ? "WhatsApp is disconnected"
+                    : note
+                      ? "Only your team can see this"
+                      : messages.some((m) => m.state === "uncertain")
+                        ? "Resolve the earlier uncertain delivery before sending another reply."
+                        : template
+                          ? "Preview your approved template before sending."
+                          : "Free-form replies are available within 24 hours of the last customer message."}
+                </p>
               </form>
             </div>
           </>
@@ -972,7 +1187,12 @@ export function Inbox({
         {loadError && (
           <p role="alert" className="p-4 text-sm text-red-700">
             {loadError}
-            <Button variant="link" onClick={() => load()}>
+            <Button
+              variant="link"
+              onClick={() =>
+                Promise.all([load(), loadMessages(), loadSelected()])
+              }
+            >
               Retry
             </Button>
           </p>
@@ -983,7 +1203,12 @@ export function Inbox({
           <ContactRound size={15} /> Contact details
         </div>
         {active && selected ? (
-          <ContactDetails conversation={active} members={members} />
+          <ContactDetails
+            conversation={active}
+            members={members}
+            tagEditor={tagEditor}
+            notes={messages.filter((m) => m.direction === "note")}
+          />
         ) : (
           <div className="p-6 text-center text-xs text-muted-foreground">
             <ContactRound size={28} className="mx-auto mb-3 opacity-40" />
@@ -1066,27 +1291,45 @@ function ResolveDelivery({
 function ContactDetails({
   conversation: c,
   members,
+  tagEditor,
+  notes = [],
 }: {
   conversation: Conversation | undefined;
   members: Member[];
+  tagEditor?: ReactNode;
+  notes?: Message[];
 }) {
   if (!c) return null;
   return (
     <div className="contact-overview">
-      <div className="text-center border-b pb-6">
-        <span className="customer-avatar mx-auto size-14! text-lg! mb-3">
+      <div className="contact-identity flex items-center gap-3">
+        <span className="customer-avatar size-10!">
           {c.name.slice(0, 2).toUpperCase()}
         </span>
         <h3 className="text-sm font-semibold break-words">{c.name}</h3>
-        <p className="text-xs text-muted-foreground mt-1.5">+{c.phone}</p>
-        <Badge variant="secondary" className="mt-3 gap-1.5 text-[10px]">
-          <MessageCircle size={11} /> WhatsApp
-        </Badge>
       </div>
-      <div className="space-y-5 pt-5">
-        <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-          Conversation
-        </p>
+      <details className="contact-card" open>
+        <summary className="contact-card-heading">
+          <ContactRound size={13} />
+          Contact info
+        </summary>
+        <dl className="contact-facts">
+          <dt>Display name</dt>
+          <dd>{c.name}</dd>
+          <dt>Phone</dt>
+          <dd>+{c.phone}</dd>
+          <dt>Channel</dt>
+          <dd className="flex items-center gap-1.5">
+            <WhatsAppIcon size={12} className="text-primary" />
+            WhatsApp
+          </dd>
+        </dl>
+      </details>
+      <details className="contact-card" open>
+        <summary className="contact-card-heading">
+          <UserRound size={13} />
+          Contact attributes
+        </summary>
         <dl className="contact-facts">
           <dt>Status</dt>
           <dd className="capitalize flex gap-1.5 items-center">
@@ -1101,31 +1344,48 @@ function ContactDetails({
           </dd>
           <dt>Last message</dt>
           <dd>
-            {new Date(c.last_inbound).toLocaleDateString(undefined, {
-              month: "short",
-              day: "numeric",
-            })}
+            {c.last_message_at
+              ? new Date(c.last_message_at).toLocaleDateString(undefined, {
+                  month: "short",
+                  day: "numeric",
+                })
+              : "No messages yet"}
           </dd>
         </dl>
-        <div className="border-t pt-5">
-          <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-3">
-            Tags
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {c.tags.length ? (
-              c.tags.map((t) => (
-                <Badge key={t} variant="outline" className="text-[10px]">
-                  {t}
-                </Badge>
-              ))
-            ) : (
-              <span className="text-xs text-muted-foreground">
-                No tags added
-              </span>
-            )}
-          </div>
+      </details>
+      <details className="contact-card" open>
+        <summary className="contact-card-heading">Tags</summary>
+        <div className="flex flex-wrap gap-1.5">
+          {c.tags.length ? (
+            c.tags.map((t) => (
+              <Badge key={t} variant="outline" className="text-[10px]">
+                {t}
+              </Badge>
+            ))
+          ) : (
+            <span className="text-xs text-muted-foreground">No tags added</span>
+          )}
         </div>
-      </div>
+        {tagEditor}
+      </details>
+      <details className="contact-card">
+        <summary className="contact-card-heading">
+          <StickyNote size={13} />
+          Private notes
+        </summary>
+        {notes.length ? (
+          notes.map((note) => (
+            <div key={note.id} className="contact-note">
+              <p>{note.body || "Attachment"}</p>
+              <time dateTime={note.created_at}>
+                {new Date(note.created_at).toLocaleString()}
+              </time>
+            </div>
+          ))
+        ) : (
+          <p className="text-xs text-muted-foreground">No notes added yet</p>
+        )}
+      </details>
     </div>
   );
 }

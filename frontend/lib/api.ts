@@ -49,6 +49,9 @@ export type Conversation = {
   tags: string[];
   last_inbound: string;
   updated_at: string;
+  last_message_at: string | null;
+  last_message_direction: "inbound" | "outbound" | null;
+  last_message_state: string | null;
   preview: string;
 };
 export type Message = {

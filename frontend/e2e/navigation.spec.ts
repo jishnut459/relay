@@ -64,15 +64,29 @@ test("business navigation stays on the left on desktop and mobile", async ({
     const avatar = topbar.getByRole("img", {
       name: `Signed in as ${credentials.email}`,
     });
-    const logout = topbar.getByRole("button", {
-      name: "Sign out",
+    const account = topbar.getByRole("button", {
+      name: "Account menu",
       exact: true,
     });
     await expect(avatar).toBeVisible();
-    await expect(logout).toBeVisible();
-    const logoutBox = await logout.boundingBox();
-    expect(logoutBox!.x + logoutBox!.width).toBeGreaterThan(width - 40);
-    expect(logoutBox!.y + logoutBox!.height).toBeLessThanOrEqual(64);
+    await expect(account).toBeVisible();
+    const accountBox = await account.boundingBox();
+    expect(accountBox!.x + accountBox!.width).toBeGreaterThan(width - 40);
+    expect(accountBox!.y + accountBox!.height).toBeLessThanOrEqual(64);
+    await topbar
+      .getByRole("button", { name: "Inbox help", exact: true })
+      .click();
+    await expect(
+      page.getByRole("dialog", { name: "Inbox help" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await topbar
+      .getByRole("button", { name: "Workspace updates", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Open Team Inbox", exact: true })
+      .click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await expand.click();
     const collapse = page.getByRole("button", {
       name: "Collapse navigation",
@@ -119,7 +133,20 @@ test("business navigation stays on the left on desktop and mobile", async ({
       if (label === "Automations") {
         await expect(page.getByText("Your conversation flow")).toBeVisible();
       }
-      if (label === "Team Inbox") {
+      if (label === "Team Inbox" && width >= 1280) {
+        const views = page.getByRole("complementary", { name: "Inbox views" });
+        await expect(views).toBeVisible();
+        await views
+          .getByRole("button", { name: "Assigned to me", exact: true })
+          .click();
+        await expect(
+          views.getByRole("button", { name: "Assigned to me", exact: true }),
+        ).toHaveAttribute("aria-pressed", "true");
+        await views
+          .getByRole("button", { name: "All chats", exact: true })
+          .click();
+      }
+      if (label === "Team Inbox" && width < 1280) {
         const filter = page.getByRole("combobox", {
           name: "Filter assignment",
         });
@@ -201,9 +228,11 @@ test("business navigation stays on the left on desktop and mobile", async ({
     await role.click();
     await page.getByRole("option", { name: "Agent", exact: true }).click();
     await expect(page.locator('input[name="role"]')).toHaveValue("agent");
+    await account.click();
     await expect(
-      page.getByRole("button", { name: "Sign out", exact: true }),
+      page.getByRole("menuitem", { name: "Sign out", exact: true }),
     ).toBeVisible();
+    await page.keyboard.press("Escape");
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -222,17 +251,23 @@ test("business navigation stays on the left on desktop and mobile", async ({
       body: JSON.stringify({ detail: "Sign out unavailable" }),
     }),
   );
-  await topbar.getByRole("button", { name: "Sign out", exact: true }).click();
+  await topbar
+    .getByRole("button", { name: "Account menu", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "Sign out unavailable" }),
   ).toBeVisible();
   await expect(
-    topbar.getByRole("button", { name: "Sign out", exact: true }),
+    topbar.getByRole("button", { name: "Account menu", exact: true }),
   ).toBeEnabled();
   await expect(
     topbar.getByRole("img", { name: `Signed in as ${credentials.email}` }),
   ).toBeVisible();
   await page.unroute("**/api/v1/auth/logout");
-  await topbar.getByRole("button", { name: "Sign out", exact: true }).click();
+  await topbar
+    .getByRole("button", { name: "Account menu", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(page.getByLabel("Work email")).toBeVisible();
 });

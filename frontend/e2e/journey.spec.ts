@@ -180,6 +180,34 @@ test("onboarding, bot handover and two-agent support", async ({
   expect(await invoiceResponse.text()).toBe("%PDF-1.4\nlocal customer invoice");
   await page.getByRole("combobox", { name: "Assign agent" }).click();
   await page.getByRole("option", { name: agentEmail, exact: true }).click();
+  await expect(
+    page
+      .getByLabel("Message history")
+      .locator(".timeline-activity")
+      .filter({ hasText: `Conversation assigned to ${agentEmail}` }),
+  ).toBeVisible();
+  await page.getByRole("combobox", { name: "Assign agent" }).click();
+  await page.getByRole("option", { name: "You", exact: true }).click();
+  await expect(
+    page
+      .getByLabel("Message history")
+      .locator(".timeline-activity")
+      .filter({
+        hasText: `Conversation reassigned from ${agentEmail} to ${ownerEmail}`,
+      }),
+  ).toBeVisible();
+  await page.getByRole("combobox", { name: "Assign agent" }).click();
+  await page.getByRole("option", { name: agentEmail, exact: true }).click();
+  await page.reload();
+  await page.getByRole("button", { name: /Demo Customer/ }).click();
+  await expect(
+    page
+      .getByLabel("Message history")
+      .locator(".timeline-activity")
+      .filter({
+        hasText: `Conversation reassigned from ${ownerEmail} to ${agentEmail}`,
+      }),
+  ).toBeVisible();
   await agent.getByRole("button", { name: /Demo Customer/ }).click();
   await expect(
     agent
@@ -319,13 +347,14 @@ test("onboarding, bot handover and two-agent support", async ({
   await page.setViewportSize({ width: 1280, height: 900 });
   const sibling = await page.context().newPage();
   await sibling.goto("/");
-  await sibling.getByRole("button", { name: "Sign out" }).click();
+  await sibling.getByRole("button", { name: "Account menu" }).click();
+  await sibling.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page.getByLabel("Work email")).toBeVisible();
   await sibling.getByLabel("Work email").fill(agentEmail);
   await sibling.getByLabel("Password", { exact: true }).fill(password);
   await sibling.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
-    page.getByText(agentEmail, { exact: true }).first(),
+    page.getByRole("img", { name: `Signed in as ${agentEmail}` }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Automations", exact: true }).click();
   await expect(
@@ -359,6 +388,9 @@ test("order update template values preview and delivery", async ({ page }) => {
   await page.getByLabel("Customer name").fill("Template Customer");
   await page.getByRole("button", { name: "Receive message" }).click();
   await page.getByRole("button", { name: /Template Customer/ }).click();
+  await page
+    .getByRole("button", { name: "Message templates", exact: true })
+    .click();
   await page.getByRole("combobox", { name: "Approved template" }).click();
   await page.getByRole("option", { name: /^order_update \(en_US\)/ }).click();
   await expect(page.getByRole("button", { name: "Send reply" })).toBeDisabled();

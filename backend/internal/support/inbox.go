@@ -36,7 +36,11 @@ func page(r *http.Request) (int, string) {
 	return api.NormalizePageLimit(n), r.URL.Query().Get("before")
 }
 
-const conversationJSON = `jsonb_build_object('id',c.id,'name',p.name,'phone',p.phone,'status',c.status,'assigned_to',c.assigned_to,'unread',c.unread,'human',c.human,'tags',c.tags,'last_inbound',c.last_inbound,'updated_at',c.updated_at,'preview',coalesce((SELECT body FROM messages WHERE workspace_id=c.workspace_id AND conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1),''))`
+const conversationJSON = `jsonb_build_object('id',c.id,'name',p.name,'phone',p.phone,'status',c.status,'assigned_to',c.assigned_to,'unread',c.unread,'human',c.human,'tags',c.tags,'last_inbound',c.last_inbound,'updated_at',c.updated_at,'last_message_at',lm.created_at,'last_message_direction',lm.direction,'last_message_state',lm.state,'preview',coalesce(lm.body,''))`
+
+// Message position is the same stable arrival order used by the thread timeline.
+// Notes, read receipts and other conversation updates cannot move a chat.
+const conversationFrom = ` FROM conversations c JOIN contacts p ON p.workspace_id=c.workspace_id AND p.id=c.contact_id LEFT JOIN LATERAL (SELECT position,created_at,body,direction,state FROM messages WHERE workspace_id=c.workspace_id AND conversation_id=c.id AND direction<>'note' ORDER BY position DESC LIMIT 1) lm ON true`
 
 func (s *Server) conversation(w http.ResponseWriter, r *http.Request, a actor) {
 	id := r.PathValue("conversation")
@@ -45,7 +49,7 @@ func (s *Server) conversation(w http.ResponseWriter, r *http.Request, a actor) {
 		return
 	}
 	var out json.RawMessage
-	err := s.Pool.QueryRow(r.Context(), `SELECT `+conversationJSON+` FROM conversations c JOIN contacts p ON p.workspace_id=c.workspace_id AND p.id=c.contact_id WHERE c.workspace_id=$1 AND c.id=$2`, a.Workspace, id).Scan(&out)
+	err := s.Pool.QueryRow(r.Context(), `SELECT `+conversationJSON+conversationFrom+` WHERE c.workspace_id=$1 AND c.id=$2`, a.Workspace, id).Scan(&out)
 	if err == pgx.ErrNoRows {
 		problem(w, 404, "Conversation not found")
 		return
@@ -66,7 +70,7 @@ func (s *Server) conversations(w http.ResponseWriter, r *http.Request, a actor) 
 		problem(w, 400, "Invalid assignment filter")
 		return
 	}
-	s.list(w, r, `SELECT `+conversationJSON+` FROM conversations c JOIN contacts p ON p.workspace_id=c.workspace_id AND p.id=c.contact_id WHERE c.workspace_id=$1 AND ($2='' OR c.status=$2) AND ($3='' OR ($3='unassigned' AND c.assigned_to IS NULL) OR ($3='me' AND c.assigned_to=$4::uuid)) AND ($5='' OR (c.updated_at,c.id)<(SELECT updated_at,id FROM conversations WHERE workspace_id=$1 AND id=nullif($5,'')::uuid)) ORDER BY c.updated_at DESC,c.id DESC LIMIT $6`, a.Workspace, status, assigned, a.ID, b, n)
+	s.list(w, r, `SELECT `+conversationJSON+conversationFrom+` WHERE c.workspace_id=$1 AND ($2='' OR c.status=$2) AND ($3='' OR ($3='unassigned' AND c.assigned_to IS NULL) OR ($3='me' AND c.assigned_to=$4::uuid)) AND ($5='' OR (coalesce(lm.position,0),c.id)<(SELECT coalesce((SELECT position FROM messages WHERE workspace_id=$1 AND conversation_id=anchor.id AND direction<>'note' ORDER BY position DESC LIMIT 1),0),anchor.id FROM conversations anchor WHERE workspace_id=$1 AND id=nullif($5,'')::uuid)) ORDER BY coalesce(lm.position,0) DESC,c.id DESC LIMIT $6`, a.Workspace, status, assigned, a.ID, b, n)
 }
 func (s *Server) conversationExists(w http.ResponseWriter, r *http.Request, a actor) bool {
 	var exists bool
@@ -132,8 +136,8 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 	}
 	defer tx.Rollback(r.Context())
 	c := r.PathValue("conversation")
-	var ignored string
-	if fail(w, tx.QueryRow(r.Context(), `SELECT id FROM conversations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, a.Workspace, c).Scan(&ignored)) {
+	var previousAssignee string
+	if fail(w, tx.QueryRow(r.Context(), `SELECT coalesce(assigned_to::text,'') FROM conversations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, a.Workspace, c).Scan(&previousAssignee)) {
 		return
 	}
 	if in.Auto {
@@ -176,6 +180,16 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 	_, e = tx.Exec(r.Context(), `UPDATE conversations SET status=coalesce(nullif($3,''),status),tags=coalesce($4,tags),unread=CASE WHEN $5 THEN 0 ELSE unread END,human=human OR $6,updated_at=now() WHERE workspace_id=$1 AND id=$2`, a.Workspace, c, in.Status, in.Tags, in.Read, in.Takeover)
 	if fail(w, e) {
 		return
+	}
+	if in.AssignedTo != nil && previousAssignee != *in.AssignedTo {
+		var fromEmail, toEmail string
+		if fail(w, tx.QueryRow(r.Context(), `SELECT coalesce((SELECT email FROM workspace_members WHERE workspace_id=$1 AND user_id=nullif($2,'')::uuid),''),coalesce((SELECT email FROM workspace_members WHERE workspace_id=$1 AND user_id=nullif($3,'')::uuid),'')`, a.Workspace, previousAssignee, *in.AssignedTo).Scan(&fromEmail, &toEmail)) {
+			return
+		}
+		change, _ := json.Marshal(map[string]string{"from": fromEmail, "to": toEmail, "actor": a.Email})
+		if fail(w, s.audit(r.Context(), tx, a.Workspace, c, a.ID, "assignment "+string(change))) {
+			return
+		}
 	}
 	b, _ := json.Marshal(in)
 	if fail(w, s.audit(r.Context(), tx, a.Workspace, c, a.ID, "conversation "+string(b))) || fail(w, tx.Commit(r.Context())) {
@@ -360,7 +374,12 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request, a actor) {
 	if !s.conversationExists(w, r, a) {
 		return
 	}
-	s.list(w, r, `SELECT jsonb_build_object('id',id,'action',action,'user_id',user_id,'created_at',created_at) FROM audit WHERE workspace_id=$1 AND conversation_id=$2 ORDER BY id DESC LIMIT 100`, a.Workspace, r.PathValue("conversation"))
+	activity := r.URL.Query().Get("activity")
+	if activity != "" && activity != "true" && activity != "false" {
+		problem(w, 400, "Invalid activity filter")
+		return
+	}
+	s.list(w, r, `SELECT jsonb_build_object('id',id,'action',action,'user_id',user_id,'created_at',created_at) FROM audit WHERE workspace_id=$1 AND conversation_id=$2 AND (NOT $3 OR action LIKE 'assignment %' OR action ~ '^conversation .*"status":"(open|closed)"') ORDER BY id DESC LIMIT 100`, a.Workspace, r.PathValue("conversation"), activity == "true")
 }
 func (s *Server) upload(w http.ResponseWriter, r *http.Request, a actor) {
 	r.Body = http.MaxBytesReader(w, r.Body, 5<<20)
