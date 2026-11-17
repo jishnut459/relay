@@ -132,8 +132,8 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 	}
 	defer tx.Rollback(r.Context())
 	c := r.PathValue("conversation")
-	var ignored string
-	if fail(w, tx.QueryRow(r.Context(), `SELECT id FROM conversations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, a.Workspace, c).Scan(&ignored)) {
+	var previousAssignee string
+	if fail(w, tx.QueryRow(r.Context(), `SELECT coalesce(assigned_to::text,'') FROM conversations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, a.Workspace, c).Scan(&previousAssignee)) {
 		return
 	}
 	if in.Auto {
@@ -176,6 +176,16 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 	_, e = tx.Exec(r.Context(), `UPDATE conversations SET status=coalesce(nullif($3,''),status),tags=coalesce($4,tags),unread=CASE WHEN $5 THEN 0 ELSE unread END,human=human OR $6,updated_at=now() WHERE workspace_id=$1 AND id=$2`, a.Workspace, c, in.Status, in.Tags, in.Read, in.Takeover)
 	if fail(w, e) {
 		return
+	}
+	if in.AssignedTo != nil && previousAssignee != *in.AssignedTo {
+		var fromEmail, toEmail string
+		if fail(w, tx.QueryRow(r.Context(), `SELECT coalesce((SELECT email FROM workspace_members WHERE workspace_id=$1 AND user_id=nullif($2,'')::uuid),''),coalesce((SELECT email FROM workspace_members WHERE workspace_id=$1 AND user_id=nullif($3,'')::uuid),'')`, a.Workspace, previousAssignee, *in.AssignedTo).Scan(&fromEmail, &toEmail)) {
+			return
+		}
+		change, _ := json.Marshal(map[string]string{"from": fromEmail, "to": toEmail, "actor": a.Email})
+		if fail(w, s.audit(r.Context(), tx, a.Workspace, c, a.ID, "assignment "+string(change))) {
+			return
+		}
 	}
 	b, _ := json.Marshal(in)
 	if fail(w, s.audit(r.Context(), tx, a.Workspace, c, a.ID, "conversation "+string(b))) || fail(w, tx.Commit(r.Context())) {
@@ -360,7 +370,12 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request, a actor) {
 	if !s.conversationExists(w, r, a) {
 		return
 	}
-	s.list(w, r, `SELECT jsonb_build_object('id',id,'action',action,'user_id',user_id,'created_at',created_at) FROM audit WHERE workspace_id=$1 AND conversation_id=$2 ORDER BY id DESC LIMIT 100`, a.Workspace, r.PathValue("conversation"))
+	activity := r.URL.Query().Get("activity")
+	if activity != "" && activity != "true" && activity != "false" {
+		problem(w, 400, "Invalid activity filter")
+		return
+	}
+	s.list(w, r, `SELECT jsonb_build_object('id',id,'action',action,'user_id',user_id,'created_at',created_at) FROM audit WHERE workspace_id=$1 AND conversation_id=$2 AND (NOT $3 OR action LIKE 'assignment %' OR action ~ '^conversation .*"status":"(open|closed)"') ORDER BY id DESC LIMIT 100`, a.Workspace, r.PathValue("conversation"), activity == "true")
 }
 func (s *Server) upload(w http.ResponseWriter, r *http.Request, a actor) {
 	r.Body = http.MaxBytesReader(w, r.Body, 5<<20)

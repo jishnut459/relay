@@ -5,9 +5,7 @@ import {
   Inbox as InboxIcon,
   Workflow,
   Settings,
-  LogOut,
   Plus,
-  ArrowUpRight,
   Radio,
   Check,
   Users,
@@ -51,6 +49,7 @@ import {
 } from "@/lib/api";
 import { Inbox } from "@/components/inbox";
 import { Automation } from "@/components/automation";
+import { WorkspaceHeader } from "@/components/workspace-header";
 import { MetaPreparation } from "@/components/meta-preparation";
 
 type Run = (fn: () => Promise<void>) => Promise<void>;
@@ -167,70 +166,26 @@ export default function Home() {
     <div
       className={`workspace-shell ${sidebarExpanded ? "sidebar-expanded" : "sidebar-collapsed"}`}
     >
-      <header className="app-topbar">
-        <div className="brand flex items-center gap-2.5">
-          <span className="brand-mark">
-            <MessageCircle size={21} strokeWidth={2.5} />
-          </span>
-          <span className="font-bold text-xl tracking-tight">
-            Relay<span className="text-primary">.</span>
-          </span>
-        </div>
-        <div className="topbar-account flex items-center gap-4">
-          <Tooltip
-            content={live ? "Live updates" : "Reconnecting"}
-            side="bottom"
-          >
-            <span
-              className="live-status text-xs text-muted-foreground flex items-center gap-2"
-              tabIndex={0}
-            >
-              <i
-                className={`h-2 w-2 rounded-full ${live ? "bg-emerald-500" : "bg-amber-400"}`}
-              />
-              {live ? "Live updates" : "Reconnecting"}
-            </span>
-          </Tooltip>
-          <div className="account-details flex items-center gap-2.5 min-w-0">
-            <Tooltip content={user.email} side="bottom">
-              <span
-                className="account-avatar"
-                role="img"
-                aria-label={`Signed in as ${user.email}`}
-                tabIndex={0}
-              >
-                {user.email.slice(0, 2).toUpperCase()}
-              </span>
-            </Tooltip>
-            <div className="account-identity min-w-0">
-              <p className="text-xs font-semibold truncate">{user.email}</p>
-              <p className="text-[11px] text-muted-foreground capitalize mt-0.5">
-                {workspace?.role || "Your account"}
-              </p>
-            </div>
-          </div>
-          <Tooltip content="Sign out" side="bottom">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Sign out"
-              disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  await api("/auth/logout", "POST", {});
-                  notifySessionChange();
-                  setUser(null);
-                  setWorkspaces([]);
-                  setWid("");
-                  setSidebarExpanded(false);
-                })
-              }
-            >
-              <LogOut size={16} />
-            </Button>
-          </Tooltip>
-        </div>
-      </header>
+      <WorkspaceHeader
+        user={user}
+        role={workspace?.role}
+        live={live}
+        connected={connection?.status === "connected"}
+        simulated={connection?.mode === "fake"}
+        busy={busy}
+        onSettings={() => navigate("settings")}
+        onInbox={() => navigate("inbox")}
+        onSignOut={() =>
+          run(async () => {
+            await api("/auth/logout", "POST", {});
+            notifySessionChange();
+            setUser(null);
+            setWorkspaces([]);
+            setWid("");
+            setSidebarExpanded(false);
+          })
+        }
+      />
       {sidebarExpanded && (
         <button
           className="sidebar-backdrop"
@@ -330,37 +285,34 @@ export default function Home() {
         <div
           className={`workspace-content ${view === "inbox" && workspace ? "inbox-page" : ""}`}
         >
-          <div className="page-heading">
-            <div>
-              <h1 className="text-[22px] font-semibold tracking-tight">
-                {view === "inbox"
-                  ? "Team Inbox"
-                  : view === "campaigns"
-                    ? "Campaigns"
-                    : view === "contacts"
-                      ? "Contacts"
-                      : view === "automation"
-                        ? "Automations"
-                        : "Your workspace"}
-              </h1>
-              <p className="text-xs text-muted-foreground mt-1.5">
-                {view === "inbox"
-                  ? "Every conversation. One connected team."
-                  : view === "campaigns"
-                    ? "Reach your customers with messages that matter."
-                    : view === "contacts"
-                      ? "A home for your customer relationships."
-                      : view === "automation"
-                        ? "Build helpful conversations, from first hello to human handover."
-                        : "Set up your business, invite teammates and connect WhatsApp."}
-              </p>
+          {(view !== "inbox" || !workspace) && (
+            <div className="page-heading">
+              <div>
+                <h1 className="text-[22px] font-semibold tracking-tight">
+                  {view === "inbox"
+                    ? "Team Inbox"
+                    : view === "campaigns"
+                      ? "Campaigns"
+                      : view === "contacts"
+                        ? "Contacts"
+                        : view === "automation"
+                          ? "Automations"
+                          : "Your workspace"}
+                </h1>
+                <p className="text-xs text-muted-foreground mt-1.5">
+                  {view === "inbox"
+                    ? "Every conversation. One connected team."
+                    : view === "campaigns"
+                      ? "Reach your customers with messages that matter."
+                      : view === "contacts"
+                        ? "A home for your customer relationships."
+                        : view === "automation"
+                          ? "Build helpful conversations, from first hello to human handover."
+                          : "Set up your business, invite teammates and connect WhatsApp."}
+                </p>
+              </div>
             </div>
-            {view === "inbox" &&
-              connection?.mode === "fake" &&
-              connection.status === "connected" && (
-                <FakeMessage base={base} run={run} busy={busy} />
-              )}
-          </div>
+          )}
           {view === "settings" && (
             <div className="workspace-controls mb-5 flex items-center gap-2 min-w-0">
               <Select
@@ -479,31 +431,17 @@ export default function Home() {
             />
           ) : (
             <>
-              <div className="flex flex-wrap items-center gap-2 mb-4">
-                <Badge
-                  variant={
-                    connection?.status === "connected" ? "secondary" : "outline"
-                  }
-                >
-                  {connection?.status === "connected"
-                    ? `${connection.mode === "fake" ? "Simulated" : "Meta"} WhatsApp connected`
-                    : "WhatsApp disconnected"}
-                </Badge>
-                {connection?.status !== "connected" && (
-                  <Button
-                    variant="link"
-                    size="sm"
-                    onClick={() => setView("settings")}
-                  >
-                    Finish setup <ArrowUpRight size={14} />
-                  </Button>
-                )}
-              </div>
               <Inbox
                 key={wid}
                 base={base}
                 user={user}
                 members={members}
+                toolbarAction={
+                  connection?.mode === "fake" &&
+                  connection.status === "connected" ? (
+                    <FakeMessage base={base} run={run} busy={busy} />
+                  ) : undefined
+                }
                 revision={revision}
                 connected={connection?.status === "connected"}
                 run={run}
@@ -812,9 +750,8 @@ function FakeMessage({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" aria-label="Simulate message">
+        <Button variant="outline" size="icon-sm" aria-label="Simulate message">
           <Plus size={15} />
-          <span className="hidden sm:inline">Simulate message</span>
         </Button>
       </DialogTrigger>
       <DialogContent>

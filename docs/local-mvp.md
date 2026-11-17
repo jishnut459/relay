@@ -15,11 +15,21 @@ connection setup are accessible at the bottom of the sidebar. The sidebar starts
 as a compact icon rail with accessible button labels; use **Expand navigation**
 to show the labels and **Collapse navigation** to return to icons. On phones,
 expanded navigation overlays the page and closes after choosing a destination.
-Your avatar and **Sign out** control are in the top-right corner.
+The top-right controls show WhatsApp connection status, workspace updates, inbox
+help, settings and your avatar. Open the avatar menu to **Sign out**.
 The top bar spans the page with the Relay logo on the left. Workspace switching
 and creation are available in **Workspace settings**.
 Dropdowns and navigation tooltips use the shared Radix UI components with the
 same green theme, including keyboard navigation and visible focus states.
+Team Inbox fills the area below the header. The conversation list and message
+history scroll independently; contact, conversation, tags and private-note cards
+appear on the right on wide screens. Use **Contact details** on smaller screens.
+Assignment, reassignment, unassignment and close/reopen activity appears alongside
+messages with its timestamp. New assignment records retain the previous and next
+teammate's email and the actor, persist across reloads, and remain tenant scoped.
+The timeline loads the latest 100 activity entries independently of routine read
+and delivery events. No schema or environment change is needed; rolling back the
+app keeps these additive audit records, available through conversation history.
 Emails use `support@example.test`; set `SMTP_FROM` before starting Compose to
 choose another demo sender. Local capture sends no external email. Real TLS SMTP
 configuration is documented in [email setup](live-infrastructure.md#configure-email-delivery).

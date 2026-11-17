@@ -265,6 +265,46 @@ func TestLocalJourney(t *testing.T) {
 		return human
 	})
 	agent.request("PATCH", base+"/conversations/"+conv, map[string]any{"auto": true, "tags": []string{"priority"}, "read": true}, 204)
+	// Assignment history commits with the change, records both agents, and cannot
+	// be created or read through another tenant. Read receipts cannot evict it.
+	var ownerUser, agentUser, outsiderUser map[string]string
+	json.Unmarshal(owner.request("GET", "/api/v1/auth/session", nil, 200), &ownerUser)
+	json.Unmarshal(agent.request("GET", "/api/v1/auth/session", nil, 200), &agentUser)
+	json.Unmarshal(outsider.request("GET", "/api/v1/auth/session", nil, 200), &outsiderUser)
+	conversationPath := base + "/conversations/" + conv
+	owner.request("PATCH", conversationPath, map[string]string{"assigned_to": ownerUser["id"]}, 204)
+	owner.request("PATCH", conversationPath, map[string]string{"assigned_to": agentUser["id"]}, 204)
+	readActivity := func() []struct{ Action string } {
+		var entries []struct{ Action string }
+		if e := json.Unmarshal(owner.request("GET", conversationPath+"/audit?activity=true", nil, 200), &entries); e != nil {
+			t.Fatal(e)
+		}
+		return entries
+	}
+	entries := readActivity()
+	if len(entries) == 0 || entries[0].Action != `assignment {"actor":"owner@example.test","from":"owner@example.test","to":"agent@example.test"}` {
+		t.Fatalf("missing reassignment history: %+v", entries)
+	}
+	owner.request("PATCH", conversationPath, map[string]string{"assigned_to": agentUser["id"]}, 204)
+	owner.request("PATCH", conversationPath, map[string]string{"assigned_to": outsiderUser["id"]}, 400)
+	outsider.request("PATCH", conversationPath, map[string]string{"assigned_to": outsiderUser["id"]}, 403)
+	outsider.request("GET", conversationPath+"/audit?activity=true", nil, 403)
+	outsider.request("GET", "/api/v1/workspaces/"+other+"/conversations/"+conv+"/audit?activity=true", nil, 404)
+	owner.request("GET", conversationPath+"/audit?activity=invalid", nil, 400)
+	if got := len(readActivity()); got != len(entries) {
+		t.Fatalf("no-op or rejected assignment wrote activity: %d != %d", got, len(entries))
+	}
+	owner.request("PATCH", conversationPath, map[string]string{"assigned_to": ""}, 204)
+	if got := readActivity()[0].Action; got != `assignment {"actor":"owner@example.test","from":"agent@example.test","to":""}` {
+		t.Fatalf("unassignment history: %s", got)
+	}
+	owner.request("PATCH", conversationPath, map[string]string{"assigned_to": agentUser["id"]}, 204)
+	if _, e := pool.Exec(ctx, `INSERT INTO audit(workspace_id,conversation_id,action) SELECT $1,$2,'conversation {"read":true}' FROM generate_series(1,110)`, wid, conv); e != nil {
+		t.Fatal(e)
+	}
+	if got := len(readActivity()); got != len(entries)+2 {
+		t.Fatalf("read receipts displaced assignment history: %d", got)
+	}
 	for _, tc := range []struct{ body, state string }{{"Thanks for reaching out", "read"}, {"[retry] transient test", "read"}, {"[fail] provider rejection", "failed"}} {
 		key := "client-" + tc.state + tc.body
 		var out map[string]string

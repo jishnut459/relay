@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import {
   ArrowLeft,
@@ -26,6 +27,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip } from "@/components/ui/tooltip";
+import { activityText, type AuditEvent } from "@/lib/activity";
 import {
   Dialog,
   DialogContent,
@@ -51,6 +54,7 @@ export function Inbox({
   connected,
   run,
   busy,
+  toolbarAction,
 }: {
   base: string;
   user: User;
@@ -59,6 +63,7 @@ export function Inbox({
   connected: boolean;
   run: Run;
   busy: boolean;
+  toolbarAction?: ReactNode;
 }) {
   const [conversations, setConversations] = useState<Conversation[]>([]),
     [selected, setSelected] = useState(""),
@@ -74,9 +79,8 @@ export function Inbox({
     [hasMore, setHasMore] = useState(false),
     [hasMoreConversations, setHasMoreConversations] = useState(false),
     [loadError, setLoadError] = useState(""),
-    [audit, setAudit] = useState<
-      { id: number; action: string; created_at: string }[]
-    >([]),
+    [audit, setAudit] = useState<AuditEvent[]>([]),
+    [activity, setActivity] = useState<AuditEvent[]>([]),
     [tag, setTag] = useState("");
   const [templates, setTemplates] = useState<Template[]>([]),
     [template, setTemplate] = useState<Template | null>(null),
@@ -163,6 +167,7 @@ export function Inbox({
     setTag("");
     setNote(false);
     setAudit([]);
+    setActivity([]);
     setLoadError("");
     setActiveSnapshot((c) => (c?.id === selected ? c : null));
     setLoadingMessages(!!selected);
@@ -174,6 +179,11 @@ export function Inbox({
     path = `${base}/conversations/${selected}`;
   const messageArea = useRef<HTMLDivElement>(null);
   const latestMessage = messages[0]?.id;
+  const latestActivity = activity[0]?.id;
+  useEffect(() => {
+    if (messageArea.current)
+      messageArea.current.scrollTop = messageArea.current.scrollHeight;
+  }, [latestActivity]);
   useEffect(() => {
     if (messageArea.current)
       messageArea.current.scrollTop = messageArea.current.scrollHeight;
@@ -229,9 +239,12 @@ export function Inbox({
     if (!selected || !currentSelection(base, selected)) return;
     const request = ++messageRequest.current;
     try {
-      const ms = await api<Message[]>(
-        `${base}/conversations/${selected}/messages?limit=50`,
-      );
+      const [ms, history] = await Promise.all([
+        api<Message[]>(`${base}/conversations/${selected}/messages?limit=50`),
+        api<AuditEvent[]>(
+          `${base}/conversations/${selected}/audit?activity=true`,
+        ),
+      ]);
       if (
         request !== messageRequest.current ||
         !currentSelection(base, selected)
@@ -243,6 +256,7 @@ export function Inbox({
         ),
       );
       setHasMore(ms.length === 50);
+      setActivity(history);
     } catch (e) {
       if (
         request === messageRequest.current &&
@@ -292,18 +306,55 @@ export function Inbox({
           cs.map((c) => (c.id === selected ? patch(c) : c)),
         );
       }
-      await Promise.all([load(), loadSelected()]);
+      await Promise.all([load(), loadSelected(), loadMessages()]);
     });
+  const tagEditor = (
+    <form
+      className="tag-editor flex gap-2 mt-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (tag.trim())
+          run(async () => {
+            await api(path, "PATCH", {
+              tags: [...new Set([...(active?.tags || []), tag.trim()])],
+            });
+            if (currentSelection(base, selected)) setTag("");
+            await Promise.all([load(), loadSelected()]);
+          });
+      }}
+    >
+      <Input
+        aria-label="Add tag"
+        placeholder="Add a tag…"
+        className="h-7 text-xs max-w-40"
+        value={tag}
+        onChange={(e) => setTag(e.target.value)}
+        maxLength={40}
+      />
+      <Button
+        size="sm"
+        variant="ghost"
+        className="h-7"
+        disabled={busy || !tag.trim()}
+      >
+        Add tag
+      </Button>
+    </form>
+  );
   return (
     <section
       className={`inbox-grid ${selected ? "selected" : ""}`}
       aria-label="Shared inbox"
     >
       <div className="thread-list border-r flex flex-col min-h-0">
-        <div className="list-toolbar p-4 border-b space-y-3">
+        <div className="list-toolbar p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="font-semibold">Conversations</h2>
-            <Badge variant="secondary">{conversations.length}</Badge>
+            <h1 className="text-sm font-semibold">Team Inbox</h1>
+            {toolbarAction && (
+              <Tooltip content="Simulate message" side="bottom">
+                <span>{toolbarAction}</span>
+              </Tooltip>
+            )}
           </div>
           <div className="relative">
             <Search
@@ -314,8 +365,8 @@ export function Inbox({
               aria-label="Search conversations"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search this page"
-              className="pl-9"
+              placeholder="Search conversations"
+              className="pl-9 rounded-full"
             />
           </div>
           <Tabs
@@ -350,6 +401,15 @@ export function Inbox({
             <SelectItem value="me">Assigned to me</SelectItem>
             <SelectItem value="unassigned">Unassigned</SelectItem>
           </Select>
+        </div>
+        <div className="list-summary">
+          Showing{" "}
+          {
+            conversations.filter((c) =>
+              (c.name + c.phone).toLowerCase().includes(search.toLowerCase()),
+            ).length
+          }{" "}
+          chats
         </div>
         <div className="conversation-scroll flex-1">
           {loading ? (
@@ -391,7 +451,9 @@ export function Inbox({
                     </p>
                     <div className="mt-2 flex items-center gap-2">
                       <span className="text-[10px] text-muted-foreground">
-                        {c.human ? "Team conversation" : "Automation ready"}
+                        <UserRound size={11} className="inline mr-1" />
+                        {members.find((m) => m.id === c.assigned_to)?.email ||
+                          (c.human ? "Unassigned" : "Automation")}
                       </span>
                       {c.unread > 0 && (
                         <span className="ml-auto text-[10px] bg-primary text-white rounded-full px-1.5">
@@ -482,6 +544,20 @@ export function Inbox({
                   {active?.human ? "Human support" : "Bot available"}
                 </p>
               </div>
+              <Select
+                aria-label="Assign agent"
+                value={active?.assigned_to || ""}
+                onValueChange={(value) => update({ assigned_to: value })}
+                className="max-w-44 py-1 text-xs"
+              >
+                <SelectItem value="">Unassigned</SelectItem>
+                {members.map((m) => (
+                  <SelectItem key={m.id} value={m.id}>
+                    {m.id === user.id ? "You" : m.email}
+                    {m.available ? "" : " (away)"}
+                  </SelectItem>
+                ))}
+              </Select>
               <Dialog>
                 <DialogTrigger asChild>
                   <Button
@@ -493,14 +569,19 @@ export function Inbox({
                     <ContactRound size={17} />
                   </Button>
                 </DialogTrigger>
-                <DialogContent>
+                <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
                   <DialogHeader>
                     <DialogTitle>Contact details</DialogTitle>
                     <DialogDescription>
                       Customer and conversation overview.
                     </DialogDescription>
                   </DialogHeader>
-                  <ContactDetails conversation={active} members={members} />
+                  <ContactDetails
+                    conversation={active}
+                    members={members}
+                    tagEditor={tagEditor}
+                    notes={messages.filter((m) => m.direction === "note")}
+                  />
                 </DialogContent>
               </Dialog>
               <Dialog>
@@ -553,22 +634,9 @@ export function Inbox({
                 {active?.status === "closed" ? "Reopen" : "Close"}
               </Button>
             </header>
-            <div className="p-3 border-b flex flex-wrap items-center gap-2 bg-muted/30">
+            <div className="thread-tools flex flex-wrap items-center gap-2">
               <UserRound size={14} className="text-muted-foreground" />
-              <Select
-                aria-label="Assign agent"
-                value={active?.assigned_to || ""}
-                onValueChange={(value) => update({ assigned_to: value })}
-                className="max-w-44 py-1 text-xs"
-              >
-                <SelectItem value="">Unassigned</SelectItem>
-                {members.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.id === user.id ? "You" : m.email}
-                    {m.available ? "" : " (away)"}
-                  </SelectItem>
-                ))}
-              </Select>
+
               <Button
                 size="sm"
                 variant="ghost"
@@ -603,37 +671,7 @@ export function Inbox({
                 ))}
               </div>
             </div>
-            <form
-              className="flex gap-2 border-b px-4 py-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (tag.trim())
-                  run(async () => {
-                    await api(path, "PATCH", {
-                      tags: [...new Set([...(active?.tags || []), tag.trim()])],
-                    });
-                    if (currentSelection(base, selected)) setTag("");
-                    await Promise.all([load(), loadSelected()]);
-                  });
-              }}
-            >
-              <Input
-                aria-label="Add tag"
-                placeholder="Add a tag…"
-                className="h-7 text-xs max-w-40"
-                value={tag}
-                onChange={(e) => setTag(e.target.value)}
-                maxLength={40}
-              />
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7"
-                disabled={busy || !tag.trim()}
-              >
-                Add tag
-              </Button>
-            </form>
+
             <div
               ref={messageArea}
               className="message-timeline conversation-scroll flex-1 p-5 space-y-4"
@@ -675,116 +713,165 @@ export function Inbox({
                   Loading messages…
                 </p>
               )}
-              {[...messages].reverse().map((m) => (
-                <div
-                  key={m.id}
-                  className={`flex ${m.direction === "inbound" ? "justify-start" : "justify-end"}`}
-                >
-                  <div
-                    className={`bubble text-sm border ${m.direction === "inbound" ? "bubble-inbound" : m.direction === "note" ? "bubble-note" : "bubble-outbound"}`}
-                  >
-                    {m.direction === "note" && (
-                      <p className="text-[10px] font-semibold text-amber-700 mb-1">
-                        PRIVATE NOTE
-                      </p>
-                    )}
-                    {m.body}
-                    {m.media_state === "pending" && (
-                      <p
-                        className="text-xs text-muted-foreground mt-2"
-                        role="status"
+              {[
+                ...messages.map((message) => ({
+                  kind: "message" as const,
+                  time: message.created_at,
+                  message,
+                })),
+                ...activity.flatMap((event) => {
+                  const text = activityText(event, members);
+                  return text
+                    ? [
+                        {
+                          kind: "activity" as const,
+                          time: event.created_at,
+                          event,
+                          text,
+                        },
+                      ]
+                    : [];
+                }),
+              ]
+                .sort(
+                  (a, b) =>
+                    new Date(a.time).getTime() - new Date(b.time).getTime(),
+                )
+                .map((item) => {
+                  if (item.kind === "activity")
+                    return (
+                      <div
+                        className="timeline-activity"
+                        key={`activity-${item.event.id}`}
                       >
-                        Downloading attachment…
-                      </p>
-                    )}
-                    {m.media_failure && (
-                      <div className="text-xs text-red-700 mt-2">
-                        <p>{m.media_failure}</p>
-                        {m.media_state === "failed" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="mt-2"
-                            disabled={busy || !connected}
-                            onClick={() =>
+                        <span>
+                          <UserRound size={13} />
+                          {item.text}
+                        </span>
+                        <time dateTime={item.time}>
+                          {new Date(item.time).toLocaleString([], {
+                            month: "short",
+                            day: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </time>
+                      </div>
+                    );
+                  const m = item.message;
+                  return (
+                    <div
+                      key={m.id}
+                      className={`flex ${m.direction === "inbound" ? "justify-start" : "justify-end"}`}
+                    >
+                      <div
+                        className={`bubble text-sm border ${m.direction === "inbound" ? "bubble-inbound" : m.direction === "note" ? "bubble-note" : "bubble-outbound"}`}
+                      >
+                        {m.direction === "note" && (
+                          <p className="text-[10px] font-semibold text-amber-700 mb-1">
+                            PRIVATE NOTE
+                          </p>
+                        )}
+                        {m.body}
+                        {m.media_state === "pending" && (
+                          <p
+                            className="text-xs text-muted-foreground mt-2"
+                            role="status"
+                          >
+                            Downloading attachment…
+                          </p>
+                        )}
+                        {m.media_failure && (
+                          <div className="text-xs text-red-700 mt-2">
+                            <p>{m.media_failure}</p>
+                            {m.media_state === "failed" && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="mt-2"
+                                disabled={busy || !connected}
+                                onClick={() =>
+                                  run(async () => {
+                                    await api(
+                                      `${path}/messages/${m.id}/media/retry`,
+                                      "POST",
+                                    );
+                                    await loadMessages();
+                                  })
+                                }
+                              >
+                                Retry attachment
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                        {m.media_id && (
+                          <a
+                            className="flex items-center gap-2 underline text-primary my-2"
+                            href={`/api/v1${base}/media/${m.media_id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <Paperclip size={13} />
+                            Attachment
+                          </a>
+                        )}
+                        <div className="flex items-center justify-end gap-2 mt-2 text-[10px] text-muted-foreground">
+                          <time>
+                            {new Date(m.created_at).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </time>
+                          {m.direction === "outbound" && (
+                            <span
+                              className={
+                                m.state === "failed" ? "text-red-700" : ""
+                              }
+                            >
+                              {m.state === "read" && (
+                                <CheckCheck
+                                  size={12}
+                                  className="inline mr-1 text-primary"
+                                />
+                              )}
+                              {m.state === "uncertain"
+                                ? "Delivery uncertain"
+                                : m.state === "confirmed"
+                                  ? "Confirmed by teammate"
+                                  : m.state}
+                            </span>
+                          )}
+                        </div>
+                        {m.failure && (
+                          <p className="text-xs text-red-700 mt-2">
+                            {m.failure}
+                            {m.state === "uncertain"
+                              ? " · Resolve delivery before replying"
+                              : m.state === "retrying"
+                                ? " · Retrying automatically"
+                                : " · Send a new reply to try again"}
+                          </p>
+                        )}
+                        {m.state === "uncertain" && (
+                          <ResolveDelivery
+                            busy={busy}
+                            onResolve={(outcome) =>
                               run(async () => {
                                 await api(
-                                  `${path}/messages/${m.id}/media/retry`,
+                                  `${path}/messages/${m.id}/resolve`,
                                   "POST",
+                                  { outcome, confirmed: true },
                                 );
                                 await loadMessages();
                               })
                             }
-                          >
-                            Retry attachment
-                          </Button>
+                          />
                         )}
                       </div>
-                    )}
-                    {m.media_id && (
-                      <a
-                        className="flex items-center gap-2 underline text-primary my-2"
-                        href={`/api/v1${base}/media/${m.media_id}`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        <Paperclip size={13} />
-                        Attachment
-                      </a>
-                    )}
-                    <div className="flex items-center justify-end gap-2 mt-2 text-[10px] text-muted-foreground">
-                      <time>
-                        {new Date(m.created_at).toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </time>
-                      {m.direction === "outbound" && (
-                        <span
-                          className={m.state === "failed" ? "text-red-700" : ""}
-                        >
-                          {m.state === "read" && (
-                            <CheckCheck
-                              size={12}
-                              className="inline mr-1 text-primary"
-                            />
-                          )}
-                          {m.state === "uncertain"
-                            ? "Delivery uncertain"
-                            : m.state === "confirmed"
-                              ? "Confirmed by teammate"
-                              : m.state}
-                        </span>
-                      )}
                     </div>
-                    {m.failure && (
-                      <p className="text-xs text-red-700 mt-2">
-                        {m.failure}
-                        {m.state === "uncertain"
-                          ? " · Resolve delivery before replying"
-                          : m.state === "retrying"
-                            ? " · Retrying automatically"
-                            : " · Send a new reply to try again"}
-                      </p>
-                    )}
-                    {m.state === "uncertain" && (
-                      <ResolveDelivery
-                        busy={busy}
-                        onResolve={(outcome) =>
-                          run(async () => {
-                            await api(
-                              `${path}/messages/${m.id}/resolve`,
-                              "POST",
-                              { outcome, confirmed: true },
-                            );
-                            await loadMessages();
-                          })
-                        }
-                      />
-                    )}
-                  </div>
-                </div>
-              ))}
+                  );
+                })}
             </div>
             <div
               className={`message-composer p-4 border-t ${note ? "note-mode" : ""}`}
@@ -972,7 +1059,12 @@ export function Inbox({
         {loadError && (
           <p role="alert" className="p-4 text-sm text-red-700">
             {loadError}
-            <Button variant="link" onClick={() => load()}>
+            <Button
+              variant="link"
+              onClick={() =>
+                Promise.all([load(), loadMessages(), loadSelected()])
+              }
+            >
               Retry
             </Button>
           </p>
@@ -983,7 +1075,12 @@ export function Inbox({
           <ContactRound size={15} /> Contact details
         </div>
         {active && selected ? (
-          <ContactDetails conversation={active} members={members} />
+          <ContactDetails
+            conversation={active}
+            members={members}
+            tagEditor={tagEditor}
+            notes={messages.filter((m) => m.direction === "note")}
+          />
         ) : (
           <div className="p-6 text-center text-xs text-muted-foreground">
             <ContactRound size={28} className="mx-auto mb-3 opacity-40" />
@@ -1066,27 +1163,32 @@ function ResolveDelivery({
 function ContactDetails({
   conversation: c,
   members,
+  tagEditor,
+  notes = [],
 }: {
   conversation: Conversation | undefined;
   members: Member[];
+  tagEditor?: ReactNode;
+  notes?: Message[];
 }) {
   if (!c) return null;
   return (
     <div className="contact-overview">
-      <div className="text-center border-b pb-6">
-        <span className="customer-avatar mx-auto size-14! text-lg! mb-3">
-          {c.name.slice(0, 2).toUpperCase()}
-        </span>
-        <h3 className="text-sm font-semibold break-words">{c.name}</h3>
+      <div className="contact-card">
+        <div className="flex items-center gap-3 mb-4">
+          <span className="customer-avatar size-10!">
+            {c.name.slice(0, 2).toUpperCase()}
+          </span>
+          <h3 className="text-sm font-semibold break-words">{c.name}</h3>
+        </div>
+        <p className="contact-card-label">Contact</p>
         <p className="text-xs text-muted-foreground mt-1.5">+{c.phone}</p>
         <Badge variant="secondary" className="mt-3 gap-1.5 text-[10px]">
           <MessageCircle size={11} /> WhatsApp
         </Badge>
       </div>
-      <div className="space-y-5 pt-5">
-        <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-          Conversation
-        </p>
+      <div className="contact-card">
+        <h3 className="contact-card-heading">Conversation</h3>
         <dl className="contact-facts">
           <dt>Status</dt>
           <dd className="capitalize flex gap-1.5 items-center">
@@ -1107,24 +1209,36 @@ function ContactDetails({
             })}
           </dd>
         </dl>
-        <div className="border-t pt-5">
-          <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-3">
-            Tags
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {c.tags.length ? (
-              c.tags.map((t) => (
-                <Badge key={t} variant="outline" className="text-[10px]">
-                  {t}
-                </Badge>
-              ))
-            ) : (
-              <span className="text-xs text-muted-foreground">
-                No tags added
-              </span>
-            )}
-          </div>
+      </div>
+      <div className="contact-card">
+        <h3 className="contact-card-heading">Tags</h3>
+        <div className="flex flex-wrap gap-1.5">
+          {c.tags.length ? (
+            c.tags.map((t) => (
+              <Badge key={t} variant="outline" className="text-[10px]">
+                {t}
+              </Badge>
+            ))
+          ) : (
+            <span className="text-xs text-muted-foreground">No tags added</span>
+          )}
         </div>
+        {tagEditor}
+      </div>
+      <div className="contact-card">
+        <h3 className="contact-card-heading">Private notes</h3>
+        {notes.length ? (
+          notes.map((note) => (
+            <div key={note.id} className="contact-note">
+              <p>{note.body || "Attachment"}</p>
+              <time dateTime={note.created_at}>
+                {new Date(note.created_at).toLocaleString()}
+              </time>
+            </div>
+          ))
+        ) : (
+          <p className="text-xs text-muted-foreground">No notes added yet</p>
+        )}
       </div>
     </div>
   );

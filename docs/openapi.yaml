@@ -1546,7 +1546,7 @@
       "get": {
         "operationId": "audit",
         "summary": "Read most recent 100 conversation audit entries",
-        "description": "",
+        "description": "Assignment actions store a JSON payload after the assignment prefix with from, to and actor email snapshots. These records are scoped to the conversation workspace and committed atomically with assignment changes. Empty from/to means unassigned. Unchanged or rejected assignments produce no assignment event.",
         "security": [
           {
             "session": []
@@ -1569,6 +1569,14 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "activity",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "description": "Only assignment and open/close activity; ordinary read and delivery events do not consume the 100-entry timeline limit."
             }
           }
         ],
