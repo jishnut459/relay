@@ -99,9 +99,9 @@ test("onboarding, bot handover and two-agent support", async ({
   await agent.goto(`/?invite=${token}`);
   await agent.getByRole("button", { name: "Accept invitation" }).click();
   await expect(
-    agent.getByRole("heading", { name: "Shared inbox", exact: true }),
+    agent.getByRole("heading", { name: "Team Inbox", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Automation", exact: true }).click();
+  await page.getByRole("button", { name: "Automations", exact: true }).click();
   await expect(page.getByText("Your conversation flow")).toBeVisible();
   await expect(
     page.locator('.react-flow__node[data-id="start"]'),
@@ -113,11 +113,17 @@ test("onboarding, bot handover and two-agent support", async ({
     fullPage: true,
     animations: "disabled",
   });
-  await page.getByLabel("Starter template").selectOption("hours");
+  await page.getByRole("combobox", { name: "Starter template" }).click();
+  await page
+    .getByRole("option", { name: "Business hours", exact: true })
+    .click();
   await expect(
     page.locator('.react-flow__node[data-id="closed"]'),
   ).toBeVisible();
-  await page.getByLabel("Starter template").selectOption("menu");
+  await page.getByRole("combobox", { name: "Starter template" }).click();
+  await page
+    .getByRole("option", { name: "Welcome & menu", exact: true })
+    .click();
   await expect(page.locator('.react-flow__node[data-id="menu"]')).toBeVisible();
   await page.getByRole("button", { name: "Publish workflow" }).click();
   await expect(page.getByRole("status")).toContainText("Workflow published");
@@ -128,7 +134,7 @@ test("onboarding, bot handover and two-agent support", async ({
     .fill("Talk to a person");
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByText("→ Handed over to your team")).toBeVisible();
-  await page.getByRole("button", { name: "Shared inbox", exact: true }).click();
+  await page.getByRole("button", { name: "Team Inbox", exact: true }).click();
   await page.getByRole("button", { name: "Simulate message" }).click();
   await page.getByLabel("Customer name").fill("Demo Customer");
   await page
@@ -172,9 +178,8 @@ test("onboarding, bot handover and two-agent support", async ({
     "application/pdf",
   );
   expect(await invoiceResponse.text()).toBe("%PDF-1.4\nlocal customer invoice");
-  await page
-    .getByRole("combobox", { name: "Assign agent" })
-    .selectOption({ label: agentEmail });
+  await page.getByRole("combobox", { name: "Assign agent" }).click();
+  await page.getByRole("option", { name: agentEmail, exact: true }).click();
   await agent.getByRole("button", { name: /Demo Customer/ }).click();
   await expect(
     agent
@@ -322,7 +327,7 @@ test("onboarding, bot handover and two-agent support", async ({
   await expect(
     page.getByText(agentEmail, { exact: true }).first(),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Automation", exact: true }).click();
+  await page.getByRole("button", { name: "Automations", exact: true }).click();
   await expect(
     page.getByText("You have agent access.", { exact: false }),
   ).toBeVisible();
@@ -349,12 +354,13 @@ test("order update template values preview and delivery", async ({ page }) => {
     .getByRole("button", { name: "Connect simulated WhatsApp" })
     .click();
   await expect(page.getByText("Your simulated number is ready")).toBeVisible();
-  await page.getByRole("button", { name: "Shared inbox", exact: true }).click();
+  await page.getByRole("button", { name: "Team Inbox", exact: true }).click();
   await page.getByRole("button", { name: "Simulate message" }).click();
   await page.getByLabel("Customer name").fill("Template Customer");
   await page.getByRole("button", { name: "Receive message" }).click();
   await page.getByRole("button", { name: /Template Customer/ }).click();
-  await page.getByLabel("Approved template").selectOption("order_update:en_US");
+  await page.getByRole("combobox", { name: "Approved template" }).click();
+  await page.getByRole("option", { name: /^order_update \(en_US\)/ }).click();
   await expect(page.getByRole("button", { name: "Send reply" })).toBeDisabled();
   await page.getByLabel("Template value 1").fill("Aarav");
   await page.getByLabel("Template value 2").fill("ORD-1001");
@@ -396,7 +402,12 @@ test("order update template values preview and delivery", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Record verified outcome" }),
   ).toBeDisabled();
-  await page.getByLabel("Verified delivery outcome").selectOption("not_sent");
+  await page
+    .getByRole("combobox", { name: "Verified delivery outcome" })
+    .click();
+  await page
+    .getByRole("option", { name: "Confirmed not sent", exact: true })
+    .click();
   await page.getByLabel("I checked the recipient or provider records").check();
   await page.screenshot({
     path: "test-results/delivery-reconciliation-mobile.png",

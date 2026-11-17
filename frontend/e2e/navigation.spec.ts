@@ -1,0 +1,238 @@
+import { test, expect } from "@playwright/test";
+
+test("business navigation stays on the left on desktop and mobile", async ({
+  page,
+}) => {
+  const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
+  const credentials = {
+    email: `navigation-${Date.now()}@example.test`,
+    password: "local-navigation-password",
+  };
+  for (const path of ["/auth/signup", "/auth/login"]) {
+    const response = await page.request.post(`/api/v1${path}`, {
+      headers: { Origin: origin, "X-CSRF": "1" },
+      data: credentials,
+    });
+    expect(response.ok()).toBeTruthy();
+  }
+  const workspace = await page.request.post("/api/v1/workspaces", {
+    headers: { Origin: origin, "X-CSRF": "1" },
+    data: { name: "Navigation checks" },
+  });
+  expect(workspace.ok()).toBeTruthy();
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  const sidebar = page.getByRole("complementary", { name: "Business sidebar" });
+  const topbar = page.locator(".app-topbar");
+  await expect(topbar.getByLabel("Switch workspace")).toHaveCount(0);
+  await expect(
+    topbar.getByRole("button", { name: "New workspace" }),
+  ).toHaveCount(0);
+  await expect(
+    topbar.getByText("Navigation checks", { exact: true }),
+  ).toHaveCount(0);
+  const expand = page.getByRole("button", {
+    name: "Expand navigation",
+    exact: true,
+  });
+  for (const width of [1440, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
+    await expect(nav.getByText("Team Inbox", { exact: true })).toBeHidden();
+    const topbarBox = await topbar.boundingBox();
+    expect(topbarBox!.x).toBe(0);
+    expect(topbarBox!.width).toBe(width);
+    if (width === 1440) {
+      const inboxButton = nav.getByRole("button", {
+        name: "Team Inbox",
+        exact: true,
+      });
+      await inboxButton.hover();
+      await expect(page.getByRole("tooltip")).toContainText("Team Inbox");
+      await page.screenshot({
+        path: "test-results/navigation-tooltip.png",
+        fullPage: true,
+        animations: "disabled",
+      });
+      await page.mouse.move(width - 1, 100, { steps: 10 });
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("tooltip")).toHaveCount(0);
+    }
+    await expect(sidebar.getByRole("button", { name: "Sign out" })).toHaveCount(
+      0,
+    );
+    const avatar = topbar.getByRole("img", {
+      name: `Signed in as ${credentials.email}`,
+    });
+    const logout = topbar.getByRole("button", {
+      name: "Sign out",
+      exact: true,
+    });
+    await expect(avatar).toBeVisible();
+    await expect(logout).toBeVisible();
+    const logoutBox = await logout.boundingBox();
+    expect(logoutBox!.x + logoutBox!.width).toBeGreaterThan(width - 40);
+    expect(logoutBox!.y + logoutBox!.height).toBeLessThanOrEqual(64);
+    await expand.click();
+    const collapse = page.getByRole("button", {
+      name: "Collapse navigation",
+      exact: true,
+    });
+    await expect(collapse).toHaveAttribute("aria-expanded", "true");
+    await expect(nav.getByText("Team Inbox", { exact: true })).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+    await page.screenshot({
+      path: `test-results/navigation-expanded-${width}.png`,
+      fullPage: true,
+    });
+    if (width <= 720) {
+      await page
+        .getByRole("button", { name: "Close navigation", exact: true })
+        .click({ position: { x: width - 10, y: 100 } });
+      await expect(expand).toBeVisible();
+      await expand.click();
+      await nav
+        .getByRole("button", { name: "Team Inbox", exact: true })
+        .click();
+    } else {
+      await collapse.click();
+    }
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
+    await expect(nav.getByRole("button")).toHaveCount(4);
+    for (const label of [
+      "Team Inbox",
+      "Campaigns",
+      "Contacts",
+      "Automations",
+    ]) {
+      const button = nav.getByRole("button", { name: label, exact: true });
+      await expect(button).toBeVisible();
+      await button.click();
+      await expect(button).toHaveAttribute("aria-current", "page");
+      await expect(
+        page.getByRole("heading", { name: label, exact: true }),
+      ).toBeVisible();
+      if (label === "Automations") {
+        await expect(page.getByText("Your conversation flow")).toBeVisible();
+      }
+      if (label === "Team Inbox") {
+        const filter = page.getByRole("combobox", {
+          name: "Filter assignment",
+        });
+        await filter.click();
+        const listbox = page.getByRole("listbox");
+        await expect(listbox).toBeVisible();
+        const menuBox = await listbox.boundingBox();
+        expect(menuBox!.x).toBeGreaterThanOrEqual(0);
+        expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(width);
+        await page.screenshot({
+          path: `test-results/styled-dropdown-${width}.png`,
+          fullPage: true,
+          animations: "disabled",
+        });
+        // Full-page capture can scroll and dismiss Radix popovers. Start the
+        // keyboard path from a closed trigger after saving the visual evidence.
+        await page.keyboard.press("Escape");
+        await filter.press("ArrowDown");
+        await expect(
+          page.getByRole("option", { name: "All teammates", exact: true }),
+        ).toBeFocused();
+        await page.keyboard.press("End");
+        await expect(
+          page.getByRole("option", { name: "Unassigned", exact: true }),
+        ).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(filter).toHaveText("Unassigned");
+        await filter.click();
+        await page
+          .getByRole("option", { name: "All teammates", exact: true })
+          .click();
+        await expect(filter).toHaveText("All teammates");
+        await filter.click();
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("listbox")).toHaveCount(0);
+        await expect(filter).toBeFocused();
+      }
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        `${label} should fit at ${width}px`,
+      ).toBeTruthy();
+      const navigationBox = await nav.boundingBox();
+      const contentBox = await page.locator("main").boundingBox();
+      expect(navigationBox!.x + navigationBox!.width).toBeLessThanOrEqual(
+        contentBox!.x,
+      );
+      if (width === 1440 || width === 390) {
+        await page.screenshot({
+          path: `test-results/${label.toLowerCase().replaceAll(" ", "-")}-${width}.png`,
+          fullPage: true,
+        });
+      }
+      if (label === "Campaigns" || label === "Contacts") {
+        await expect(
+          page.getByText("Coming soon", { exact: true }),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "Go to Team Inbox" }).click();
+        await expect(
+          page.getByRole("heading", { name: "Team Inbox", exact: true }),
+        ).toBeVisible();
+      }
+    }
+    await page
+      .getByRole("button", { name: "Workspace settings", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Your workspace", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByLabel("Switch workspace")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "New workspace", exact: true }),
+    ).toBeVisible();
+    const role = page.getByRole("combobox", { name: "Invitation role" });
+    await role.click();
+    await page.getByRole("option", { name: "Admin", exact: true }).click();
+    await expect(page.locator('input[name="role"]')).toHaveValue("admin");
+    await role.click();
+    await page.getByRole("option", { name: "Agent", exact: true }).click();
+    await expect(page.locator('input[name="role"]')).toHaveValue("agent");
+    await expect(
+      page.getByRole("button", { name: "Sign out", exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+    await page.screenshot({
+      path: `test-results/navigation-${width}.png`,
+      fullPage: true,
+    });
+  }
+  // A failed sign-out must retain the account and show the retryable error.
+  await page.route("**/api/v1/auth/logout", (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ detail: "Sign out unavailable" }),
+    }),
+  );
+  await topbar.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Sign out unavailable" }),
+  ).toBeVisible();
+  await expect(
+    topbar.getByRole("button", { name: "Sign out", exact: true }),
+  ).toBeEnabled();
+  await expect(
+    topbar.getByRole("img", { name: `Signed in as ${credentials.email}` }),
+  ).toBeVisible();
+  await page.unroute("**/api/v1/auth/logout");
+  await topbar.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByLabel("Work email")).toBeVisible();
+});

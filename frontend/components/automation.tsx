@@ -19,6 +19,7 @@ import {
   RotateCcw,
   Trash2,
 } from "lucide-react";
+import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -237,21 +238,21 @@ export function Automation({
   const target = (field: "next" | "else", label: string) => (
     <label className="block space-y-2">
       {label}
-      <select
+      <Select
         className="w-full"
         value={n?.[field] || ""}
         disabled={!admin}
-        onChange={(e) => change({ [field]: e.target.value })}
+        onValueChange={(value) => change({ [field]: value })}
       >
-        <option value="">End flow</option>
+        <SelectItem value="">End flow</SelectItem>
         {graph.nodes
           .filter((x) => x.id !== n?.id)
           .map((x) => (
-            <option key={x.id} value={x.id}>
+            <SelectItem key={x.id} value={x.id}>
               {x.id} · {x.type}
-            </option>
+            </SelectItem>
           ))}
-      </select>
+      </Select>
     </label>
   );
   const save = async () => {
@@ -281,7 +282,7 @@ export function Automation({
       <p className="text-sm text-muted-foreground">Loading your workflow…</p>
     );
   return (
-    <div className="space-y-5">
+    <div className="automation-page space-y-5">
       {!admin && (
         <p role="status" className="rounded-lg border bg-muted p-4 text-sm">
           You have agent access. Only workspace owners and admins can edit or
@@ -293,15 +294,13 @@ export function Automation({
           <Badge variant={published ? "secondary" : "outline"}>
             {published ? "Published version active" : "Draft only"}
           </Badge>
-          <select
+          <Select
             aria-label="Starter template"
             defaultValue=""
             disabled={!admin}
-            onChange={(e) => {
-              if (e.target.value) {
-                setGraph(
-                  structuredClone(e.target.value === "hours" ? hours : menu),
-                );
+            onValueChange={(value) => {
+              if (value) {
+                setGraph(structuredClone(value === "hours" ? hours : menu));
                 setSelected("start");
                 setStep(null);
                 setTranscript([]);
@@ -309,10 +308,10 @@ export function Automation({
               }
             }}
           >
-            <option value="">Choose a starter template</option>
-            <option value="menu">Welcome & menu</option>
-            <option value="hours">Business hours</option>
-          </select>
+            <SelectItem value="">Choose a starter template</SelectItem>
+            <SelectItem value="menu">Welcome & menu</SelectItem>
+            <SelectItem value="hours">Business hours</SelectItem>
+          </Select>
         </div>
         <div className="flex gap-2">
           <Button
@@ -352,23 +351,23 @@ export function Automation({
       )}
       <div className="grid xl:grid-cols-[1fr_300px] gap-5">
         <Card className="overflow-hidden gap-0 py-0">
-          <div className="p-4 border-b flex items-center gap-3">
+          <div className="workflow-canvas-toolbar p-4 border-b flex items-center gap-3">
             <Workflow size={16} className="text-primary" />
             <h2 className="font-medium text-sm flex-1">
               Your conversation flow
             </h2>
-            <select
+            <Select
               aria-label="New node type"
               value={kind}
               disabled={!admin}
-              onChange={(e) => setKind(e.target.value)}
+              onValueChange={(value) => setKind(value)}
               className="max-w-32 py-1"
             >
-              <option value="message">Message</option>
-              <option value="choice">Choice</option>
-              <option value="condition">Condition</option>
-              <option value="handover">Handover</option>
-            </select>
+              <SelectItem value="message">Message</SelectItem>
+              <SelectItem value="choice">Choice</SelectItem>
+              <SelectItem value="condition">Condition</SelectItem>
+              <SelectItem value="handover">Handover</SelectItem>
+            </Select>
             <Button
               size="sm"
               variant="outline"
@@ -450,17 +449,17 @@ export function Automation({
                 <>
                   <label className="block space-y-2">
                     Rule
-                    <select
+                    <Select
                       className="w-full"
                       value={n.rule}
                       disabled={!admin}
-                      onChange={(e) => change({ rule: e.target.value })}
+                      onValueChange={(value) => change({ rule: value })}
                     >
-                      <option value="contains">Message contains</option>
-                      <option value="business_hours">
+                      <SelectItem value="contains">Message contains</SelectItem>
+                      <SelectItem value="business_hours">
                         Within business hours
-                      </option>
-                    </select>
+                      </SelectItem>
+                    </Select>
                   </label>
                   {n.rule === "contains" && (
                     <Input
@@ -497,28 +496,28 @@ export function Automation({
                           })
                         }
                       />
-                      <select
+                      <Select
                         aria-label={`Option ${i + 1} route`}
                         className="w-full"
                         value={o.next}
                         disabled={!admin}
-                        onChange={(e) =>
+                        onValueChange={(value) =>
                           change({
                             options: n.options?.map((x, j) =>
-                              i === j ? { ...x, next: e.target.value } : x,
+                              i === j ? { ...x, next: value } : x,
                             ),
                           })
                         }
                       >
-                        <option value="">Choose next node</option>
+                        <SelectItem value="">Choose next node</SelectItem>
                         {graph.nodes
                           .filter((x) => x.id !== n.id)
                           .map((x) => (
-                            <option key={x.id} value={x.id}>
+                            <SelectItem key={x.id} value={x.id}>
                               {x.id}
-                            </option>
+                            </SelectItem>
                           ))}
-                      </select>
+                      </Select>
                     </div>
                   ))}
                 </div>

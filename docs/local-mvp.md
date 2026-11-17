@@ -8,6 +8,18 @@ docker compose up --build -d
 ```
 
 Open http://localhost:3000. Local email capture is at http://localhost:8025.
+The left sidebar contains Team Inbox, Campaigns, Contacts and Automations.
+Campaigns and Contacts currently show availability pages for planned features;
+customer details remain available inside Team Inbox. Workspace settings and
+connection setup are accessible at the bottom of the sidebar. The sidebar starts
+as a compact icon rail with accessible button labels; use **Expand navigation**
+to show the labels and **Collapse navigation** to return to icons. On phones,
+expanded navigation overlays the page and closes after choosing a destination.
+Your avatar and **Sign out** control are in the top-right corner.
+The top bar spans the page with the Relay logo on the left. Workspace switching
+and creation are available in **Workspace settings**.
+Dropdowns and navigation tooltips use the shared Radix UI components with the
+same green theme, including keyboard navigation and visible focus states.
 Emails use `support@example.test`; set `SMTP_FROM` before starting Compose to
 choose another demo sender. Local capture sends no external email. Real TLS SMTP
 configuration is documented in [email setup](live-infrastructure.md#configure-email-delivery).
@@ -19,7 +31,7 @@ to loopback. This Compose configuration explicitly selects local simulation mode
 ## Demo journey
 
 1. Create an account with a 12–72 byte password, then create a workspace.
-2. Open Workspace, save a business profile/timezone, and connect simulated WhatsApp.
+2. Open Workspace settings, save a business profile/timezone, and connect simulated WhatsApp.
    Expand **Prepare a real WhatsApp connection** to review the credential-free
    account/service checklist. Local mode keeps real credentials disabled; no
    Meta request is sent when viewing the checklist.
@@ -28,9 +40,9 @@ to loopback. This Compose configuration explicitly selects local simulation mode
    Use a separate browser profile or an incognito window for the agent: ordinary
    tabs share login cookies. Login/logout refreshes other tabs so their identity
    and permissions stay current; save drafts before changing accounts.
-4. In Automation, choose the welcome/menu or business-hours starter. Save and
+4. In Automations, choose the welcome/menu or business-hours starter. Save and
    publish. The simulator can run the draft without sending any messages.
-5. Open Shared inbox and Simulate message. Use the same customer phone for replies.
+5. Open Team Inbox and Simulate message. Use the same customer phone for replies.
    The menu responds automatically. Send `Talk to a person` to hand over.
    The optional **Customer attachment** field accepts PNG/JPEG/PDF up to 5 MiB.
    Attach an invoice to exercise durable inbound attachment processing and download

@@ -15,8 +15,14 @@ import {
   ChevronRight,
   ShieldCheck,
   Sparkles,
+  Megaphone,
+  ContactRound,
+  PanelLeftOpen,
+  PanelLeftClose,
 } from "lucide-react";
+import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import {
   Card,
   CardHeader,
@@ -57,6 +63,7 @@ export default function Home() {
     [workspaces, setWorkspaces] = useState<Workspace[]>([]),
     [wid, setWid] = useState(""),
     [view, setView] = useState("inbox"),
+    [sidebarExpanded, setSidebarExpanded] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [revision, setRevision] = useState(0),
@@ -143,6 +150,12 @@ export default function Home() {
     setWid(w.id);
     setView("settings");
   };
+  const navigate = (nextView: string) => {
+    setView(nextView);
+    if (window.matchMedia("(max-width: 720px)").matches) {
+      setSidebarExpanded(false);
+    }
+  };
   if (loading)
     return (
       <main className="grid min-h-screen place-items-center text-sm text-muted-foreground">
@@ -151,8 +164,10 @@ export default function Home() {
     );
   if (!user) return <Auth onAuth={setUser} />;
   return (
-    <div className="workspace-shell">
-      <aside className="sidebar flex flex-col">
+    <div
+      className={`workspace-shell ${sidebarExpanded ? "sidebar-expanded" : "sidebar-collapsed"}`}
+    >
+      <header className="app-topbar">
         <div className="brand flex items-center gap-2.5">
           <span className="brand-mark">
             <MessageCircle size={21} strokeWidth={2.5} />
@@ -161,26 +176,133 @@ export default function Home() {
             Relay<span className="text-primary">.</span>
           </span>
         </div>
-        <div className="nav-caption desktop-label">WORKSPACE</div>
-        <nav className="space-y-1">
-          {[
-            ["inbox", "Shared inbox", InboxIcon],
-            ["automation", "Automation", Workflow],
-            ["settings", "Workspace", Settings],
-          ].map(([id, label, Icon]) => (
-            <Button
-              key={id as string}
-              variant={view === id ? "secondary" : "ghost"}
-              className={`nav-item ${view === id ? "active" : ""}`}
-              aria-current={view === id ? "page" : undefined}
-              onClick={() => setView(id as string)}
+        <div className="topbar-account flex items-center gap-4">
+          <Tooltip
+            content={live ? "Live updates" : "Reconnecting"}
+            side="bottom"
+          >
+            <span
+              className="live-status text-xs text-muted-foreground flex items-center gap-2"
+              tabIndex={0}
             >
-              {typeof Icon !== "string" && <Icon size={17} />}
-              <span>{label as string}</span>
+              <i
+                className={`h-2 w-2 rounded-full ${live ? "bg-emerald-500" : "bg-amber-400"}`}
+              />
+              {live ? "Live updates" : "Reconnecting"}
+            </span>
+          </Tooltip>
+          <div className="account-details flex items-center gap-2.5 min-w-0">
+            <Tooltip content={user.email} side="bottom">
+              <span
+                className="account-avatar"
+                role="img"
+                aria-label={`Signed in as ${user.email}`}
+                tabIndex={0}
+              >
+                {user.email.slice(0, 2).toUpperCase()}
+              </span>
+            </Tooltip>
+            <div className="account-identity min-w-0">
+              <p className="text-xs font-semibold truncate">{user.email}</p>
+              <p className="text-[11px] text-muted-foreground capitalize mt-0.5">
+                {workspace?.role || "Your account"}
+              </p>
+            </div>
+          </div>
+          <Tooltip content="Sign out" side="bottom">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Sign out"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await api("/auth/logout", "POST", {});
+                  notifySessionChange();
+                  setUser(null);
+                  setWorkspaces([]);
+                  setWid("");
+                  setSidebarExpanded(false);
+                })
+              }
+            >
+              <LogOut size={16} />
             </Button>
+          </Tooltip>
+        </div>
+      </header>
+      {sidebarExpanded && (
+        <button
+          className="sidebar-backdrop"
+          aria-label="Close navigation"
+          onClick={() => setSidebarExpanded(false)}
+        />
+      )}
+      <aside
+        id="business-sidebar"
+        className="sidebar flex flex-col"
+        aria-label="Business sidebar"
+      >
+        <div className="sidebar-heading">
+          <Tooltip
+            content={
+              sidebarExpanded ? "Collapse navigation" : "Expand navigation"
+            }
+            side="right"
+          >
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="sidebar-toggle"
+              aria-label={
+                sidebarExpanded ? "Collapse navigation" : "Expand navigation"
+              }
+              aria-expanded={sidebarExpanded}
+              aria-controls="business-sidebar"
+              onClick={() => setSidebarExpanded((expanded) => !expanded)}
+            >
+              {sidebarExpanded ? (
+                <PanelLeftClose size={18} />
+              ) : (
+                <PanelLeftOpen size={18} />
+              )}
+            </Button>
+          </Tooltip>
+        </div>
+        <div className="nav-caption">YOUR BUSINESS</div>
+        <nav className="space-y-2" aria-label="Main navigation">
+          {[
+            ["inbox", "Team Inbox", InboxIcon],
+            ["campaigns", "Campaigns", Megaphone],
+            ["contacts", "Contacts", ContactRound],
+            ["automation", "Automations", Workflow],
+          ].map(([id, label, Icon]) => (
+            <Tooltip key={id as string} content={label as string} side="right">
+              <Button
+                variant={view === id ? "secondary" : "ghost"}
+                className={`nav-item ${view === id ? "active" : ""}`}
+                aria-current={view === id ? "page" : undefined}
+                aria-label={label as string}
+                onClick={() => navigate(id as string)}
+              >
+                {typeof Icon !== "string" && <Icon size={17} />}
+                <span>{label as string}</span>
+              </Button>
+            </Tooltip>
           ))}
         </nav>
         <div className="sidebar-bottom mt-auto space-y-4">
+          <Tooltip content="Workspace settings" side="right">
+            <Button
+              variant="ghost"
+              className={`nav-item ${view === "settings" ? "active" : ""}`}
+              aria-label="Workspace settings"
+              aria-current={view === "settings" ? "page" : undefined}
+              onClick={() => navigate("settings")}
+            >
+              <Settings size={17} /> <span>Workspace settings</span>
+            </Button>
+          </Tooltip>
           <div className="channel-card">
             <div className="flex items-center gap-2 text-xs font-semibold">
               <MessageCircle size={15} /> WhatsApp
@@ -197,99 +319,14 @@ export default function Home() {
               variant="link"
               size="sm"
               className="px-0 h-7 mt-1 text-xs"
-              onClick={() => setView("settings")}
+              onClick={() => navigate("settings")}
             >
               Manage connection <ChevronRight size={13} />
-            </Button>
-          </div>
-          <div className="account-card">
-            <div className="flex gap-2.5 items-center min-w-0 mb-2">
-              <span className="account-avatar">
-                {user.email.slice(0, 2).toUpperCase()}
-              </span>
-              <div className="min-w-0">
-                <p
-                  className="text-xs font-semibold truncate"
-                  title={user.email}
-                >
-                  {user.email}
-                </p>
-                <p className="text-[11px] text-muted-foreground capitalize mt-0.5">
-                  {workspace?.role || "Your account"}
-                </p>
-              </div>
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() =>
-                run(async () => {
-                  await api("/auth/logout", "POST", {});
-                  notifySessionChange();
-                  setUser(null);
-                  setWorkspaces([]);
-                  setWid("");
-                })
-              }
-            >
-              <LogOut size={14} /> Sign out
             </Button>
           </div>
         </div>
       </aside>
       <main className="min-w-0">
-        <header className="app-topbar">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="workspace-avatar">
-              {(workspace?.name || "R").slice(0, 1).toUpperCase()}
-            </span>
-            <select
-              aria-label="Switch workspace"
-              value={wid}
-              onChange={(e) => {
-                setWid(e.target.value);
-                setView("inbox");
-              }}
-              className="workspace-select"
-            >
-              {!workspaces.length && <option>No workspace</option>}
-              {workspaces.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
-            <CreateWorkspace create={create} run={run} busy={busy} />
-          </div>
-          <div className="flex items-center gap-4">
-            <span className="text-xs text-muted-foreground flex items-center gap-2">
-              <i
-                className={`h-2 w-2 rounded-full ${live ? "bg-emerald-500" : "bg-amber-400"}`}
-              />
-              {live ? "Live updates" : "Reconnecting"}
-            </span>
-            <Badge variant="outline" className="hidden sm:inline-flex">
-              {workspace?.role || "New account"}
-            </Badge>
-            <Button
-              className="sm:hidden"
-              variant="ghost"
-              size="icon"
-              aria-label="Sign out"
-              onClick={() =>
-                run(async () => {
-                  await api("/auth/logout", "POST", {});
-                  notifySessionChange();
-                  setUser(null);
-                  setWorkspaces([]);
-                  setWid("");
-                })
-              }
-            >
-              <LogOut size={16} />
-            </Button>
-          </div>
-        </header>
         <div
           className={`workspace-content ${view === "inbox" && workspace ? "inbox-page" : ""}`}
         >
@@ -297,24 +334,56 @@ export default function Home() {
             <div>
               <h1 className="text-[22px] font-semibold tracking-tight">
                 {view === "inbox"
-                  ? "Shared inbox"
-                  : view === "automation"
-                    ? "Automation studio"
-                    : "Your workspace"}
+                  ? "Team Inbox"
+                  : view === "campaigns"
+                    ? "Campaigns"
+                    : view === "contacts"
+                      ? "Contacts"
+                      : view === "automation"
+                        ? "Automations"
+                        : "Your workspace"}
               </h1>
               <p className="text-xs text-muted-foreground mt-1.5">
                 {view === "inbox"
                   ? "Every conversation. One connected team."
-                  : view === "automation"
-                    ? "Build helpful conversations, from first hello to human handover."
-                    : "Set up your business, invite teammates and connect WhatsApp."}
+                  : view === "campaigns"
+                    ? "Reach your customers with messages that matter."
+                    : view === "contacts"
+                      ? "A home for your customer relationships."
+                      : view === "automation"
+                        ? "Build helpful conversations, from first hello to human handover."
+                        : "Set up your business, invite teammates and connect WhatsApp."}
               </p>
             </div>
-            {connection?.mode === "fake" &&
+            {view === "inbox" &&
+              connection?.mode === "fake" &&
               connection.status === "connected" && (
                 <FakeMessage base={base} run={run} busy={busy} />
               )}
           </div>
+          {view === "settings" && (
+            <div className="workspace-controls mb-5 flex items-center gap-2 min-w-0">
+              <Select
+                aria-label="Switch workspace"
+                value={wid}
+                onValueChange={(value) => {
+                  setWid(value);
+                  setView("inbox");
+                }}
+                className="workspace-select"
+              >
+                {!workspaces.length && (
+                  <SelectItem value="">No workspace</SelectItem>
+                )}
+                {workspaces.map((w) => (
+                  <SelectItem key={w.id} value={w.id}>
+                    {w.name}
+                  </SelectItem>
+                ))}
+              </Select>
+              <CreateWorkspace create={create} run={run} busy={busy} />
+            </div>
+          )}
           {error && (
             <div
               role="alert"
@@ -398,6 +467,8 @@ export default function Home() {
                 await loadWorkspaces();
               }}
             />
+          ) : view === "campaigns" || view === "contacts" ? (
+            <UpcomingSection section={view} onInbox={() => setView("inbox")} />
           ) : view === "automation" ? (
             <Automation
               key={wid}
@@ -408,7 +479,7 @@ export default function Home() {
             />
           ) : (
             <>
-              <div className="flex items-center gap-2 mb-4">
+              <div className="flex flex-wrap items-center gap-2 mb-4">
                 <Badge
                   variant={
                     connection?.status === "connected" ? "secondary" : "outline"
@@ -443,6 +514,39 @@ export default function Home() {
         </div>
       </main>
     </div>
+  );
+}
+
+function UpcomingSection({
+  section,
+  onInbox,
+}: {
+  section: "campaigns" | "contacts";
+  onInbox: () => void;
+}) {
+  const campaigns = section === "campaigns";
+  const Icon = campaigns ? Megaphone : ContactRound;
+  return (
+    <section
+      className="upcoming-section"
+      aria-label={`${campaigns ? "Campaigns" : "Contacts"} availability`}
+    >
+      <div className="upcoming-icon">
+        <Icon size={32} strokeWidth={1.5} />
+      </div>
+      <Badge variant="secondary">Coming soon</Badge>
+      <h2>
+        {campaigns ? "Make every message count" : "Get to know your customers"}
+      </h2>
+      <p>
+        {campaigns
+          ? "Campaign creation, audiences and broadcast messaging are planned for a future release."
+          : "A dedicated contact directory, customer segments and consent management are planned for a future release. You can view individual customer details in Team Inbox today."}
+      </p>
+      <Button onClick={onInbox}>
+        Go to Team Inbox <ChevronRight size={16} />
+      </Button>
+    </section>
   );
 }
 
@@ -835,7 +939,7 @@ function WorkspaceSettings({
     };
   }, [base, admin]);
   return (
-    <div className="grid xl:grid-cols-2 gap-6 max-w-6xl">
+    <div className="workspace-settings grid xl:grid-cols-2 gap-6 max-w-6xl">
       <Card>
         <CardHeader>
           <div className="flex gap-3 items-center">
@@ -948,11 +1052,15 @@ function WorkspaceSettings({
                 placeholder="teammate@business.com"
                 required
               />
-              <div className="flex gap-3">
-                <select name="role" aria-label="Invitation role">
-                  <option value="agent">Agent</option>
-                  <option value="admin">Admin</option>
-                </select>
+              <div className="flex flex-wrap gap-3">
+                <Select
+                  defaultValue="agent"
+                  name="role"
+                  aria-label="Invitation role"
+                >
+                  <SelectItem value="agent">Agent</SelectItem>
+                  <SelectItem value="admin">Admin</SelectItem>
+                </Select>
                 <Button disabled={busy}>Send invitation</Button>
               </div>
             </form>
@@ -994,7 +1102,7 @@ function WorkspaceSettings({
         </CardHeader>
         <CardContent className="space-y-4">
           {connection?.status === "connected" ? (
-            <div className="flex gap-4 items-center justify-between rounded-xl border bg-muted/50 p-5">
+            <div className="flex flex-wrap gap-4 items-center justify-between rounded-xl border bg-muted/50 p-5">
               <div>
                 <p className="font-medium">
                   {connection.mode === "fake"

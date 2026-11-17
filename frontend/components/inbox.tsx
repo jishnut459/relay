@@ -20,6 +20,7 @@ import {
   MessageCircle,
   CircleCheck,
 } from "lucide-react";
+import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -336,19 +337,19 @@ export function Inbox({
               </TabsTrigger>
             </TabsList>
           </Tabs>
-          <select
+          <Select
             aria-label="Filter assignment"
             className="w-full"
             value={assigned}
-            onChange={(e) => {
-              setAssigned(e.target.value);
+            onValueChange={(value) => {
+              setAssigned(value);
               setSelected("");
             }}
           >
-            <option value="">All teammates</option>
-            <option value="me">Assigned to me</option>
-            <option value="unassigned">Unassigned</option>
-          </select>
+            <SelectItem value="">All teammates</SelectItem>
+            <SelectItem value="me">Assigned to me</SelectItem>
+            <SelectItem value="unassigned">Unassigned</SelectItem>
+          </Select>
         </div>
         <div className="conversation-scroll flex-1">
           {loading ? (
@@ -554,20 +555,20 @@ export function Inbox({
             </header>
             <div className="p-3 border-b flex flex-wrap items-center gap-2 bg-muted/30">
               <UserRound size={14} className="text-muted-foreground" />
-              <select
+              <Select
                 aria-label="Assign agent"
                 value={active?.assigned_to || ""}
-                onChange={(e) => update({ assigned_to: e.target.value })}
+                onValueChange={(value) => update({ assigned_to: value })}
                 className="max-w-44 py-1 text-xs"
               >
-                <option value="">Unassigned</option>
+                <SelectItem value="">Unassigned</SelectItem>
                 {members.map((m) => (
-                  <option key={m.id} value={m.id}>
+                  <SelectItem key={m.id} value={m.id}>
                     {m.id === user.id ? "You" : m.email}
                     {m.available ? "" : " (away)"}
-                  </option>
+                  </SelectItem>
                 ))}
-              </select>
+              </Select>
               <Button
                 size="sm"
                 variant="ghost"
@@ -867,32 +868,32 @@ export function Inbox({
                 }}
               >
                 {!note && templates.length > 0 && (
-                  <select
+                  <Select
                     aria-label="Approved template"
                     className="mb-3 w-full text-xs"
                     value={
                       template ? `${template.name}:${template.language}` : ""
                     }
-                    onChange={(e) => {
+                    onValueChange={(value) => {
                       const t =
                         templates.find(
-                          (t) => `${t.name}:${t.language}` === e.target.value,
+                          (t) => `${t.name}:${t.language}` === value,
                         ) || null;
                       setTemplate(t);
                       setBody(t?.body || "");
                       setMedia("");
                     }}
                   >
-                    <option value="">Free-form reply</option>
+                    <SelectItem value="">Free-form reply</SelectItem>
                     {templates.map((t) => (
-                      <option
+                      <SelectItem
                         key={t.name + t.language}
                         value={`${t.name}:${t.language}`}
                       >
                         {t.name} ({t.language}) · approved template
-                      </option>
+                      </SelectItem>
                     ))}
-                  </select>
+                  </Select>
                 )}
                 {template && template.parameters.length > 0 && (
                   <div
@@ -1028,15 +1029,17 @@ function ResolveDelivery({
         </DialogHeader>
         <label className="space-y-2 text-sm">
           Verified outcome
-          <select
+          <Select
             aria-label="Verified delivery outcome"
             className="w-full"
             value={outcome}
-            onChange={(e) => setOutcome(e.target.value)}
+            onValueChange={(value) => setOutcome(value)}
           >
-            <option value="received">Recipient confirmed receipt</option>
-            <option value="not_sent">Confirmed not sent</option>
-          </select>
+            <SelectItem value="received">
+              Recipient confirmed receipt
+            </SelectItem>
+            <SelectItem value="not_sent">Confirmed not sent</SelectItem>
+          </Select>
         </label>
         <label className="flex gap-2 text-sm items-start">
           <input

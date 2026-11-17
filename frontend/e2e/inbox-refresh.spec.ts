@@ -164,7 +164,13 @@ test("stale inbox responses cannot undo close or mix selected threads and filter
     "Alpha thread only",
   );
   await startStale("history");
-  await page.getByLabel("Switch workspace").selectOption(second.id);
+  await page
+    .getByRole("button", { name: "Workspace settings", exact: true })
+    .click();
+  await page.getByRole("combobox", { name: "Switch workspace" }).click();
+  await page
+    .getByRole("option", { name: "Separate inbox", exact: true })
+    .click();
   await page.getByRole("button", { name: /Gamma Customer/ }).click();
   await expect(page.getByLabel("Message history")).toContainText(
     "Other workspace only",
