@@ -263,6 +263,7 @@ export function QuickReplyInput({
                   role="option"
                   aria-selected={highlighted === index}
                   className={highlighted === index ? "active" : ""}
+                  onPointerMove={() => setActive(index)}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pick(reply, true)}
                 >

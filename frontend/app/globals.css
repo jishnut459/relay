@@ -762,25 +762,34 @@
   background: #fff;
   border: 1px solid var(--primary);
   border-radius: 5px;
-  padding: 0 18px;
+  padding: 0;
 }
 .quick-reply-suggestions [role="option"] {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 14px 8px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--color-border);
   cursor: pointer;
   color: var(--foreground);
-  font-size: 15px;
-  line-height: 24px;
-  min-height: 54px;
+  font-size: 14px;
+  line-height: 22px;
+  min-height: 40px;
 }
 .quick-reply-suggestions [role="option"]:last-child {
   border-bottom: 0;
 }
+.quick-reply-suggestions [role="option"].active,
 .quick-reply-suggestions [role="option"]:hover {
   background: var(--color-accent);
+}
+.quick-reply-suggestions [role="option"]:first-child {
+  border-top-left-radius: 4px;
+  border-top-right-radius: 4px;
+}
+.quick-reply-suggestions [role="option"]:last-child {
+  border-bottom-left-radius: 4px;
+  border-bottom-right-radius: 4px;
 }
 .quick-reply-suggestions [role="option"].active .quick-reply-name {
   color: var(--primary);
@@ -809,7 +818,7 @@
   color: #888;
 }
 .quick-reply-suggestions > p {
-  padding: 16px 0;
+  padding: 12px 16px;
   color: #777;
   font-size: 13px;
 }
@@ -1089,11 +1098,8 @@
   .quick-response-form-footer > div {
     flex-basis: 100%;
   }
-  .quick-reply-suggestions {
-    padding: 0 8px;
-  }
   .quick-reply-suggestions [role="option"] {
-    font-size: 14px;
+    padding-inline: 12px;
   }
   .composer-actions {
     gap: 2px;
