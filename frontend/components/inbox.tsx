@@ -8,20 +8,20 @@ import {
   type ReactNode,
 } from "react";
 import {
-  ArrowLeft,
   CheckCheck,
   Inbox as InboxIcon,
   Paperclip,
   Send,
   StickyNote,
   UserRound,
-  History,
   Search,
   ContactRound,
   CircleCheck,
   Headset,
   Bot,
-  LayoutTemplate,
+  Zap,
+  Smile,
+  Moon,
 } from "lucide-react";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,8 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip } from "@/components/ui/tooltip";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
+import { ActiveChatHeader } from "@/components/active-chat-header";
+import { Popover } from "radix-ui";
 import { activityText, type AuditEvent } from "@/lib/activity";
 import {
   Dialog,
@@ -81,6 +83,8 @@ export function Inbox({
     [body, setBody] = useState(""),
     [note, setNote] = useState(false),
     [showTemplates, setShowTemplates] = useState(false),
+    [detailsVisible, setDetailsVisible] = useState(true),
+    [emojiOpen, setEmojiOpen] = useState(false),
     [media, setMedia] = useState(""),
     [hasMore, setHasMore] = useState(false),
     [hasMoreConversations, setHasMoreConversations] = useState(false),
@@ -92,6 +96,7 @@ export function Inbox({
     [template, setTemplate] = useState<Template | null>(null),
     [templateValues, setTemplateValues] = useState<string[]>([]);
   const searchInput = useRef<HTMLInputElement>(null);
+  const replyInput = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (searchExpanded) searchInput.current?.focus();
   }, [searchExpanded]);
@@ -177,6 +182,7 @@ export function Inbox({
     setTag("");
     setNote(false);
     setShowTemplates(false);
+    setEmojiOpen(false);
     setAudit([]);
     setActivity([]);
     setLoadError("");
@@ -359,7 +365,7 @@ export function Inbox({
   );
   return (
     <section
-      className={`inbox-grid ${selected ? "selected" : ""}`}
+      className={`inbox-grid ${selected ? "selected" : ""} ${detailsVisible ? "" : "details-hidden"}`}
       aria-label="Shared inbox"
     >
       <aside className="inbox-views" aria-label="Inbox views">
@@ -368,7 +374,6 @@ export function Inbox({
         <div className="inbox-channel">
           <WhatsAppIcon size={14} />
           WhatsApp
-          <CircleCheck size={12} className="ml-auto" />
         </div>
         <div className="inbox-views-caption mt-6!">Conversations</div>
         <nav aria-label="Conversation views">
@@ -627,156 +632,38 @@ export function Inbox({
           </div>
         ) : (
           <>
-            <header className="thread-header border-b p-4 flex gap-3 items-center">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="thread-back"
-                aria-label="Back to conversations"
-                onClick={() => setSelected("")}
-              >
-                <ArrowLeft size={17} />
-              </Button>
-              <span className="customer-avatar hidden sm:grid">
-                {(active?.name || "C").slice(0, 2).toUpperCase()}
-              </span>
-              <div className="flex-1 min-w-0">
-                <h2 className="font-semibold truncate">
-                  {active?.name || "Conversation"}
-                </h2>
-                <p className="text-xs text-muted-foreground mt-1">
-                  +{active?.phone} ·{" "}
-                  {active?.human ? "Human support" : "Bot available"}
-                </p>
-              </div>
-              <Select
-                aria-label="Assign agent"
-                value={active?.assigned_to || ""}
-                onValueChange={(value) => update({ assigned_to: value })}
-                className="max-w-44 py-1 text-xs"
-              >
-                <SelectItem value="">Unassigned</SelectItem>
-                {members.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.id === user.id ? "You" : m.email}
-                    {m.available ? "" : " (away)"}
-                  </SelectItem>
-                ))}
-              </Select>
-              <Dialog>
-                <DialogTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Contact details"
-                    className="contact-details-trigger"
-                  >
-                    <ContactRound size={17} />
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
-                  <DialogHeader>
-                    <DialogTitle>Contact details</DialogTitle>
-                    <DialogDescription>
-                      Customer and conversation overview.
-                    </DialogDescription>
-                  </DialogHeader>
-                  <ContactDetails
-                    conversation={active}
-                    members={members}
-                    tagEditor={tagEditor}
-                    notes={messages.filter((m) => m.direction === "note")}
-                  />
-                </DialogContent>
-              </Dialog>
-              <Dialog>
-                <DialogTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Conversation history"
-                    onClick={() =>
-                      run(async () => {
-                        const history = await api<typeof audit>(
-                          `${path}/audit`,
-                        );
-                        if (currentSelection(base, selected)) setAudit(history);
-                      })
-                    }
-                  >
-                    <History size={17} />
-                  </Button>
-                </DialogTrigger>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>Conversation history</DialogTitle>
-                    <DialogDescription>
-                      Assignment, status and message activity.
-                    </DialogDescription>
-                  </DialogHeader>
-                  <div className="max-h-96 overflow-auto space-y-3">
-                    {audit.map((a) => (
-                      <div key={a.id} className="text-xs border-b pb-3">
-                        <p className="break-all">{a.action}</p>
-                        <p className="text-muted-foreground mt-1">
-                          {new Date(a.created_at).toLocaleString()}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </DialogContent>
-              </Dialog>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() =>
-                  update({
-                    status: active?.status === "closed" ? "open" : "closed",
-                  })
-                }
-              >
-                {active?.status === "closed" ? "Reopen" : "Close"}
-              </Button>
-            </header>
-            <div className="thread-tools flex flex-wrap items-center gap-2">
-              <UserRound size={14} className="text-muted-foreground" />
-
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => update({ auto: true })}
-              >
-                Auto assign
-              </Button>
-              {!active?.human && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    update({ takeover: true, assigned_to: user.id })
+            <ActiveChatHeader
+              key={selected}
+              conversation={active}
+              user={user}
+              members={members}
+              busy={busy}
+              onUpdate={update}
+              onBack={() => setSelected("")}
+              detailsVisible={detailsVisible}
+              onToggleDetails={() => setDetailsVisible((visible) => !visible)}
+              onLoadHistory={() =>
+                run(async () => {
+                  const history = await api<AuditEvent[]>(`${path}/audit`);
+                  if (currentSelection(base, selected)) setAudit(history);
+                })
+              }
+              history={audit}
+              contactDetails={
+                <ContactDetails
+                  conversation={active}
+                  members={members}
+                  tagEditor={tagEditor}
+                  notes={messages.filter((m) => m.direction === "note")}
+                  onRemoveTag={(tag) =>
+                    update({
+                      tags: active?.tags.filter((value) => value !== tag) || [],
+                    })
                   }
-                >
-                  Take over
-                </Button>
-              )}
-              <div className="ml-auto flex gap-1">
-                {active?.tags.map((t) => (
-                  <Badge
-                    variant="secondary"
-                    key={t}
-                    className="cursor-pointer"
-                    onClick={() =>
-                      update({ tags: active.tags.filter((x) => x !== t) })
-                    }
-                  >
-                    {t} ×
-                  </Badge>
-                ))}
-              </div>
-            </div>
-
+                  busy={busy}
+                />
+              }
+            />
             <div
               ref={messageArea}
               className="message-timeline conversation-scroll flex-1 p-5 space-y-4"
@@ -1066,60 +953,48 @@ export function Inbox({
                   </div>
                 )}
                 <Textarea
+                  ref={replyInput}
                   readOnly={!!template && !note}
                   aria-label={note ? "Private note" : "Reply message"}
                   placeholder={
                     note
                       ? "Leave a note for your teammates…"
-                      : "Type your message here…"
+                      : "Type your message here or press / key for quick replies."
                   }
                   value={template && !note ? templatePreview : body}
                   onChange={(e) => setBody(e.target.value)}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key === "/" &&
+                      !note &&
+                      !body.trim() &&
+                      templates.length > 0
+                    ) {
+                      event.preventDefault();
+                      setShowTemplates(true);
+                    }
+                  }}
                   maxLength={4096}
                   className={note ? "bg-amber-50" : ""}
                 />
                 <div className="composer-footer flex justify-between items-center gap-3 mt-2">
-                  <div className="composer-actions flex items-center gap-1">
-                    <Button
-                      type="button"
-                      variant={note ? "ghost" : "secondary"}
-                      size="sm"
-                      onClick={() => setNote(false)}
-                    >
-                      Reply
-                    </Button>
-                    <Button
-                      type="button"
-                      aria-label="Private note"
-                      variant={note ? "secondary" : "ghost"}
-                      size="sm"
-                      onClick={() => {
-                        setNote(true);
-                        setTemplate(null);
-                        setBody("");
-                      }}
-                    >
-                      <StickyNote size={13} />
-                      Notes
-                    </Button>
-                    {!note && templates.length > 0 && (
-                      <Tooltip content="Message templates">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label="Message templates"
-                          aria-expanded={showTemplates}
-                          onClick={() =>
-                            setShowTemplates((visible) => !visible)
-                          }
-                        >
-                          <LayoutTemplate size={16} />
-                        </Button>
-                      </Tooltip>
-                    )}
-                    <label className="ml-auto text-xs flex gap-2 items-center cursor-pointer text-muted-foreground">
-                      <Paperclip size={15} />
+                  <div className="composer-actions">
+                    <Tooltip content="Message templates">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="composer-template-trigger"
+                        aria-label="Message templates"
+                        aria-expanded={showTemplates}
+                        disabled={note || !templates.length}
+                        onClick={() => setShowTemplates((visible) => !visible)}
+                      >
+                        <Zap size={17} />
+                      </Button>
+                    </Tooltip>
+                    <label className="composer-attach">
+                      <Paperclip size={17} />
 
                       <input
                         aria-label="Attach file"
@@ -1147,11 +1022,95 @@ export function Inbox({
                             });
                         }}
                       />
-                    </label>
+                    </label>{" "}
+                    <Popover.Root open={emojiOpen} onOpenChange={setEmojiOpen}>
+                      <Tooltip content="Add emoji">
+                        <Popover.Trigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Add emoji"
+                            disabled={!!template}
+                          >
+                            <Smile size={17} />
+                          </Button>
+                        </Popover.Trigger>
+                      </Tooltip>
+                      <Popover.Portal>
+                        <Popover.Content
+                          side="top"
+                          align="start"
+                          sideOffset={8}
+                          className="thread-dropdown grid grid-cols-4 gap-1"
+                          aria-label="Choose emoji"
+                        >
+                          {[
+                            ["😀", "Smile"],
+                            ["👍", "Thumbs up"],
+                            ["🙏", "Thank you"],
+                            ["😊", "Happy"],
+                            ["❤️", "Heart"],
+                            ["✅", "Check mark"],
+                            ["🎉", "Celebrate"],
+                            ["👋", "Wave"],
+                          ].map(([emoji, label]) => (
+                            <button
+                              type="button"
+                              key={label}
+                              className="rounded-md p-2 text-lg hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                              aria-label={label}
+                              onClick={() => {
+                                const input = replyInput.current;
+                                const start =
+                                  input?.selectionStart ?? body.length;
+                                const end = input?.selectionEnd ?? body.length;
+                                setBody(
+                                  body.slice(0, start) +
+                                    emoji +
+                                    body.slice(end),
+                                );
+                                setEmojiOpen(false);
+                                requestAnimationFrame(() => {
+                                  if (currentSelection(base, selected)) {
+                                    replyInput.current?.focus();
+                                    replyInput.current?.setSelectionRange(
+                                      start + emoji.length,
+                                      start + emoji.length,
+                                    );
+                                  }
+                                });
+                              }}
+                            >
+                              {emoji}
+                            </button>
+                          ))}
+                        </Popover.Content>
+                      </Popover.Portal>
+                    </Popover.Root>
+                    <Tooltip
+                      content={note ? "Switch to reply" : "Private note"}
+                    >
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={note ? "Reply" : "Private note"}
+                        aria-pressed={note}
+                        onClick={() => {
+                          setNote((value) => !value);
+                          setTemplate(null);
+                          setShowTemplates(false);
+                          setBody("");
+                        }}
+                      >
+                        <Moon size={17} />
+                      </Button>
+                    </Tooltip>
                   </div>
-
                   <Button
                     type="submit"
+                    aria-label={note ? "Add note" : "Send reply"}
                     disabled={
                       busy ||
                       (!note &&
@@ -1165,21 +1124,28 @@ export function Inbox({
                     }
                     size="sm"
                   >
-                    {note ? "Add note" : "Send reply"}
                     <Send size={13} />
+                    {note ? "Add note" : "Send"}
                   </Button>
                 </div>
-                <p className="composer-hint text-[10px] text-muted-foreground mt-2">
-                  {!connected && !note
-                    ? "WhatsApp is disconnected"
-                    : note
-                      ? "Only your team can see this"
-                      : messages.some((m) => m.state === "uncertain")
-                        ? "Resolve the earlier uncertain delivery before sending another reply."
-                        : template
-                          ? "Preview your approved template before sending."
-                          : "Free-form replies are available within 24 hours of the last customer message."}
-                </p>
+                {(!connected ||
+                  note ||
+                  !!template ||
+                  messages.some(
+                    (message) => message.state === "uncertain",
+                  )) && (
+                  <p className="composer-hint text-[10px] text-muted-foreground mt-2">
+                    {!connected && !note
+                      ? "WhatsApp is disconnected"
+                      : note
+                        ? "Only your team can see this"
+                        : messages.some((m) => m.state === "uncertain")
+                          ? "Resolve the earlier uncertain delivery before sending another reply."
+                          : template
+                            ? "Preview your approved template before sending."
+                            : "Free-form replies are available within 24 hours of the last customer message."}
+                  </p>
+                )}
               </form>
             </div>
           </>
@@ -1208,6 +1174,12 @@ export function Inbox({
             members={members}
             tagEditor={tagEditor}
             notes={messages.filter((m) => m.direction === "note")}
+            onRemoveTag={(tag) =>
+              update({
+                tags: active?.tags.filter((value) => value !== tag) || [],
+              })
+            }
+            busy={busy}
           />
         ) : (
           <div className="p-6 text-center text-xs text-muted-foreground">
@@ -1293,11 +1265,15 @@ function ContactDetails({
   members,
   tagEditor,
   notes = [],
+  onRemoveTag,
+  busy = false,
 }: {
   conversation: Conversation | undefined;
   members: Member[];
   tagEditor?: ReactNode;
   notes?: Message[];
+  onRemoveTag?: (tag: string) => void;
+  busy?: boolean;
 }) {
   if (!c) return null;
   return (
@@ -1358,9 +1334,17 @@ function ContactDetails({
         <div className="flex flex-wrap gap-1.5">
           {c.tags.length ? (
             c.tags.map((t) => (
-              <Badge key={t} variant="outline" className="text-[10px]">
-                {t}
-              </Badge>
+              <button
+                type="button"
+                key={t}
+                disabled={busy}
+                aria-label={`Remove tag ${t}`}
+                onClick={() => onRemoveTag?.(t)}
+              >
+                <Badge variant="outline" className="text-[10px]">
+                  {t} ×
+                </Badge>
+              </button>
             ))
           ) : (
             <span className="text-xs text-muted-foreground">No tags added</span>

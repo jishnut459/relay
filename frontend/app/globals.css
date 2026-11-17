@@ -551,20 +551,111 @@
   border-color: #f2e7d4;
 }
 .thread-header {
-  min-height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  min-height: 56px;
   flex-shrink: 0;
-  flex-wrap: wrap;
+  border-bottom: 1px solid var(--color-border);
   background: #fff;
 }
-.thread-header [data-slot="select-trigger"] {
-  border-radius: 999px;
-  font-weight: 500;
+.thread-heading-left,
+.thread-heading-right {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
 }
-.thread-tools {
-  padding: 6px 16px;
-  border-bottom: 1px solid var(--color-border);
+.thread-heading-left {
+  flex: 1;
+}
+.thread-heading-right {
   flex-shrink: 0;
-  background: #fbfdfc;
+  gap: 4px;
+}
+.thread-support-icon {
+  width: 31px;
+  height: 31px;
+  border: 1px solid #a2aaa6;
+  border-radius: 50%;
+  color: #727c76;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.thread-identity {
+  min-width: 0;
+}
+.thread-identity h2 {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thread-identity p {
+  margin-top: 2px;
+  font-size: 10px;
+  color: #929a95;
+}
+.thread-square-action {
+  background: #f7f8f7;
+  border-radius: 5px;
+  width: 28px;
+  height: 28px;
+}
+.thread-reply-window {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #949d97;
+  font-size: 11px;
+  margin-right: 3px;
+  white-space: nowrap;
+}
+.thread-header [data-slot="select-trigger"] {
+  border-radius: 4px;
+  height: 28px;
+  font-size: 12px;
+  padding: 3px 7px;
+  min-width: 73px;
+  box-shadow: none;
+}
+.thread-dropdown {
+  z-index: 60;
+  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 10px;
+  box-shadow: 0 6px 24px #1a30271a;
+  outline: none;
+}
+.thread-menu-item {
+  padding: 8px 10px;
+  border-radius: 5px;
+  font-size: 12px;
+  cursor: default;
+  outline: none;
+}
+.thread-menu-item[data-highlighted] {
+  background: var(--color-accent);
+}
+.thread-detail {
+  container-type: inline-size;
+}
+@container (max-width: 520px) {
+  .thread-header {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .thread-heading-left {
+    flex-basis: 100%;
+  }
+  .thread-heading-right {
+    margin-left: auto;
+  }
 }
 .thread-back {
   display: none;
@@ -599,11 +690,12 @@
 .message-composer {
   background: white;
   flex-shrink: 0;
+  padding: 10px 12px 12px;
 }
 .message-composer textarea {
-  min-height: 56px;
+  min-height: 52px;
   max-height: 160px;
-  resize: vertical;
+  resize: none;
   border: 0;
   border-radius: 0;
   padding: 0;
@@ -611,25 +703,43 @@
   font-size: 13px;
 }
 .composer-actions {
-  flex-wrap: wrap;
+  display: flex;
+  align-items: center;
+  gap: 5px;
   color: #77877e;
 }
 .composer-actions button {
-  padding-inline: 6px;
+  padding: 5px;
+  width: 28px;
   border-radius: 0;
-  height: 27px;
+  height: 28px;
   font-size: 11px;
   background: transparent;
 }
-.composer-actions button[data-variant="secondary"] {
-  border-bottom: 2px solid #54b684;
-  color: #304b3d;
+.composer-actions button[aria-pressed="true"] {
+  color: #927222;
+  background: #fff1c9;
+  border-radius: 4px;
 }
-.composer-actions label {
-  padding: 5px;
+.composer-attach {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.composer-attach:focus-within {
+  outline: 2px solid var(--primary);
+  border-radius: 4px;
+}
+.composer-actions .composer-template-trigger {
+  border-right: 1px solid var(--color-border);
+  margin-right: 2px;
+  width: 34px;
+  padding-right: 10px;
 }
 .composer-footer {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 .composer-footer > button {
   margin-left: auto;
@@ -759,8 +869,9 @@
   font-size: 11px;
 }
 .message-composer button[type="submit"] {
-  background: #e73776;
+  background: #f72a6b;
   color: white;
+  border-radius: 4px;
 }
 .contact-facts dt {
   color: var(--color-muted-foreground);
@@ -848,7 +959,10 @@
   .contact-panel {
     display: block;
   }
-  .contact-details-trigger {
+  .inbox-grid.details-hidden {
+    grid-template-columns: 140px 270px minmax(0, 1fr);
+  }
+  .inbox-grid.details-hidden > .contact-panel {
     display: none;
   }
 }
@@ -973,14 +1087,8 @@
     display: none;
   }
   .thread-header {
-    padding: 12px;
+    padding: 8px;
     gap: 6px;
-  }
-  .thread-header > .flex-1 {
-    flex: 1 1 calc(100% - 50px);
-  }
-  .thread-header > .customer-avatar {
-    display: none;
   }
   .thread-header h2 {
     font-size: 14px;

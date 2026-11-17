@@ -1,4 +1,5 @@
 import { test, expect, type Route } from "@playwright/test";
+import { conversationStatus } from "./chat-controls";
 
 test("stale inbox responses cannot undo close or mix selected threads and filters", async ({
   page,
@@ -129,15 +130,15 @@ test("stale inbox responses cannot undo close or mix selected threads and filter
     "Alpha thread only",
   );
   await startStale("list");
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await conversationStatus(page, "Closed");
   await expect(
-    page.getByRole("button", { name: "Reopen", exact: true }),
-  ).toBeVisible();
+    page.getByRole("combobox", { name: "Conversation status", exact: true }),
+  ).toHaveText("Closed");
   await finishStale();
   await expect(
-    page.getByRole("button", { name: "Reopen", exact: true }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Reopen", exact: true }).click();
+    page.getByRole("combobox", { name: "Conversation status", exact: true }),
+  ).toHaveText("Closed");
+  await conversationStatus(page, "Open");
   await expect(
     page.getByRole("button", { name: /Alpha Customer/ }),
   ).toBeVisible();
