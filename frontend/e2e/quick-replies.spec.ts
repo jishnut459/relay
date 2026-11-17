@@ -1,0 +1,233 @@
+import { test, expect } from "@playwright/test";
+
+test("WATI quick replies are managed in the inbox and inserted as editable drafts", async ({
+  page,
+}) => {
+  const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
+  const api = async (path: string, method = "GET", data?: unknown) => {
+    const res = await page.request.fetch(`/api/v1${path}`, {
+      method,
+      headers: { Origin: origin, "X-CSRF": "1" },
+      data,
+    });
+    expect(res.ok()).toBeTruthy();
+    const text = await res.text();
+    return text ? JSON.parse(text) : undefined;
+  };
+  const credentials = {
+    email: `quick-${Date.now()}@example.test`,
+    password: "quick-replies-test-password",
+  };
+  await api("/auth/signup", "POST", credentials);
+  await api("/auth/login", "POST", credentials);
+  const workspace = await api("/workspaces", "POST", {
+    name: "Quick response shop",
+  });
+  const base = `/workspaces/${workspace.id}`;
+  await api(base, "PATCH", {
+    business: "Support",
+    timezone: "UTC",
+    team_done: true,
+  });
+  await api(`${base}/connection`, "PUT", { mode: "fake" });
+  for (const [name, phone] of [
+    ["Aarav", "919876543211"],
+    ["Priya", "919876543212"],
+  ]) {
+    await api(`${base}/fake/inbound`, "POST", {
+      id: crypto.randomUUID(),
+      name,
+      phone,
+      body: "Hello support",
+    });
+  }
+  await expect
+    .poll(async () => (await api(`${base}/conversations`)).length)
+    .toBe(2);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: /Aarav/ }).click();
+  const reply = page.getByLabel("Reply message", { exact: true });
+  const openLibrary = () =>
+    page.getByRole("button", { name: "Quick replies", exact: true }).click();
+  await reply.fill("/");
+  await page
+    .getByRole("button", { name: "Create a quick response", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await dialog
+    .getByLabel("Name the Quick Response", { exact: true })
+    .fill("welcome");
+  await dialog
+    .getByLabel("Enter your Quick Response", { exact: true })
+    .fill("Hello {{name}}, how can we help?");
+  await page.screenshot({
+    path: "test-results/quick-response-create.png",
+    fullPage: true,
+  });
+  await page.route(`**/api/v1${base}/quick-replies`, (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ detail: "Saved response unavailable" }),
+        })
+      : route.continue(),
+  );
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Saved response unavailable",
+  );
+  await expect(
+    dialog.getByLabel("Enter your Quick Response", { exact: true }),
+  ).toHaveValue("Hello {{name}}, how can we help?");
+  await page.unroute(`**/api/v1${base}/quick-replies`);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByText("welcome", { exact: true })).toBeVisible();
+  await expect(reply).toHaveValue("/"); // Saving a response must never submit or clear the outer message form.
+  await dialog
+    .getByRole("button", { name: "Duplicate welcome", exact: true })
+    .click();
+  await dialog
+    .getByLabel("Name the Quick Response", { exact: true })
+    .fill("delivery");
+  await dialog
+    .getByLabel("Enter your Quick Response", { exact: true })
+    .fill("Delivery usually takes 3–5 days.");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Use delivery", exact: true }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: "test-results/quick-response-library.png",
+    fullPage: true,
+  });
+  await dialog.getByLabel("Search quick responses").fill("welcome");
+  await expect(
+    dialog.getByRole("button", { name: "Use delivery", exact: true }),
+  ).toHaveCount(0);
+  await dialog.getByLabel("Search quick responses").fill("");
+  await dialog
+    .getByRole("button", { name: "Edit delivery", exact: true })
+    .click();
+  await dialog
+    .getByLabel("Enter your Quick Response", { exact: true })
+    .fill("Delivery takes 2–4 days.");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    dialog.getByText("Delivery takes 2–4 days.", { exact: true }),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await dialog
+    .getByLabel("Name the Quick Response", { exact: true })
+    .fill("brochure");
+  await dialog
+    .getByLabel("Quick response attachment", { exact: true })
+    .setInputFiles({
+      name: "brochure.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n%%EOF"),
+    });
+  await expect(
+    dialog.getByRole("link", { name: "View document" }),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Use brochure", exact: true })
+    .click();
+  await expect(
+    page.getByText("Attachment ready", { exact: false }),
+  ).toBeVisible();
+  await expect(reply).toHaveValue("");
+  await page.getByRole("button", { name: "× Remove", exact: true }).click();
+  await openLibrary();
+  await dialog
+    .getByRole("button", { name: "Delete brochure", exact: true })
+    .click();
+  await dialog
+    .getByRole("button", { name: "Delete response", exact: true })
+    .click();
+  await expect(
+    dialog.getByRole("button", { name: "Use brochure", exact: true }),
+  ).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await reply.fill("Before /wel after");
+  await reply.evaluate((el: HTMLTextAreaElement) => {
+    el.setSelectionRange(11, 11);
+  });
+  await reply.press("ArrowLeft");
+  await reply.press("ArrowRight");
+  const list = page.getByRole("listbox", { name: "Quick replies" });
+  await expect(list.getByRole("option")).toHaveCount(1);
+  await page.screenshot({
+    path: "test-results/quick-response-slash.png",
+    fullPage: true,
+  });
+  await reply.press("Enter");
+  await expect(reply).toHaveValue("Before Hello Aarav, how can we help? after");
+  await expect(reply).toBeEditable();
+  await expect(reply).toBeFocused();
+  await expect(page.getByLabel("Message history")).not.toContainText(
+    "Before Hello Aarav, how can we help? after",
+  );
+  await reply.fill("Edited quick reply");
+  await page.getByRole("button", { name: "Send reply", exact: true }).click();
+  await expect(page.getByLabel("Message history")).toContainText(
+    "Edited quick reply",
+  );
+  await reply.fill("/");
+  await expect(list.getByRole("option")).toHaveCount(2);
+  await reply.press("ArrowDown");
+  await expect(reply).toHaveAttribute("aria-activedescendant", "quick-reply-1");
+  await reply.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(reply).toHaveValue("/");
+  await reply.fill("/unmatched");
+  await expect(list).toContainText("No quick replies match your search");
+  await reply.press("Escape");
+  await reply.fill("");
+  await page.getByRole("button", { name: "Priya", exact: false }).click();
+  await reply.fill("/welcome");
+  await list.getByRole("option").click();
+  await expect(reply).toHaveValue("Hello Priya, how can we help?");
+  await page.reload();
+  await page.getByRole("button", { name: /Aarav/ }).click();
+  await openLibrary();
+  await expect(dialog.getByText("welcome", { exact: true })).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Delete delivery", exact: true })
+    .click();
+  await dialog
+    .getByRole("button", { name: "Delete response", exact: true })
+    .click();
+  await expect(
+    dialog.getByRole("button", { name: "Use delivery", exact: true }),
+  ).toHaveCount(0);
+  for (const width of [768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    const bounds = await dialog.boundingBox();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+    if (width <= 600) {
+      const searchBounds = await dialog
+        .getByLabel("Search quick responses")
+        .boundingBox();
+      expect(searchBounds!.width).toBeGreaterThan(150);
+    }
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+    await page.screenshot({
+      path: `test-results/quick-response-library-${width}.png`,
+      fullPage: true,
+    });
+  }
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  const sendBounds = await page
+    .getByRole("button", { name: "Send reply", exact: true })
+    .boundingBox();
+  expect(sendBounds!.x + sendBounds!.width).toBeLessThanOrEqual(320);
+});

@@ -22,16 +22,17 @@ import {
   Zap,
   Smile,
   Moon,
+  LayoutTemplate,
 } from "lucide-react";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip } from "@/components/ui/tooltip";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { ActiveChatHeader } from "@/components/active-chat-header";
+import { QuickReplyInput } from "@/components/quick-reply-input";
 import { Popover } from "radix-ui";
 import { activityText, type AuditEvent } from "@/lib/activity";
 import {
@@ -57,6 +58,7 @@ export function Inbox({
   members,
   revision,
   connected,
+  canManageReplies,
   run,
   busy,
   toolbarAction,
@@ -66,6 +68,7 @@ export function Inbox({
   members: Member[];
   revision: number;
   connected: boolean;
+  canManageReplies: boolean;
   run: Run;
   busy: boolean;
   toolbarAction?: ReactNode;
@@ -83,6 +86,7 @@ export function Inbox({
     [body, setBody] = useState(""),
     [note, setNote] = useState(false),
     [showTemplates, setShowTemplates] = useState(false),
+    [quickRepliesOpen, setQuickRepliesOpen] = useState(false),
     [detailsVisible, setDetailsVisible] = useState(true),
     [emojiOpen, setEmojiOpen] = useState(false),
     [media, setMedia] = useState(""),
@@ -182,6 +186,7 @@ export function Inbox({
     setTag("");
     setNote(false);
     setShowTemplates(false);
+    setQuickRepliesOpen(false);
     setEmojiOpen(false);
     setAudit([]);
     setActivity([]);
@@ -952,33 +957,44 @@ export function Inbox({
                     ))}
                   </div>
                 )}
-                <Textarea
-                  ref={replyInput}
-                  readOnly={!!template && !note}
-                  aria-label={note ? "Private note" : "Reply message"}
-                  placeholder={
-                    note
-                      ? "Leave a note for your teammates…"
-                      : "Type your message here or press / key for quick replies."
-                  }
-                  value={template && !note ? templatePreview : body}
-                  onChange={(e) => setBody(e.target.value)}
-                  onKeyDown={(event) => {
-                    if (
-                      event.key === "/" &&
-                      !note &&
-                      !body.trim() &&
-                      templates.length > 0
-                    ) {
-                      event.preventDefault();
-                      setShowTemplates(true);
-                    }
+                <QuickReplyInput
+                  key={`${base}:${selected}:${note}`}
+                  base={base}
+                  inputRef={replyInput}
+                  note={note}
+                  canManage={canManageReplies}
+                  libraryOpen={quickRepliesOpen}
+                  onLibraryOpenChange={setQuickRepliesOpen}
+                  variables={{
+                    name: active?.name || "",
+                    phone: active?.phone || "",
+                    "operator.first_name": user.email.split("@")[0],
                   }}
-                  maxLength={4096}
-                  className={note ? "bg-amber-50" : ""}
+                  readOnly={!!template && !note}
+                  value={template && !note ? templatePreview : body}
+                  onChange={setBody}
+                  onInsert={(text, attachment) => {
+                    setTemplate(null);
+                    setShowTemplates(false);
+                    setBody(text);
+                    setMedia(attachment);
+                  }}
                 />
                 <div className="composer-footer flex justify-between items-center gap-3 mt-2">
                   <div className="composer-actions">
+                    <Tooltip content="Quick replies">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Quick replies"
+                        aria-expanded={quickRepliesOpen}
+                        disabled={note}
+                        onClick={() => setQuickRepliesOpen(true)}
+                      >
+                        <Zap size={17} />
+                      </Button>
+                    </Tooltip>
                     <Tooltip content="Message templates">
                       <Button
                         type="button"
@@ -990,7 +1006,7 @@ export function Inbox({
                         disabled={note || !templates.length}
                         onClick={() => setShowTemplates((visible) => !visible)}
                       >
-                        <Zap size={17} />
+                        <LayoutTemplate size={17} />
                       </Button>
                     </Tooltip>
                     <label className="composer-attach">

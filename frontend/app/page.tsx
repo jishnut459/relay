@@ -434,6 +434,7 @@ export default function Home() {
             <>
               <Inbox
                 key={wid}
+                canManageReplies={workspace.role !== "agent"}
                 base={base}
                 user={user}
                 members={members}
