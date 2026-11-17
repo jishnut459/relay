@@ -128,11 +128,45 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
   await expect(priya.locator(".conversation-unread")).toHaveCount(0);
   await page.getByRole("tab", { name: "All", exact: true }).click();
   await expect(priya.locator(".conversation-unread")).toHaveCount(0);
+  const rowNames = page.locator(".conversation-row .conversation-name");
+  await expect(rowNames).toHaveText([
+    "Aarav Sharma",
+    "Priya Menon",
+    "Rahul Patel",
+  ]);
+  await priya.click();
+  await page.getByRole("combobox", { name: "Assign agent" }).click();
+  await page.getByRole("option", { name: "You", exact: true }).click();
+  await expect(rowNames).toHaveText([
+    "Aarav Sharma",
+    "Priya Menon",
+    "Rahul Patel",
+  ]);
   await page.getByRole("button", { name: /Aarav Sharma/ }).click();
   await expect(page.getByRole("button", { name: /Aarav Sharma/ })).toHaveClass(
     /active/,
   );
   await expect(priya).not.toHaveClass(/active/);
+  await api(`${base}/fake/inbound`, "POST", {
+    id: crypto.randomUUID(),
+    name: "Priya Menon",
+    phone: "919876543211",
+    body: "Fresh customer reply",
+  });
+  await expect(rowNames).toHaveText([
+    "Priya Menon",
+    "Aarav Sharma",
+    "Rahul Patel",
+  ]);
+  await api(`${path}/messages`, "POST", {
+    body: "New agent reply",
+    client_key: crypto.randomUUID(),
+  });
+  await expect(rowNames).toHaveText([
+    "Aarav Sharma",
+    "Priya Menon",
+    "Rahul Patel",
+  ]);
   const history = page.getByLabel("Message history");
   await expect(history.locator(".timeline-activity")).toContainText([
     `Conversation assigned to ${credentials.email}`,
@@ -179,7 +213,7 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
     expect(Math.round(inbox!.y + inbox!.height)).toBe(900);
     const composer = await page.locator(".message-composer").boundingBox();
     expect(composer!.y + composer!.height).toBeLessThanOrEqual(900);
-    expect(composer!.height).toBeGreaterThan(150);
+    expect(composer!.height).toBeGreaterThan(100);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

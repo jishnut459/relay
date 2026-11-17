@@ -388,6 +388,9 @@ test("order update template values preview and delivery", async ({ page }) => {
   await page.getByLabel("Customer name").fill("Template Customer");
   await page.getByRole("button", { name: "Receive message" }).click();
   await page.getByRole("button", { name: /Template Customer/ }).click();
+  await page
+    .getByRole("button", { name: "Message templates", exact: true })
+    .click();
   await page.getByRole("combobox", { name: "Approved template" }).click();
   await page.getByRole("option", { name: /^order_update \(en_US\)/ }).click();
   await expect(page.getByRole("button", { name: "Send reply" })).toBeDisabled();

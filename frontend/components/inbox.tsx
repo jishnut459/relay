@@ -20,6 +20,9 @@ import {
   ContactRound,
   MessageCircle,
   CircleCheck,
+  Headset,
+  Bot,
+  LayoutTemplate,
 } from "lucide-react";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -77,6 +80,7 @@ export function Inbox({
     [loadingMessages, setLoadingMessages] = useState(false),
     [body, setBody] = useState(""),
     [note, setNote] = useState(false),
+    [showTemplates, setShowTemplates] = useState(false),
     [media, setMedia] = useState(""),
     [hasMore, setHasMore] = useState(false),
     [hasMoreConversations, setHasMoreConversations] = useState(false),
@@ -172,6 +176,7 @@ export function Inbox({
     setTemplate(null);
     setTag("");
     setNote(false);
+    setShowTemplates(false);
     setAudit([]);
     setActivity([]);
     setLoadError("");
@@ -515,15 +520,23 @@ export function Inbox({
                 <div className="min-w-0 flex-1">
                   <div className="flex justify-between items-center gap-2">
                     <span className="conversation-name truncate">{c.name}</span>
-                    <time className="conversation-time" dateTime={c.updated_at}>
-                      {new Date(c.updated_at).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </time>
+                    <span className="conversation-agent">
+                      {c.human ? <Headset size={11} /> : <Bot size={11} />}
+                      {members.find((m) => m.id === c.assigned_to)?.email ||
+                        (c.human ? "Unassigned" : "Bot")}
+                    </span>
                   </div>
                   <div className="conversation-preview-row">
-                    <p className="conversation-preview truncate">{c.preview}</p>
+                    <p className="conversation-preview truncate">
+                      {c.last_message_direction === "outbound" &&
+                        c.last_message_state === "read" && (
+                          <CheckCheck
+                            size={12}
+                            className="inline mr-1 text-sky-500"
+                          />
+                        )}
+                      {c.preview}
+                    </p>
                     {c.unread > 0 && (
                       <span
                         className="conversation-unread"
@@ -533,12 +546,21 @@ export function Inbox({
                       </span>
                     )}
                   </div>
-                  <div className="conversation-assignee">
-                    <span>
-                      <UserRound size={11} className="inline mr-1" />
-                      {members.find((m) => m.id === c.assigned_to)?.email ||
-                        (c.human ? "Unassigned" : "Automation")}
+                  <div className="conversation-row-footer">
+                    <span className={`conversation-status ${c.status}`}>
+                      {c.status === "closed" ? "Closed" : "Open"}
                     </span>
+                    <time
+                      className="conversation-time"
+                      dateTime={c.last_message_at || undefined}
+                    >
+                      {c.last_message_at
+                        ? new Date(c.last_message_at).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })
+                        : "—"}
+                    </time>
                   </div>
                 </div>
               </button>
@@ -899,7 +921,7 @@ export function Inbox({
                             Attachment
                           </a>
                         )}
-                        <div className="flex items-center justify-end gap-2 mt-2 text-[10px] text-muted-foreground">
+                        <div className="message-meta flex items-center justify-end gap-2 mt-2 text-[10px] text-muted-foreground">
                           <time>
                             {new Date(m.created_at).toLocaleTimeString([], {
                               hour: "2-digit",
@@ -959,54 +981,6 @@ export function Inbox({
             <div
               className={`message-composer p-4 border-t ${note ? "note-mode" : ""}`}
             >
-              <div className="flex gap-2 mb-3">
-                <Button
-                  variant={note ? "ghost" : "secondary"}
-                  size="sm"
-                  onClick={() => setNote(false)}
-                >
-                  Reply
-                </Button>
-                <Button
-                  variant={note ? "secondary" : "ghost"}
-                  size="sm"
-                  onClick={() => {
-                    setNote(true);
-                    setTemplate(null);
-                    setBody("");
-                  }}
-                >
-                  <StickyNote size={13} />
-                  Private note
-                </Button>
-                <label className="ml-auto text-xs flex gap-2 items-center cursor-pointer text-muted-foreground">
-                  <Paperclip size={15} />
-                  <span className="hidden sm:inline">Attach</span>
-                  <input
-                    aria-label="Attach file"
-                    type="file"
-                    className="sr-only"
-                    accept="image/png,image/jpeg,application/pdf"
-                    disabled={busy}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f)
-                        run(async () => {
-                          const res = await fetch(`/api/v1${base}/media`, {
-                            method: "POST",
-                            headers: { "Content-Type": f.type, "X-CSRF": "1" },
-                            body: f,
-                          });
-                          if (!res.ok)
-                            throw new Error((await res.json()).detail);
-                          const uploaded = await res.json();
-                          if (currentSelection(base, selected))
-                            setMedia(uploaded.id);
-                        });
-                    }}
-                  />
-                </label>
-              </div>
               {media && (
                 <div className="mb-2 text-xs text-primary">
                   Attachment ready{" "}
@@ -1037,7 +1011,7 @@ export function Inbox({
                   });
                 }}
               >
-                {!note && templates.length > 0 && (
+                {!note && templates.length > 0 && showTemplates && (
                   <Select
                     aria-label="Approved template"
                     className="mb-3 w-full text-xs"
@@ -1097,25 +1071,85 @@ export function Inbox({
                   placeholder={
                     note
                       ? "Leave a note for your teammates…"
-                      : "Write a thoughtful reply…"
+                      : "Type your message here…"
                   }
                   value={template && !note ? templatePreview : body}
                   onChange={(e) => setBody(e.target.value)}
                   maxLength={4096}
                   className={note ? "bg-amber-50" : ""}
                 />
-                <div className="flex justify-between items-center gap-3 mt-3">
-                  <p className="text-[10px] text-muted-foreground">
-                    {!connected && !note
-                      ? "WhatsApp is disconnected"
-                      : note
-                        ? "Only your team can see this"
-                        : messages.some((m) => m.state === "uncertain")
-                          ? "Resolve the earlier uncertain delivery before sending another reply."
-                          : template
-                            ? "Preview your approved template before sending."
-                            : "Free-form replies are available within 24 hours of the last customer message."}
-                  </p>
+                <div className="composer-footer flex justify-between items-center gap-3 mt-2">
+                  <div className="composer-actions flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant={note ? "ghost" : "secondary"}
+                      size="sm"
+                      onClick={() => setNote(false)}
+                    >
+                      Reply
+                    </Button>
+                    <Button
+                      type="button"
+                      aria-label="Private note"
+                      variant={note ? "secondary" : "ghost"}
+                      size="sm"
+                      onClick={() => {
+                        setNote(true);
+                        setTemplate(null);
+                        setBody("");
+                      }}
+                    >
+                      <StickyNote size={13} />
+                      Notes
+                    </Button>
+                    {!note && templates.length > 0 && (
+                      <Tooltip content="Message templates">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Message templates"
+                          aria-expanded={showTemplates}
+                          onClick={() =>
+                            setShowTemplates((visible) => !visible)
+                          }
+                        >
+                          <LayoutTemplate size={16} />
+                        </Button>
+                      </Tooltip>
+                    )}
+                    <label className="ml-auto text-xs flex gap-2 items-center cursor-pointer text-muted-foreground">
+                      <Paperclip size={15} />
+
+                      <input
+                        aria-label="Attach file"
+                        type="file"
+                        className="sr-only"
+                        accept="image/png,image/jpeg,application/pdf"
+                        disabled={busy}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f)
+                            run(async () => {
+                              const res = await fetch(`/api/v1${base}/media`, {
+                                method: "POST",
+                                headers: {
+                                  "Content-Type": f.type,
+                                  "X-CSRF": "1",
+                                },
+                                body: f,
+                              });
+                              if (!res.ok)
+                                throw new Error((await res.json()).detail);
+                              const uploaded = await res.json();
+                              if (currentSelection(base, selected))
+                                setMedia(uploaded.id);
+                            });
+                        }}
+                      />
+                    </label>
+                  </div>
+
                   <Button
                     type="submit"
                     disabled={
@@ -1135,6 +1169,17 @@ export function Inbox({
                     <Send size={13} />
                   </Button>
                 </div>
+                <p className="composer-hint text-[10px] text-muted-foreground mt-2">
+                  {!connected && !note
+                    ? "WhatsApp is disconnected"
+                    : note
+                      ? "Only your team can see this"
+                      : messages.some((m) => m.state === "uncertain")
+                        ? "Resolve the earlier uncertain delivery before sending another reply."
+                        : template
+                          ? "Preview your approved template before sending."
+                          : "Free-form replies are available within 24 hours of the last customer message."}
+                </p>
               </form>
             </div>
           </>
@@ -1299,10 +1344,12 @@ function ContactDetails({
           </dd>
           <dt>Last message</dt>
           <dd>
-            {new Date(c.last_inbound).toLocaleDateString(undefined, {
-              month: "short",
-              day: "numeric",
-            })}
+            {c.last_message_at
+              ? new Date(c.last_message_at).toLocaleDateString(undefined, {
+                  month: "short",
+                  day: "numeric",
+                })
+              : "No messages yet"}
           </dd>
         </dl>
       </details>

@@ -1165,8 +1165,8 @@
     "/api/v1/workspaces/{workspace}/conversations": {
       "get": {
         "operationId": "conversations",
-        "summary": "List conversations ordered newest first",
-        "description": "Use the final returned ID as before; fewer than limit means no next page. Cursors are workspace scoped.",
+        "summary": "List conversations by latest message first",
+        "description": "Sort by the latest inbound/outbound message arrival position, descending. Notes, read receipts, assignment, tags, status and delivery updates do not reorder chats or change the last-message timestamp/preview. Use the final returned ID as before; fewer than limit means no next page. Cursors and latest-message lookups are workspace scoped. Refresh the first page when new messages arrive.",
         "security": [
           {
             "session": []
@@ -2734,6 +2734,30 @@
             "type": "string",
             "format": "date-time"
           },
+          "last_message_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_message_direction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "inbound",
+              "outbound",
+              null
+            ]
+          },
+          "last_message_state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "preview": {
             "type": "string"
           }
@@ -2749,6 +2773,9 @@
           "tags",
           "last_inbound",
           "updated_at",
+          "last_message_at",
+          "last_message_direction",
+          "last_message_state",
           "preview"
         ]
       },

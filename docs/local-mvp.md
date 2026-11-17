@@ -28,6 +28,11 @@ and collapsible contact-info, attributes, tags and private-note sections. Use
 pills to change the view. Assignment filters remain available on smaller screens,
 where **Contact details** opens the customer sections. Lists and history scroll
 independently. Outgoing messages use a soft pink tint; private notes stay yellow.
+Chats are ordered by the latest inbound or outbound message, including replies
+and bot messages. Opening a chat, assignment, tags, status changes, private notes
+and delivery receipts do not move it. Row previews and timestamps use the same
+latest message. Pagination follows that message order and stays tenant scoped.
+The compact reply box keeps templates behind **Message templates** in its toolbar.
 The selected chat has a soft full-row highlight. Unread chats show a green
 timestamp and numbered badge (capped visually at 99+); opening a chat marks it
 read and clears the badge after the server confirms the update.
