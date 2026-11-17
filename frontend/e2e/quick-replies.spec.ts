@@ -99,6 +99,21 @@ test("WATI quick replies are managed in the inbox and inserted as editable draft
   await expect(
     dialog.getByRole("button", { name: "Use delivery", exact: true }),
   ).toBeVisible();
+  const sort = dialog.getByRole("combobox", { name: "Sort quick responses" });
+  await sort.click();
+  await page.getByRole("option", { name: "Name", exact: true }).click();
+  await expect(sort).toHaveText("Name");
+  await sort.click();
+  await page.getByRole("option", { name: "Most Used", exact: true }).click();
+  await expect(sort).toHaveText("Most Used");
+  const controlBounds = await Promise.all(
+    [
+      sort,
+      dialog.getByLabel("Search quick responses"),
+      dialog.getByRole("button", { name: "Create", exact: true }),
+    ].map((control) => control.boundingBox()),
+  );
+  expect(new Set(controlBounds.map((bounds) => bounds!.height)).size).toBe(1);
   await page.screenshot({
     path: "test-results/quick-response-library.png",
     fullPage: true,
@@ -230,4 +245,45 @@ test("WATI quick replies are managed in the inbox and inserted as editable draft
     .getByRole("button", { name: "Send reply", exact: true })
     .boundingBox();
   expect(sendBounds!.x + sendBounds!.width).toBeLessThanOrEqual(320);
+  for (let index = 0; index < 7; index++) {
+    await api(`${base}/quick-replies`, "POST", {
+      name: `Response ${index} with a longer name`,
+      body: "Hello {{name}}, this is a longer preview to check that suggestions stay inside the composer.",
+      media_id: "",
+    });
+  }
+  // Reopening refreshes the workspace library before exercising its slash list.
+  await openLibrary();
+  await expect(dialog.getByRole("button", { name: /^Use / })).toHaveCount(8);
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  for (const width of [1440, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await reply.fill("");
+    await reply.fill("/");
+    await expect(list.getByRole("option")).toHaveCount(8);
+    const listBounds = await list.boundingBox();
+    const inputBounds = await reply.boundingBox();
+    expect(listBounds!.x).toBeGreaterThanOrEqual(0);
+    expect(listBounds!.x + listBounds!.width).toBeLessThanOrEqual(width);
+    expect(listBounds!.width).toBeCloseTo(inputBounds!.width, 0);
+    expect(listBounds!.y + listBounds!.height).toBeLessThan(inputBounds!.y);
+    expect(
+      await list.evaluate((el) => el.scrollHeight > el.clientHeight),
+    ).toBeTruthy();
+    expect(
+      await list.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBeTruthy();
+    await reply.press("ArrowUp");
+    await expect(reply).toHaveAttribute(
+      "aria-activedescendant",
+      "quick-reply-7",
+    );
+    await expect(list.getByRole("option").last()).toBeInViewport();
+    await page.screenshot({
+      path: `test-results/quick-response-slash-${width}.png`,
+      fullPage: true,
+    });
+    await reply.press("Escape");
+    await expect(list).toHaveCount(0);
+  }
 });

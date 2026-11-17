@@ -46,7 +46,9 @@ Escape dismisses the list. Selecting a response never sends it. Surrounding text
 is preserved; a library-card selection replaces the draft and attachment.
 The lightning **Quick replies** button opens the shared response library in the
 inbox, with Most Used/name sorting and search. Owners/admins can create, duplicate,
-edit and delete responses; agents can use them. The create/edit form supports text
+edit and delete responses; agents can use them. The scrollable suggestion list
+stays aligned to the composer on desktop and phones. The library uses the shared
+sort, search and button controls. The create/edit form supports text
 and workspace-owned PNG/JPEG/PDF attachments up to 5 MiB. Video is not supported.
 Names are unique within a workspace, ignoring case. Most Used counts insertions,
 not deliveries. `{{name}}`, `{{phone}}` and `{{operator.first_name}}` are substituted
