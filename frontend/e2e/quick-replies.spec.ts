@@ -209,6 +209,12 @@ test("WATI quick replies are managed in the inbox and inserted as editable draft
     const bounds = await dialog.boundingBox();
     expect(bounds!.x).toBeGreaterThanOrEqual(0);
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+    if (width <= 600) {
+      const searchBounds = await dialog
+        .getByLabel("Search quick responses")
+        .boundingBox();
+      expect(searchBounds!.width).toBeGreaterThan(150);
+    }
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -219,4 +225,9 @@ test("WATI quick replies are managed in the inbox and inserted as editable draft
       fullPage: true,
     });
   }
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  const sendBounds = await page
+    .getByRole("button", { name: "Send reply", exact: true })
+    .boundingBox();
+  expect(sendBounds!.x + sendBounds!.width).toBeLessThanOrEqual(320);
 });
