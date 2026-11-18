@@ -1,11 +1,12 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
 
 async function setup(page: Page, notes = 0) {
+  const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
   const api = async (path: string, method = "GET", data?: unknown) => {
     const response = await page.request.fetch(`/api/v1${path}`, {
       method,
       data,
-      headers: { Origin: "http://localhost:3000", "X-CSRF": "1" },
+      headers: { Origin: origin, "X-CSRF": "1" },
     });
     expect(response.ok(), `${method} ${path}`).toBeTruthy();
     const text = await response.text();
