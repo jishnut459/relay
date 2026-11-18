@@ -52,6 +52,7 @@ import { Inbox } from "@/components/inbox";
 import { Automation } from "@/components/automation";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { MetaPreparation } from "@/components/meta-preparation";
+import { InboxDialogContent } from "@/components/inbox-dialog";
 
 type Run = (fn: () => Promise<void>) => Promise<void>;
 function notifySessionChange() {
@@ -165,7 +166,7 @@ export default function Home() {
   if (!user) return <Auth onAuth={setUser} />;
   return (
     <div
-      className={`workspace-shell ${sidebarExpanded ? "sidebar-expanded" : "sidebar-collapsed"}`}
+      className={`workspace-shell ${view === "inbox" && workspace ? "inbox-active" : ""} ${sidebarExpanded ? "sidebar-expanded" : "sidebar-collapsed"}`}
     >
       <WorkspaceHeader
         user={user}
@@ -174,6 +175,11 @@ export default function Home() {
         connected={connection?.status === "connected"}
         simulated={connection?.mode === "fake"}
         busy={busy}
+        onExpandNavigation={
+          view === "inbox" && !sidebarExpanded
+            ? () => setSidebarExpanded(true)
+            : undefined
+        }
         onSettings={() => navigate("settings")}
         onInbox={() => navigate("inbox")}
         onSignOut={() =>
@@ -749,14 +755,27 @@ function FakeMessage({
   busy: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [error, setError] = useState("");
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline" size="icon-sm" aria-label="Simulate message">
-          <Plus size={15} />
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
+    <Dialog
+      open={open}
+      onOpenChange={(value) => {
+        setOpen(value);
+        setError("");
+      }}
+    >
+      <Tooltip content="Simulate message" side="bottom" disabled={open}>
+        <DialogTrigger asChild>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="Simulate message"
+          >
+            <Plus size={15} />
+          </Button>
+        </DialogTrigger>
+      </Tooltip>
+      <InboxDialogContent>
         <DialogHeader>
           <DialogTitle>A message from your customer</DialogTitle>
           <DialogDescription>
@@ -764,78 +783,96 @@ function FakeMessage({
           </DialogDescription>
         </DialogHeader>
         <form
-          className="space-y-4"
+          className="inbox-dialog-form"
           onSubmit={(e) => {
             e.preventDefault();
             const d = new FormData(e.currentTarget);
+            setError("");
             run(async () => {
-              let mediaID = "";
-              const file = d.get("attachment");
-              if (file instanceof File && file.size > 0) {
-                const uploaded = await fetch(`/api/v1${base}/media`, {
-                  method: "POST",
-                  headers: { "Content-Type": file.type, "X-CSRF": "1" },
-                  body: file,
+              try {
+                let mediaID = "";
+                const file = d.get("attachment");
+                if (file instanceof File && file.size > 0) {
+                  const uploaded = await fetch(`/api/v1${base}/media`, {
+                    method: "POST",
+                    headers: { "Content-Type": file.type, "X-CSRF": "1" },
+                    body: file,
+                  });
+                  if (!uploaded.ok)
+                    throw new Error((await uploaded.json()).detail);
+                  mediaID = (await uploaded.json()).id;
+                }
+                await api(`${base}/fake/inbound`, "POST", {
+                  id: crypto.randomUUID(),
+                  name: d.get("name"),
+                  phone: d.get("phone"),
+                  body: d.get("body"),
+                  media_id: mediaID,
                 });
-                if (!uploaded.ok)
-                  throw new Error((await uploaded.json()).detail);
-                mediaID = (await uploaded.json()).id;
+                setOpen(false);
+              } catch (e) {
+                setError(
+                  e instanceof Error
+                    ? e.message
+                    : "Could not receive the simulated message. Try again.",
+                );
               }
-              await api(`${base}/fake/inbound`, "POST", {
-                id: crypto.randomUUID(),
-                name: d.get("name"),
-                phone: d.get("phone"),
-                body: d.get("body"),
-                media_id: mediaID,
-              });
-              setOpen(false);
             });
           }}
         >
-          <label className="block space-y-2">
-            Customer name
-            <Input
-              name="name"
-              defaultValue="Aarav Sharma"
-              required
-              maxLength={120}
-            />
-          </label>
-          <label className="block space-y-2">
-            Phone number
-            <Input
-              name="phone"
-              defaultValue="919876543210"
-              pattern="[0-9]+"
-              required
-              maxLength={40}
-            />
-          </label>
-          <label className="block space-y-2">
-            Message
-            <Textarea
-              name="body"
-              aria-label="Message"
-              defaultValue="Hi! I’d like to know more about your services."
-              required
-              maxLength={4096}
-            />
-          </label>
-          <label className="block space-y-2">
-            Customer attachment (optional)
-            <Input
-              name="attachment"
-              type="file"
-              accept="image/png,image/jpeg,application/pdf"
-              disabled={busy}
-            />
-            <span className="text-xs text-muted-foreground">
-              PNG, JPEG or PDF, up to 5 MiB.
-            </span>
-          </label>
-          <Button disabled={busy}>Receive message</Button>
+          <div className="inbox-dialog-body space-y-4">
+            <label className="block space-y-2">
+              Customer name
+              <Input
+                name="name"
+                defaultValue="Aarav Sharma"
+                required
+                maxLength={120}
+              />
+            </label>
+            <label className="block space-y-2">
+              Phone number
+              <Input
+                name="phone"
+                defaultValue="919876543210"
+                pattern="[0-9]+"
+                required
+                maxLength={40}
+              />
+            </label>
+            <label className="block space-y-2">
+              Message
+              <Textarea
+                name="body"
+                aria-label="Message"
+                defaultValue="Hi! I’d like to know more about your services."
+                required
+                maxLength={4096}
+              />
+            </label>
+            <label className="block space-y-2">
+              Customer attachment (optional)
+              <Input
+                name="attachment"
+                type="file"
+                accept="image/png,image/jpeg,application/pdf"
+                disabled={busy}
+              />
+              <span className="text-xs text-muted-foreground">
+                PNG, JPEG or PDF, up to 5 MiB.
+              </span>
+            </label>
+          </div>
+          {error && (
+            <p role="alert" className="text-sm text-red-800">
+              {error}
+            </p>
+          )}
+          <Button disabled={busy}>
+            {busy ? "Receiving…" : "Receive message"}
+          </Button>
         </form>
-      </DialogContent>
+      </InboxDialogContent>
     </Dialog>
   );
 }

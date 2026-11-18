@@ -16,12 +16,12 @@ import { Select, SelectItem } from "@/components/ui/select";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { replyWindow } from "@/lib/reply-window";
+import { InboxDialogContent } from "@/components/inbox-dialog";
 import { activityText, type AuditEvent } from "@/lib/activity";
 import type { Conversation, Member, User } from "@/lib/api";
 
@@ -278,25 +278,25 @@ export function ActiveChatHeader({
         </div>
       </header>
       <Dialog open={contactOpen} onOpenChange={setContactOpen}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+        <InboxDialogContent>
           <DialogHeader>
             <DialogTitle>Contact details</DialogTitle>
             <DialogDescription>
               Customer and conversation overview.
             </DialogDescription>
           </DialogHeader>
-          {contactDetails}
-        </DialogContent>
+          <div className="inbox-dialog-body">{contactDetails}</div>
+        </InboxDialogContent>
       </Dialog>
       <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
-        <DialogContent>
+        <InboxDialogContent>
           <DialogHeader>
             <DialogTitle>Conversation history</DialogTitle>
             <DialogDescription>
               Assignment, status and message activity.
             </DialogDescription>
           </DialogHeader>
-          <div className="max-h-96 overflow-auto space-y-3">
+          <div className="inbox-dialog-body space-y-3">
             {history.map((event) => (
               <div key={event.id} className="text-xs border-b pb-3">
                 <p className="break-all">
@@ -308,7 +308,7 @@ export function ActiveChatHeader({
               </div>
             ))}
           </div>
-        </DialogContent>
+        </InboxDialogContent>
       </Dialog>
     </>
   );

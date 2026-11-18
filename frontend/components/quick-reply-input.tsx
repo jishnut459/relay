@@ -34,6 +34,7 @@ import {
   DialogContent,
   DialogTitle,
   DialogDescription,
+  DialogClose,
 } from "@/components/ui/dialog";
 
 type Draft = {
@@ -85,6 +86,8 @@ export function QuickReplyInput({
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("used");
   const [draft, setDraft] = useState<Draft | null>(null);
+  const draftOriginal = useRef<Draft | null>(null);
+  const [savedDrafts, setSavedDrafts] = useState<Record<string, Draft>>({});
   const [deleting, setDeleting] = useState<QuickReply | null>(null);
   const [saving, setSaving] = useState(false);
   const alive = useRef(false);
@@ -131,18 +134,40 @@ export function QuickReplyInput({
   }
   function edit(next: Draft) {
     formGeneration.current++;
-    setDraft(next);
+    draftOriginal.current = next.id
+      ? replies.find((reply) => reply.id === next.id) || next
+      : empty;
+    setDraft(savedDrafts[next.id || "new"] || next);
     setError("");
     setDeleting(null);
   }
   function close(open: boolean) {
     if (saving) return;
+    rememberDraft();
     formGeneration.current++;
     setDraft(null);
     setDeleting(null);
     setError("");
     setSearch("");
     onLibraryOpenChange(open);
+  }
+  function rememberDraft() {
+    if (
+      draft &&
+      (draft.name || draft.body || draft.media_id) &&
+      (draft.name !== draftOriginal.current?.name ||
+        draft.body !== draftOriginal.current?.body ||
+        draft.media_id !== draftOriginal.current?.media_id)
+    )
+      setSavedDrafts((rows) => ({ ...rows, [draft.id || "new"]: draft }));
+    else if (draft) forgetDraft(draft.id || "new");
+  }
+  function forgetDraft(key: string) {
+    setSavedDrafts((rows) => {
+      const next = { ...rows };
+      delete next[key];
+      return next;
+    });
   }
   function pick(reply: QuickReply, fromSlash: boolean) {
     const rendered = renderQuickReply(reply.body, variables);
@@ -192,6 +217,7 @@ export function QuickReplyInput({
         { name: draft.name, body: draft.body, media_id: draft.media_id },
       );
       if (alive.current) {
+        forgetDraft(draft.id || "new");
         setDraft(null);
         setRefresh((v) => v + 1);
       }
@@ -208,6 +234,7 @@ export function QuickReplyInput({
     try {
       await api(`${base}/quick-replies/${deleting.id}`, "DELETE");
       if (alive.current) {
+        forgetDraft(deleting.id);
         setDeleting(null);
         setRefresh((v) => v + 1);
       }
@@ -266,6 +293,7 @@ export function QuickReplyInput({
                   onPointerMove={() => setActive(index)}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pick(reply, true)}
+                  title={`/${reply.name} — ${reply.body || "Attachment"}`}
                 >
                   <span className="quick-reply-name">/{reply.name}</span>
                   <span className="quick-reply-separator" aria-hidden="true">
@@ -373,19 +401,34 @@ export function QuickReplyInput({
       <Dialog open={libraryOpen} onOpenChange={close}>
         <DialogContent
           className="quick-response-dialog"
+          showCloseButton={false}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             inputRef.current?.focus();
           }}
         >
           <div className="quick-response-header">
-            <DialogTitle>
-              {draft
-                ? draft.id
-                  ? "Edit quick response"
-                  : "Create a new quick response"
-                : "Use a Quick Response"}
-            </DialogTitle>
+            <div className="quick-response-heading">
+              <DialogTitle>
+                {draft
+                  ? draft.id
+                    ? "Edit quick response"
+                    : "Create a new quick response"
+                  : "Use a Quick Response"}
+              </DialogTitle>
+              <DialogClose asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="quick-response-close"
+                  aria-label="Close"
+                  disabled={saving}
+                >
+                  <X size={18} />
+                </Button>
+              </DialogClose>
+            </div>
             {!draft && !deleting && (
               <div className="quick-response-tools">
                 <Select
@@ -455,147 +498,154 @@ export function QuickReplyInput({
                 void save();
               }}
             >
-              <label>
-                Name the Quick Response
-                <Input
-                  autoFocus
-                  aria-label="Name the Quick Response"
-                  required
-                  maxLength={120}
-                  value={draft.name}
-                  disabled={saving}
-                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                />
-              </label>
-              <label>
-                Enter your Quick Response
-                <Textarea
-                  ref={formBody}
-                  aria-label="Enter your Quick Response"
-                  value={draft.body}
-                  maxLength={4096}
-                  disabled={saving}
-                  onChange={(e) => setDraft({ ...draft, body: e.target.value })}
-                />
-              </label>
-              <div className="quick-response-attachments">
-                <label className="quick-response-upload">
-                  <Upload size={16} /> Add Image/Doc
-                  <input
-                    type="file"
-                    aria-label="Quick response attachment"
-                    accept="image/png,image/jpeg,application/pdf"
+              <div className="quick-response-fields">
+                <label>
+                  Name the Quick Response
+                  <Input
+                    autoFocus
+                    aria-label="Name the Quick Response"
+                    required
+                    maxLength={120}
+                    value={draft.name}
                     disabled={saving}
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (!file) return;
-                      if (file.size > 5 * 1024 * 1024) {
-                        setError("Attachment must be at most 5 MiB");
-                        return;
-                      }
-                      const generation = formGeneration.current;
-                      setSaving(true);
-                      setError("");
-                      try {
-                        const response = await fetch(`/api/v1${base}/media`, {
-                          method: "POST",
-                          headers: { "X-CSRF": "1" },
-                          body: file,
-                        });
-                        const data = await response.json();
-                        if (!response.ok)
-                          throw new Error(data.detail || "Upload failed");
-                        if (
-                          alive.current &&
-                          generation === formGeneration.current
-                        )
-                          setDraft((current) =>
-                            current
-                              ? {
-                                  ...current,
-                                  media_id: data.id,
-                                  content_type: data.content_type,
-                                }
-                              : null,
-                          );
-                      } catch (e) {
-                        if (
-                          alive.current &&
-                          generation === formGeneration.current
-                        )
-                          setError((e as Error).message);
-                      } finally {
-                        if (alive.current) setSaving(false);
-                      }
-                    }}
+                    onChange={(e) =>
+                      setDraft({ ...draft, name: e.target.value })
+                    }
                   />
                 </label>
-                <div className="quick-response-variables">
-                  {[
-                    ["Name", "name"],
-                    ["Phone", "phone"],
-                    ["Operator name", "operator.first_name"],
-                  ].map(([label, token]) => (
-                    <button
-                      key={token}
-                      type="button"
-                      disabled={saving}
-                      onClick={() => {
-                        const input = formBody.current;
-                        const start =
-                          input?.selectionStart ?? draft.body.length;
-                        const end = input?.selectionEnd ?? start;
-                        const text = `{{${token}}}`;
-                        setDraft({
-                          ...draft,
-                          body:
-                            draft.body.slice(0, start) +
-                            text +
-                            draft.body.slice(end),
-                        });
-                        requestAnimationFrame(() => {
-                          input?.focus();
-                          input?.setSelectionRange(
-                            start + text.length,
-                            start + text.length,
-                          );
-                        });
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {draft.media_id && (
-                <div className="quick-response-attached">
-                  {attachment(draft)}
-                  <button
-                    type="button"
-                    aria-label="Remove quick response attachment"
+                <label>
+                  Enter your Quick Response
+                  <Textarea
+                    ref={formBody}
+                    aria-label="Enter your Quick Response"
+                    value={draft.body}
+                    maxLength={4096}
                     disabled={saving}
-                    onClick={() =>
-                      setDraft({ ...draft, media_id: "", content_type: "" })
+                    onChange={(e) =>
+                      setDraft({ ...draft, body: e.target.value })
                     }
-                  >
-                    <X size={16} /> Remove
-                  </button>
+                  />
+                </label>
+                <div className="quick-response-attachments">
+                  <label className="quick-response-upload">
+                    <Upload size={16} /> Add Image/Doc
+                    <input
+                      type="file"
+                      aria-label="Quick response attachment"
+                      accept="image/png,image/jpeg,application/pdf"
+                      disabled={saving}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        if (file.size > 5 * 1024 * 1024) {
+                          setError("Attachment must be at most 5 MiB");
+                          return;
+                        }
+                        const generation = formGeneration.current;
+                        setSaving(true);
+                        setError("");
+                        try {
+                          const response = await fetch(`/api/v1${base}/media`, {
+                            method: "POST",
+                            headers: { "X-CSRF": "1" },
+                            body: file,
+                          });
+                          const data = await response.json();
+                          if (!response.ok)
+                            throw new Error(data.detail || "Upload failed");
+                          if (
+                            alive.current &&
+                            generation === formGeneration.current
+                          )
+                            setDraft((current) =>
+                              current
+                                ? {
+                                    ...current,
+                                    media_id: data.id,
+                                    content_type: data.content_type,
+                                  }
+                                : null,
+                            );
+                        } catch (e) {
+                          if (
+                            alive.current &&
+                            generation === formGeneration.current
+                          )
+                            setError((e as Error).message);
+                        } finally {
+                          if (alive.current) setSaving(false);
+                        }
+                      }}
+                    />
+                  </label>
+                  <div className="quick-response-variables">
+                    {[
+                      ["Name", "name"],
+                      ["Phone", "phone"],
+                      ["Operator name", "operator.first_name"],
+                    ].map(([label, token]) => (
+                      <button
+                        key={token}
+                        type="button"
+                        disabled={saving}
+                        onClick={() => {
+                          const input = formBody.current;
+                          const start =
+                            input?.selectionStart ?? draft.body.length;
+                          const end = input?.selectionEnd ?? start;
+                          const text = `{{${token}}}`;
+                          setDraft({
+                            ...draft,
+                            body:
+                              draft.body.slice(0, start) +
+                              text +
+                              draft.body.slice(end),
+                          });
+                          requestAnimationFrame(() => {
+                            input?.focus();
+                            input?.setSelectionRange(
+                              start + text.length,
+                              start + text.length,
+                            );
+                          });
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              )}
-              <div className="quick-response-form-footer">
-                <div>
+                {draft.media_id && (
+                  <div className="quick-response-attached">
+                    {attachment(draft)}
+                    <button
+                      type="button"
+                      aria-label="Remove quick response attachment"
+                      disabled={saving}
+                      onClick={() =>
+                        setDraft({ ...draft, media_id: "", content_type: "" })
+                      }
+                    >
+                      <X size={16} /> Remove
+                    </button>
+                  </div>
+                )}
+                <div className="quick-response-guidance">
                   <p>Tip: Type {"{{name}}"} to insert the recipient’s name.</p>
                   <small>
                     PNG, JPEG or PDF, up to 5 MiB. Operator name uses the part
                     of your email before @.
                   </small>
                 </div>
+              </div>
+              <div className="quick-response-form-footer">
                 <Button
                   type="button"
                   variant="outline"
                   disabled={saving}
                   onClick={() => {
+                    rememberDraft();
                     formGeneration.current++;
                     setDraft(null);
                     setError("");
@@ -610,6 +660,27 @@ export function QuickReplyInput({
             </form>
           ) : (
             <div className="quick-response-library">
+              {Object.values(savedDrafts).map((saved) => (
+                <div className="quick-response-resume" key={saved.id || "new"}>
+                  <span>Unsaved: {saved.name || "New response"}</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => edit(saved)}
+                  >
+                    Resume draft
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => forgetDraft(saved.id || "new")}
+                  >
+                    Discard draft
+                  </Button>
+                </div>
+              ))}
               {loading ? (
                 <p role="status">Loading quick responses…</p>
               ) : cards.length ? (
@@ -617,7 +688,11 @@ export function QuickReplyInput({
                   {cards.map((reply) => (
                     <article key={reply.id} className="quick-response-card">
                       <div className="quick-response-card-header">
-                        <strong>{reply.name}</strong>
+                        <strong title={reply.name}>{reply.name}</strong>
+                      </div>
+                      <p>{reply.body}</p>
+                      {attachment(reply)}
+                      <div className="quick-response-card-footer">
                         {canManage && (
                           <div className="quick-response-card-actions">
                             <button
@@ -652,17 +727,18 @@ export function QuickReplyInput({
                             </button>
                           </div>
                         )}
+                        <button
+                          type="button"
+                          className="quick-response-insert"
+                          aria-label={`Use ${reply.name}`}
+                          onClick={() => pick(reply, false)}
+                        >
+                          <Send size={16} />
+                          <span className="quick-response-use-label">
+                            Use response
+                          </span>
+                        </button>
                       </div>
-                      <p>{reply.body}</p>
-                      {attachment(reply)}
-                      <button
-                        type="button"
-                        className="quick-response-insert"
-                        aria-label={`Use ${reply.name}`}
-                        onClick={() => pick(reply, false)}
-                      >
-                        <Send size={16} />
-                      </button>
                     </article>
                   ))}
                 </div>

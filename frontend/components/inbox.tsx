@@ -23,6 +23,7 @@ import {
   Smile,
   Moon,
   LayoutTemplate,
+  ArrowDown,
 } from "lucide-react";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -33,11 +34,13 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { ActiveChatHeader } from "@/components/active-chat-header";
 import { QuickReplyInput } from "@/components/quick-reply-input";
+import { InboxDialogContent } from "@/components/inbox-dialog";
+import { useInboxScroll } from "@/components/use-inbox-scroll";
+import { replyWindow } from "@/lib/reply-window";
 import { Popover } from "radix-ui";
 import { activityText, type AuditEvent } from "@/lib/activity";
 import {
   Dialog,
-  DialogContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
@@ -101,12 +104,26 @@ export function Inbox({
     [templateValues, setTemplateValues] = useState<string[]>([]);
   const searchInput = useRef<HTMLInputElement>(null);
   const replyInput = useRef<HTMLTextAreaElement>(null);
+  const modeDrafts = useRef<
+    Record<
+      string,
+      {
+        body: string;
+        media: string;
+        template: Template | null;
+        values: string[];
+        showTemplates: boolean;
+      }
+    >
+  >({});
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
   useEffect(() => {
     if (searchExpanded) searchInput.current?.focus();
   }, [searchExpanded]);
-  useEffect(() => {
-    setTemplateValues(template?.parameters.map(() => "") || []);
-  }, [template]);
   const templatePreview = template
     ? template.body.replace(
         /\{\{([1-9][0-9]?)\}\}/g,
@@ -181,8 +198,10 @@ export function Inbox({
     setMessages([]);
     setHasMore(false);
     setBody("");
+    modeDrafts.current = {};
     setMedia("");
     setTemplate(null);
+    setTemplateValues([]);
     setTag("");
     setNote(false);
     setShowTemplates(false);
@@ -199,16 +218,14 @@ export function Inbox({
       (activeSnapshot?.id === selected ? activeSnapshot : undefined) ||
       conversations.find((c) => c.id === selected),
     path = `${base}/conversations/${selected}`;
-  const messageArea = useRef<HTMLDivElement>(null);
   const latestMessage = messages[0]?.id;
   const latestActivity = activity[0]?.id;
+  const timeline = useInboxScroll(
+    `${base}:${selected}`,
+    `${latestMessage}:${latestActivity}:${messages.length}:${activity.length}`,
+  );
+  const windowOpen = replyWindow(active?.last_inbound, now).open;
   useEffect(() => {
-    if (messageArea.current)
-      messageArea.current.scrollTop = messageArea.current.scrollHeight;
-  }, [latestActivity]);
-  useEffect(() => {
-    if (messageArea.current)
-      messageArea.current.scrollTop = messageArea.current.scrollHeight;
     if (selected && latestMessage)
       api(path, "PATCH", { read: true }).catch((e) => {
         if (currentSelection(base, selected)) setLoadError(e.message);
@@ -443,11 +460,7 @@ export function Inbox({
                   <Search size={14} />
                 </Button>
               </Tooltip>
-              {toolbarAction && (
-                <Tooltip content="Simulate message" side="bottom">
-                  <span>{toolbarAction}</span>
-                </Tooltip>
-              )}
+              {toolbarAction}
             </div>
           </div>
           <div
@@ -530,10 +543,18 @@ export function Inbox({
                 <div className="min-w-0 flex-1">
                   <div className="flex justify-between items-center gap-2">
                     <span className="conversation-name truncate">{c.name}</span>
-                    <span className="conversation-agent">
+                    <span
+                      className="conversation-agent"
+                      title={
+                        members.find((m) => m.id === c.assigned_to)?.email ||
+                        (c.human ? "Unassigned" : "Bot")
+                      }
+                    >
                       {c.human ? <Headset size={11} /> : <Bot size={11} />}
-                      {members.find((m) => m.id === c.assigned_to)?.email ||
-                        (c.human ? "Unassigned" : "Bot")}
+                      <span className="truncate">
+                        {members.find((m) => m.id === c.assigned_to)?.email ||
+                          (c.human ? "Unassigned" : "Bot")}
+                      </span>
                     </span>
                   </div>
                   <div className="conversation-preview-row">
@@ -669,209 +690,227 @@ export function Inbox({
                 />
               }
             />
-            <div
-              ref={messageArea}
-              className="message-timeline conversation-scroll flex-1 p-5 space-y-4"
-              aria-label="Message history"
-              aria-live="polite"
-            >
-              {hasMore && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() =>
-                    run(async () => {
-                      const request = messageRequest.current;
-                      const older = await api<Message[]>(
-                        `${path}/messages?limit=50&before=${messages.at(-1)?.id}`,
-                      );
-                      if (
-                        request !== messageRequest.current ||
-                        !currentSelection(base, selected)
-                      )
-                        return;
-                      setMessages((old) =>
-                        [
-                          ...new Map(
-                            [...old, ...older].map((m) => [m.id, m]),
-                          ).values(),
-                        ].sort((a, b) => b.position - a.position),
-                      );
-                      setHasMore(older.length === 50);
-                    })
-                  }
-                >
-                  Load earlier messages
-                </Button>
-              )}
-              {loadingMessages && (
-                <p className="text-xs text-muted-foreground">
-                  Loading messages…
-                </p>
-              )}
-              {[
-                ...messages.map((message) => ({
-                  kind: "message" as const,
-                  time: message.created_at,
-                  message,
-                })),
-                ...activity.flatMap((event) => {
-                  const text = activityText(event, members);
-                  return text
-                    ? [
-                        {
-                          kind: "activity" as const,
-                          time: event.created_at,
-                          event,
-                          text,
-                        },
-                      ]
-                    : [];
-                }),
-              ]
-                .sort(
-                  (a, b) =>
-                    new Date(a.time).getTime() - new Date(b.time).getTime(),
-                )
-                .map((item) => {
-                  if (item.kind === "activity")
-                    return (
-                      <div
-                        className="timeline-activity"
-                        key={`activity-${item.event.id}`}
-                      >
-                        <span>
-                          <UserRound size={13} />
-                          {item.text}
-                        </span>
-                        <time dateTime={item.time}>
-                          {new Date(item.time).toLocaleString([], {
-                            month: "short",
-                            day: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </time>
-                      </div>
-                    );
-                  const m = item.message;
-                  return (
-                    <div
-                      key={m.id}
-                      className={`flex ${m.direction === "inbound" ? "justify-start" : "justify-end"}`}
+            <div className="timeline-shell relative flex-1 min-h-0">
+              <div
+                ref={timeline.viewport}
+                onScroll={timeline.onScroll}
+                className="message-timeline conversation-scroll h-full p-5"
+                aria-label="Message history"
+                aria-live="polite"
+              >
+                <div ref={timeline.content} className="space-y-4">
+                  {hasMore && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() =>
+                        run(async () => {
+                          const request = messageRequest.current;
+                          const older = await api<Message[]>(
+                            `${path}/messages?limit=50&before=${messages.at(-1)?.id}`,
+                          );
+                          if (
+                            request !== messageRequest.current ||
+                            !currentSelection(base, selected)
+                          )
+                            return;
+                          setMessages((old) =>
+                            [
+                              ...new Map(
+                                [...old, ...older].map((m) => [m.id, m]),
+                              ).values(),
+                            ].sort((a, b) => b.position - a.position),
+                          );
+                          setHasMore(older.length === 50);
+                        })
+                      }
                     >
-                      <div
-                        className={`bubble text-sm border ${m.direction === "inbound" ? "bubble-inbound" : m.direction === "note" ? "bubble-note" : "bubble-outbound"}`}
-                      >
-                        {m.direction === "note" && (
-                          <p className="text-[10px] font-semibold text-amber-700 mb-1">
-                            PRIVATE NOTE
-                          </p>
-                        )}
-                        {m.body}
-                        {m.media_state === "pending" && (
-                          <p
-                            className="text-xs text-muted-foreground mt-2"
-                            role="status"
+                      Load earlier messages
+                    </Button>
+                  )}
+                  {loadingMessages && (
+                    <p className="text-xs text-muted-foreground">
+                      Loading messages…
+                    </p>
+                  )}
+                  {[
+                    ...messages.map((message) => ({
+                      kind: "message" as const,
+                      time: message.created_at,
+                      message,
+                    })),
+                    ...activity.flatMap((event) => {
+                      const text = activityText(event, members);
+                      return text
+                        ? [
+                            {
+                              kind: "activity" as const,
+                              time: event.created_at,
+                              event,
+                              text,
+                            },
+                          ]
+                        : [];
+                    }),
+                  ]
+                    .sort(
+                      (a, b) =>
+                        new Date(a.time).getTime() - new Date(b.time).getTime(),
+                    )
+                    .map((item) => {
+                      if (item.kind === "activity")
+                        return (
+                          <div
+                            className="timeline-activity"
+                            key={`activity-${item.event.id}`}
+                            data-timeline-id={`activity-${item.event.id}`}
                           >
-                            Downloading attachment…
-                          </p>
-                        )}
-                        {m.media_failure && (
-                          <div className="text-xs text-red-700 mt-2">
-                            <p>{m.media_failure}</p>
-                            {m.media_state === "failed" && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="mt-2"
-                                disabled={busy || !connected}
-                                onClick={() =>
+                            <span>
+                              <UserRound size={13} />
+                              {item.text}
+                            </span>
+                            <time dateTime={item.time}>
+                              {new Date(item.time).toLocaleString([], {
+                                month: "short",
+                                day: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </time>
+                          </div>
+                        );
+                      const m = item.message;
+                      return (
+                        <div
+                          key={m.id}
+                          data-timeline-id={`message-${m.id}`}
+                          className={`flex ${m.direction === "inbound" ? "justify-start" : "justify-end"}`}
+                        >
+                          <div
+                            className={`bubble text-sm border ${m.direction === "inbound" ? "bubble-inbound" : m.direction === "note" ? "bubble-note" : "bubble-outbound"}`}
+                          >
+                            {m.direction === "note" && (
+                              <p className="text-[10px] font-semibold text-amber-700 mb-1">
+                                PRIVATE NOTE
+                              </p>
+                            )}
+                            {m.body}
+                            {m.media_state === "pending" && (
+                              <p
+                                className="text-xs text-muted-foreground mt-2"
+                                role="status"
+                              >
+                                Downloading attachment…
+                              </p>
+                            )}
+                            {m.media_failure && (
+                              <div className="text-xs text-red-700 mt-2">
+                                <p>{m.media_failure}</p>
+                                {m.media_state === "failed" && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="mt-2"
+                                    disabled={busy || !connected}
+                                    onClick={() =>
+                                      run(async () => {
+                                        await api(
+                                          `${path}/messages/${m.id}/media/retry`,
+                                          "POST",
+                                        );
+                                        await loadMessages();
+                                      })
+                                    }
+                                  >
+                                    Retry attachment
+                                  </Button>
+                                )}
+                              </div>
+                            )}
+                            {m.media_id && (
+                              <a
+                                className="flex items-center gap-2 underline text-primary my-2"
+                                href={`/api/v1${base}/media/${m.media_id}`}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                <Paperclip size={13} />
+                                Attachment
+                              </a>
+                            )}
+                            <div className="message-meta flex items-center justify-end gap-2 mt-2 text-[10px] text-muted-foreground">
+                              <time>
+                                {new Date(m.created_at).toLocaleTimeString([], {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </time>
+                              {m.direction === "outbound" && (
+                                <span
+                                  className={
+                                    m.state === "failed" ? "text-red-700" : ""
+                                  }
+                                >
+                                  {m.state === "read" && (
+                                    <CheckCheck
+                                      size={12}
+                                      className="inline mr-1 text-primary"
+                                    />
+                                  )}
+                                  {m.state === "uncertain"
+                                    ? "Delivery uncertain"
+                                    : m.state === "confirmed"
+                                      ? "Confirmed by teammate"
+                                      : m.state}
+                                </span>
+                              )}
+                            </div>
+                            {m.failure && (
+                              <p className="text-xs text-red-700 mt-2">
+                                {m.failure}
+                                {m.state === "uncertain"
+                                  ? " · Resolve delivery before replying"
+                                  : m.state === "retrying"
+                                    ? " · Retrying automatically"
+                                    : " · Send a new reply to try again"}
+                              </p>
+                            )}
+                            {m.state === "uncertain" && (
+                              <ResolveDelivery
+                                busy={busy}
+                                onResolve={(outcome) =>
                                   run(async () => {
                                     await api(
-                                      `${path}/messages/${m.id}/media/retry`,
+                                      `${path}/messages/${m.id}/resolve`,
                                       "POST",
+                                      { outcome, confirmed: true },
                                     );
                                     await loadMessages();
                                   })
                                 }
-                              >
-                                Retry attachment
-                              </Button>
+                              />
                             )}
                           </div>
-                        )}
-                        {m.media_id && (
-                          <a
-                            className="flex items-center gap-2 underline text-primary my-2"
-                            href={`/api/v1${base}/media/${m.media_id}`}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            <Paperclip size={13} />
-                            Attachment
-                          </a>
-                        )}
-                        <div className="message-meta flex items-center justify-end gap-2 mt-2 text-[10px] text-muted-foreground">
-                          <time>
-                            {new Date(m.created_at).toLocaleTimeString([], {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
-                          </time>
-                          {m.direction === "outbound" && (
-                            <span
-                              className={
-                                m.state === "failed" ? "text-red-700" : ""
-                              }
-                            >
-                              {m.state === "read" && (
-                                <CheckCheck
-                                  size={12}
-                                  className="inline mr-1 text-primary"
-                                />
-                              )}
-                              {m.state === "uncertain"
-                                ? "Delivery uncertain"
-                                : m.state === "confirmed"
-                                  ? "Confirmed by teammate"
-                                  : m.state}
-                            </span>
-                          )}
                         </div>
-                        {m.failure && (
-                          <p className="text-xs text-red-700 mt-2">
-                            {m.failure}
-                            {m.state === "uncertain"
-                              ? " · Resolve delivery before replying"
-                              : m.state === "retrying"
-                                ? " · Retrying automatically"
-                                : " · Send a new reply to try again"}
-                          </p>
-                        )}
-                        {m.state === "uncertain" && (
-                          <ResolveDelivery
-                            busy={busy}
-                            onResolve={(outcome) =>
-                              run(async () => {
-                                await api(
-                                  `${path}/messages/${m.id}/resolve`,
-                                  "POST",
-                                  { outcome, confirmed: true },
-                                );
-                                await loadMessages();
-                              })
-                            }
-                          />
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                      );
+                    })}
+                </div>
+              </div>
+              {timeline.showLatest && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="timeline-jump"
+                  onClick={timeline.jumpToLatest}
+                >
+                  <ArrowDown size={16} />
+                  Jump to latest
+                </Button>
+              )}
             </div>
             <div
-              className={`message-composer p-4 border-t ${note ? "note-mode" : ""}`}
+              className={`message-composer p-4 border-t ${note ? "note-mode" : ""} ${template ? "template-mode" : ""}`}
             >
               {media && (
                 <div className="mb-2 text-xs text-primary">
@@ -882,6 +921,12 @@ export function Inbox({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (
+                    !note &&
+                    !template &&
+                    !replyWindow(active?.last_inbound, Date.now()).open
+                  )
+                    return;
                   run(async () => {
                     await api(`${path}/messages`, "POST", {
                       body,
@@ -896,6 +941,7 @@ export function Inbox({
                       setBody("");
                       setMedia("");
                       setTemplate(null);
+                      timeline.jumpToLatest();
                     }
                     await loadMessages();
                     await load();
@@ -903,6 +949,28 @@ export function Inbox({
                   });
                 }}
               >
+                {!note && !template && active && !windowOpen && (
+                  <div className="composer-policy" role="status">
+                    <p>
+                      The reply window has expired. Choose an approved template
+                      to send a message.
+                    </p>
+                    {templates.length ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setShowTemplates(true)}
+                      >
+                        Choose template
+                      </Button>
+                    ) : (
+                      <p>
+                        No approved templates are available for this connection.
+                      </p>
+                    )}
+                  </div>
+                )}
                 {!note && templates.length > 0 && showTemplates && (
                   <Select
                     aria-label="Approved template"
@@ -916,6 +984,7 @@ export function Inbox({
                           (t) => `${t.name}:${t.language}` === value,
                         ) || null;
                       setTemplate(t);
+                      setTemplateValues(t?.parameters.map(() => "") || []);
                       setBody(t?.body || "");
                       setMedia("");
                     }}
@@ -958,7 +1027,7 @@ export function Inbox({
                   </div>
                 )}
                 <QuickReplyInput
-                  key={`${base}:${selected}:${note}`}
+                  key={`${base}:${selected}`}
                   base={base}
                   inputRef={replyInput}
                   note={note}
@@ -1113,11 +1182,25 @@ export function Inbox({
                         size="icon-sm"
                         aria-label={note ? "Reply" : "Private note"}
                         aria-pressed={note}
+                        disabled={busy}
                         onClick={() => {
-                          setNote((value) => !value);
-                          setTemplate(null);
-                          setShowTemplates(false);
-                          setBody("");
+                          modeDrafts.current[note ? "note" : "reply"] = {
+                            body,
+                            media,
+                            template,
+                            values: templateValues,
+                            showTemplates,
+                          };
+                          const saved =
+                            modeDrafts.current[note ? "reply" : "note"];
+                          setNote(!note);
+                          setTemplate(saved?.template || null);
+                          setTemplateValues(saved?.values || []);
+                          setShowTemplates(saved?.showTemplates || false);
+                          setBody(saved?.body || "");
+                          setMedia(saved?.media || "");
+                          setEmojiOpen(false);
+                          setQuickRepliesOpen(false);
                         }}
                       >
                         <Moon size={17} />
@@ -1129,6 +1212,7 @@ export function Inbox({
                     aria-label={note ? "Add note" : "Send reply"}
                     disabled={
                       busy ||
+                      (!note && !template && !windowOpen) ||
                       (!note &&
                         messages.some((m) => m.state === "uncertain")) ||
                       (!body.trim() && !media && !template) ||
@@ -1231,7 +1315,7 @@ function ResolveDelivery({
           Resolve delivery
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <InboxDialogContent>
         <DialogHeader>
           <DialogTitle>Confirm message outcome</DialogTitle>
           <DialogDescription>
@@ -1240,28 +1324,30 @@ function ResolveDelivery({
             message.
           </DialogDescription>
         </DialogHeader>
-        <label className="space-y-2 text-sm">
-          Verified outcome
-          <Select
-            aria-label="Verified delivery outcome"
-            className="w-full"
-            value={outcome}
-            onValueChange={(value) => setOutcome(value)}
-          >
-            <SelectItem value="received">
-              Recipient confirmed receipt
-            </SelectItem>
-            <SelectItem value="not_sent">Confirmed not sent</SelectItem>
-          </Select>
-        </label>
-        <label className="flex gap-2 text-sm items-start">
-          <input
-            type="checkbox"
-            checked={checked}
-            onChange={(e) => setChecked(e.target.checked)}
-          />
-          I checked the recipient or provider records
-        </label>
+        <div className="inbox-dialog-body space-y-4">
+          <label className="block space-y-2 text-sm">
+            Verified outcome
+            <Select
+              aria-label="Verified delivery outcome"
+              className="w-full"
+              value={outcome}
+              onValueChange={(value) => setOutcome(value)}
+            >
+              <SelectItem value="received">
+                Recipient confirmed receipt
+              </SelectItem>
+              <SelectItem value="not_sent">Confirmed not sent</SelectItem>
+            </Select>
+          </label>
+          <label className="flex gap-2 text-sm items-start">
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={(e) => setChecked(e.target.checked)}
+            />
+            I checked the recipient or provider records
+          </label>
+        </div>
         <Button
           disabled={busy || !checked}
           onClick={async () => {
@@ -1271,7 +1357,7 @@ function ResolveDelivery({
         >
           Record verified outcome
         </Button>
-      </DialogContent>
+      </InboxDialogContent>
     </Dialog>
   );
 }
