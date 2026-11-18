@@ -33,6 +33,16 @@ and bot messages. Opening a chat, assignment, tags, status changes, private note
 and delivery receipts do not move it. Row previews and timestamps use the same
 latest message. Pagination follows that message order and stays tenant scoped.
 The compact reply box keeps templates behind **Message templates** in its toolbar.
+On phones, Team Inbox uses the full page width. **Expand navigation** in the
+header opens the business sidebar as an overlay; choosing a destination closes it.
+Inbox dialogs keep their heading, close button and primary actions visible on
+short screens. Their fields and history scroll independently, with room for focus
+outlines. Quick-response close controls align with the modal title; sort, search
+and Create sit in a separate toolbar below it.
+New messages follow the bottom only while you are already reading the latest
+messages. Reading older history or loading an earlier page preserves your place;
+**Jump to latest** returns to the newest message. A pinned thread stays at its
+latest message when the viewport or composer changes size.
 The active chat has a compact header with customer actions, **Manage assignment**,
 the actual remaining 24-hour reply window, an **Open/Closed** status selector,
 more actions/history and a contact-panel toggle. The timer is capped at 24 hours;
@@ -50,6 +60,18 @@ edit and delete responses; agents can use them. The scrollable suggestion list
 stays aligned to the composer on desktop and phones. The library uses the shared
 sort, search and button controls. The create/edit form supports text
 and workspace-owned PNG/JPEG/PDF attachments up to 5 MiB. Video is not supported.
+Closing or backing out of a changed quick response keeps an in-memory draft in
+that conversation's library. **Resume draft** continues it; **Discard draft**
+removes it. Saving clears the draft. Reply and private-note text, attachments and
+template parameters are kept separately when switching modes. Drafts clear on
+conversation/workspace changes or page reload and never cross those boundaries.
+Expired reply windows disable free-form sending and offer approved templates;
+private notes stay available. The backend remains authoritative for send policy.
+Simulator failures appear in the simulator dialog and retain the entered fields
+for retry. Truncated response/assignment text exposes its full value on hover.
+
+These UI changes need no migrations, dependencies or environment updates. Rollback
+is an application redeploy; database rows and saved quick responses are unchanged.
 Names are unique within a workspace, ignoring case. Most Used counts insertions,
 not deliveries. `{{name}}`, `{{phone}}` and `{{operator.first_name}}` are substituted
 when inserting; the operator value is the part of the signed-in email before `@`.

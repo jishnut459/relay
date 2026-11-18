@@ -87,6 +87,13 @@ test("WATI quick replies are managed in the inbox and inserted as editable draft
   await expect(dialog.getByText("welcome", { exact: true })).toBeVisible();
   await expect(reply).toHaveValue("/"); // Saving a response must never submit or clear the outer message form.
   await dialog
+    .getByRole("button", { name: "Edit welcome", exact: true })
+    .click();
+  await dialog.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Resume draft", exact: true }),
+  ).toHaveCount(0);
+  await dialog
     .getByRole("button", { name: "Duplicate welcome", exact: true })
     .click();
   await dialog
@@ -114,6 +121,20 @@ test("WATI quick replies are managed in the inbox and inserted as editable draft
     ].map((control) => control.boundingBox()),
   );
   expect(new Set(controlBounds.map((bounds) => bounds!.height)).size).toBe(1);
+  const closeBounds = await dialog
+    .getByRole("button", { name: "Close", exact: true })
+    .boundingBox();
+  expect(
+    Math.abs(
+      closeBounds!.y +
+        closeBounds!.height / 2 -
+        (await dialog.getByRole("heading").boundingBox())!.y -
+        (await dialog.getByRole("heading").boundingBox())!.height / 2,
+    ),
+  ).toBeLessThan(1);
+  expect(controlBounds[0]!.y).toBeGreaterThan(
+    closeBounds!.y + closeBounds!.height,
+  );
   await page.screenshot({
     path: "test-results/quick-response-library.png",
     fullPage: true,

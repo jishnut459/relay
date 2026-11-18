@@ -1,12 +1,20 @@
 "use client";
 
-import { Bell, Headset, LogOut, MessageCircle, Settings } from "lucide-react";
+import { useState } from "react";
+import {
+  Bell,
+  Headset,
+  LogOut,
+  MessageCircle,
+  Settings,
+  PanelLeftOpen,
+} from "lucide-react";
+import { InboxDialogContent } from "@/components/inbox-dialog";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -26,6 +34,7 @@ export function WorkspaceHeader({
   onSettings,
   onInbox,
   onSignOut,
+  onExpandNavigation,
 }: {
   user: User;
   role?: string;
@@ -36,10 +45,25 @@ export function WorkspaceHeader({
   onSettings: () => void;
   onInbox: () => void;
   onSignOut: () => void;
+  onExpandNavigation?: () => void;
 }) {
+  const [updatesOpen, setUpdatesOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   return (
     <header className="app-topbar">
       <div className="brand flex items-center gap-2.5">
+        {onExpandNavigation && (
+          <Button
+            className="mobile-inbox-menu"
+            variant="ghost"
+            size="icon"
+            aria-label="Expand navigation"
+            aria-expanded={false}
+            onClick={onExpandNavigation}
+          >
+            <PanelLeftOpen size={20} />
+          </Button>
+        )}
         <span className="brand-mark">
           <MessageCircle size={21} strokeWidth={2.5} />
         </span>
@@ -69,8 +93,12 @@ export function WorkspaceHeader({
             <i className={connected ? "bg-emerald-500" : "bg-amber-400"} />
           </button>
         </Tooltip>
-        <Dialog>
-          <Tooltip content="Workspace updates" side="bottom">
+        <Dialog open={updatesOpen} onOpenChange={setUpdatesOpen}>
+          <Tooltip
+            content="Workspace updates"
+            side="bottom"
+            disabled={updatesOpen}
+          >
             <DialogTrigger asChild>
               <Button
                 variant="ghost"
@@ -81,7 +109,7 @@ export function WorkspaceHeader({
               </Button>
             </DialogTrigger>
           </Tooltip>
-          <DialogContent>
+          <InboxDialogContent>
             <DialogHeader>
               <DialogTitle>Workspace updates</DialogTitle>
               <DialogDescription>
@@ -90,31 +118,31 @@ export function WorkspaceHeader({
                   : "Reconnecting to live updates…"}
               </DialogDescription>
             </DialogHeader>
-            <p className="text-sm text-muted-foreground">
+            <p className="inbox-dialog-body text-sm text-muted-foreground">
               New messages, assignments and conversation changes appear in your
               inbox automatically.
             </p>
             <DialogClose asChild>
               <Button onClick={onInbox}>Open Team Inbox</Button>
             </DialogClose>
-          </DialogContent>
+          </InboxDialogContent>
         </Dialog>
-        <Dialog>
-          <Tooltip content="Inbox help" side="bottom">
+        <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
+          <Tooltip content="Inbox help" side="bottom" disabled={helpOpen}>
             <DialogTrigger asChild>
               <Button variant="ghost" size="icon" aria-label="Inbox help">
                 <Headset size={19} />
               </Button>
             </DialogTrigger>
           </Tooltip>
-          <DialogContent>
+          <InboxDialogContent>
             <DialogHeader>
               <DialogTitle>Inbox help</DialogTitle>
               <DialogDescription>
                 Everything your team needs for a helpful conversation.
               </DialogDescription>
             </DialogHeader>
-            <ol className="space-y-4 text-sm list-decimal pl-5 text-muted-foreground">
+            <ol className="inbox-dialog-body space-y-4 text-sm list-decimal pl-5 text-muted-foreground">
               <li>
                 Choose a conversation, then assign a teammate or take it over
                 yourself.
@@ -128,7 +156,7 @@ export function WorkspaceHeader({
                 helped the customer.
               </li>
             </ol>
-          </DialogContent>
+          </InboxDialogContent>
         </Dialog>
         <Tooltip content="Workspace settings" side="bottom">
           <Button

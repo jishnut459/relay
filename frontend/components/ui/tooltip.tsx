@@ -15,13 +15,19 @@ function Tooltip({
   children,
   content,
   side = "top",
+  disabled = false,
 }: {
   children: React.ReactElement;
   content: React.ReactNode;
   side?: "top" | "right" | "bottom" | "left";
+  disabled?: boolean;
 }) {
+  const [open, setOpen] = React.useState(false);
+  React.useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
   return (
-    <TooltipPrimitive.Root>
+    <TooltipPrimitive.Root open={!disabled && open} onOpenChange={setOpen}>
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Content
