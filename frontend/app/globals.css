@@ -1763,6 +1763,8 @@
   }
   .composer-footer > button {
     min-height: 44px;
+    padding-inline: 8px;
+    gap: 4px;
   }
   .inbox-active .topbar-account [data-slot="button"],
   .inbox-active .mobile-inbox-menu {
