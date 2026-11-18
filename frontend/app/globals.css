@@ -1587,6 +1587,11 @@
 .thread-dropdown {
   --primary: #107c41;
 }
+.inbox-active [data-slot="button"],
+.inbox-dialog [data-slot="button"],
+.quick-response-dialog [data-slot="button"] {
+  transition-property: background-color, color, border-color, box-shadow;
+}
 .inbox-dialog {
   display: flex;
   flex-direction: column;
