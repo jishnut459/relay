@@ -78,7 +78,6 @@ export type Conversation = {
   assigned_to: string | null;
   team_id?: string | null;
   unread: number;
-  human: boolean;
   tags: string[];
   last_inbound: string;
   updated_at: string;

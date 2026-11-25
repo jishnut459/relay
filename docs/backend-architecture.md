@@ -4,7 +4,7 @@ The Go backend is a modular monolith. Packages under `backend/internal/` are org
 
 ## Dependency direction
 
-`tenancy` is the shared foundation. Every tenant-owned operation accepts a `tenancy.Scope`; it rejects a missing workspace ID at the boundary. The feature packages `identity`, `whatsapp`, `inbox`, `automation`, `campaigns`, and `billing` may depend on `tenancy`, but must not import each other directly.
+`tenancy` is the shared foundation. Every tenant-owned operation accepts a `tenancy.Scope`; it rejects a missing workspace ID at the boundary. The feature packages `identity`, `whatsapp`, `inbox`, `campaigns`, and `billing` may depend on `tenancy`, but must not import each other directly. Automation is deferred and has no active implementation.
 
 The API and worker composition roots may import feature packages and provide implementations. Future cross-module behavior belongs behind a contract owned by the consuming module or in an explicit application-service package, not through a dependency cycle.
 

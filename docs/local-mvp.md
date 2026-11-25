@@ -8,7 +8,7 @@ docker compose up --build -d
 ```
 
 Open http://localhost:3000. Local email capture is at http://localhost:8025.
-The left sidebar contains Team Inbox, Campaigns, Contacts and Automations.
+The left sidebar contains Team Inbox, Campaigns, Contacts and Automations. Automations is a planned feature; workflow editing and bot replies are not available in this local MVP.
 Campaigns and Contacts currently show availability pages for planned features;
 customer details remain available inside Team Inbox. Workspace settings and
 connection setup are accessible at the bottom of the sidebar. The sidebar starts
@@ -29,7 +29,7 @@ pills to change the view. Assignment filters remain available on smaller screens
 where **Contact details** opens the customer sections. Lists and history scroll
 independently. Outgoing messages use a soft pink tint; private notes stay yellow.
 Chats are ordered by the latest inbound or outbound message, including replies
-and bot messages. Opening a chat, assignment, tags, status changes, private notes
+and historical bot messages. Opening a chat, assignment, tags, status changes, private notes
 and delivery receipts do not move it. Row previews and timestamps use the same
 latest message. Pagination follows that message order and stays tenant scoped.
 The compact reply box keeps templates behind **Message templates** in its toolbar.
@@ -95,6 +95,13 @@ choose another demo sender. Local capture sends no external email. Real TLS SMTP
 configuration is documented in [email setup](live-infrastructure.md#configure-email-delivery).
 Migrations run before the API starts. The API starts River workers; the optional
 `worker` profile adds another worker process against the same durable queue.
+Migration 000011 removes workflow drafts, published versions, execution state and
+the conversation handover flag. Rollback recreates empty workflow tables; deleted
+workflow data cannot be restored from that migration. Pending bot replies are
+marked failed; agent replies and existing message history are preserved. Stop
+the API and any optional workers and back up PostgreSQL before upgrading an
+existing installation. Then run the migration and deploy the updated API/frontend.
+There are no new environment variables; the React Flow dependency is removed.
 PostgreSQL persists in the `postgres_data` named volume. All exposed ports bind
 to loopback. This Compose configuration explicitly selects local simulation mode.
 
@@ -110,32 +117,29 @@ to loopback. This Compose configuration explicitly selects local simulation mode
    Use a separate browser profile or an incognito window for the agent: ordinary
    tabs share login cookies. Login/logout refreshes other tabs so their identity
    and permissions stay current; save drafts before changing accounts.
-4. In Automations, choose the welcome/menu or business-hours starter. Save and
-   publish. The simulator can run the draft without sending any messages.
-5. Open Team Inbox and Simulate message. Use the same customer phone for replies.
-   The menu responds automatically. Send `Talk to a person` to hand over.
+4. Open Team Inbox and Simulate message. Use the same customer phone for replies.
    The optional **Customer attachment** field accepts PNG/JPEG/PDF up to 5 MiB.
    Attach an invoice to exercise durable inbound attachment processing and download
    it from the resulting customer bubble. No provider credentials are involved.
-6. Assign the conversation to the second agent, or use automatic assignment.
+5. Assign the conversation to the second agent, or use automatic assignment.
    The agent can reply, attach PNG/JPEG/PDF files, add private notes/tags, and
    close/reopen the conversation. Delivery progresses through the fake adapter.
-7. Try `[retry]` in an agent reply: its first attempt fails, then retries.
+6. Try `[retry]` in an agent reply: its first attempt fails, then retries.
    `[fail]` produces a visible terminal failure. A new reply is a new send.
-8. Select **order_update (en_US)** in the approved-template menu. Enter a customer
+7. Select **order_update (en_US)** in the approved-template menu. Enter a customer
    name in value 1 and an order ID in value 2. Review the rendered preview, then
    send. The local adapter tracks delivery without contacting Meta. Real mode
    lists supported approved templates from the connected WABA instead of demo data.
-9. Send `[uncertain]` in a local agent reply to simulate a lost provider response.
+8. Send `[uncertain]` in a local agent reply to simulate a lost provider response.
    The message becomes **Delivery uncertain** and further replies are blocked.
    Add a private note while checking, then open **Resolve delivery**, select the
    verified outcome and confirm the check. A recorded "not sent" outcome allows
    a new reply. This control is local-only and never sends through Meta.
 
-Each workspace has its own membership, conversations, media, workflow and connection.
+Each workspace has its own membership, conversations, media and connection.
 Workspace selection persists locally; onboarding profile and connection persist
 on the server. Agents can participate in conversations and change their availability;
-only owners/admins can invite people, change business settings/connections or publish.
+only owners/admins can invite people or change business settings/connections.
 
 The selected thread stays current even when it leaves the active status/assignment
 filter. Its details are fetched independently of the list. Late responses from an
@@ -143,11 +147,6 @@ older selection, filter or workspace are ignored, including history pagination a
 attachment uploads. Switching threads clears the previous draft; an older send
 completion does not erase the new thread's draft. Backend errors remain visible
 with a retry action.
-Automation shows agents a read-only explanation while leaving the simulator available.
-
-Automation uses immutable published versions and persists the current choice node.
-Agent assignment, takeover or a human reply permanently stops the bot for that
-conversation. Closed conversations reopen when the customer writes again.
 Business hours are Monday–Friday, 09:00–17:00 in the saved IANA timezone.
 
 ## Development and verification
@@ -188,8 +187,7 @@ checks rollback/reapply and drops only that test database. Unit runs without
 
 `E2E_URL` and `MAILPIT_URL` override browser-test endpoints. The browser test creates
 unique local accounts and a workspace; it does not require seed credentials.
-It checks visible workflow nodes/edges, starter switching, publishing/simulation,
-handover, two-agent replies, media, tags, notes, retry/failure states, mobile
+It checks two-agent replies, media, tags, notes, retry/failure states, mobile
 navigation, shared-tab session changes, and password reset through Mailpit.
 `node scripts/openapi.mjs` regenerates the API contract, then validate using
 `npx @redocly/cli@1.27.0 lint docs/openapi.yaml`.
@@ -201,7 +199,7 @@ and go.sum together. A PostCSS override retains a patched version under Next 15.
 ## Recovery
 
 `docker compose restart api` restarts the embedded workers. Accepted webhook events,
-outbound messages, workflow runs and River jobs remain in PostgreSQL. River retries
+outbound messages and River jobs remain in PostgreSQL. River retries
 transient provider failures with bounded backoff (four send attempts); terminal
 failures stay visible. Event jobs have eight attempts and River records their errors.
 Use `docker compose logs api` and inspect `river_job` for discarded events. Fix the

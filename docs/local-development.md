@@ -11,7 +11,7 @@
 5. Run `docker compose ps` to inspect service health.
 6. Stop with `docker compose down`. **Do not** add `-v` unless you intend to delete local database data.
 
-PostgreSQL persists identity, workspace, inbox and workflow data. Application migrations
+PostgreSQL persists identity, workspace and inbox data. Application migrations
 run automatically before the API starts. The API embeds River workers; the optional
 `worker` profile starts an additional durable worker process. Mailpit captures local
 invitation and reset emails at http://localhost:8025.

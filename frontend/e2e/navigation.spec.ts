@@ -143,7 +143,12 @@ test("business navigation stays on the left on desktop and mobile", async ({
         page.getByRole("heading", { name: label, exact: true }),
       ).toBeVisible();
       if (label === "Automations") {
-        await expect(page.getByText("Your conversation flow")).toBeVisible();
+        await expect(
+          page.getByRole("heading", {
+            name: "Automations are coming soon",
+            exact: true,
+          }),
+        ).toBeVisible();
       }
       if (label === "Team Inbox" && width >= 1280) {
         const views = page.getByRole("complementary", { name: "Inbox views" });

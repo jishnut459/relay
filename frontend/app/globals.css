@@ -1335,26 +1335,6 @@
   background: #eef8f1;
   flex-shrink: 0;
 }
-.react-flow__node-default {
-  border-radius: 9px !important;
-  border-color: #dce5df !important;
-  box-shadow: 0 3px 12px #143c2010 !important;
-  padding: 14px !important;
-  font-family: inherit !important;
-}
-.react-flow__node-default.selected {
-  border-color: var(--primary) !important;
-  box-shadow: 0 0 0 2px #00875a18 !important;
-}
-.react-flow__controls {
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: 0 2px 8px #102c2010 !important;
-}
-.react-flow__attribution {
-  border-radius: 6px 0 0;
-}
 @media (min-width: 1280px) {
   .inbox-grid {
     grid-template-columns: 140px 270px minmax(0, 1fr) 260px;
@@ -1543,36 +1523,20 @@
   .upcoming-section h2 {
     font-size: 20px;
   }
-  .workspace-settings,
-  .automation-page .grid {
+  .workspace-settings {
     grid-template-columns: minmax(0, 1fr);
   }
-  .workspace-settings > [data-slot="card"],
-  .automation-page [data-slot="card"] {
-    min-width: 0;
-  }
-  .automation-page .workflow-toolbar > div {
-    min-width: 0;
-    max-width: 100%;
-  }
-  .automation-page form {
-    flex-wrap: wrap;
-  }
-  .automation-page [data-slot="select-trigger"] {
-    max-width: 100%;
+  .workspace-settings > [data-slot="card"] {
     min-width: 0;
   }
   .workspace-settings [data-slot="card-header"],
   .workspace-settings [data-slot="card-content"] {
     padding-inline: 16px;
   }
-  .workspace-settings [data-slot="card-header"] > div:first-child,
-  .workflow-toolbar > div,
-  .workflow-canvas-toolbar {
+  .workspace-settings [data-slot="card-header"] > div:first-child {
     flex-wrap: wrap;
   }
-  .workspace-settings [data-slot="button"],
-  .automation-page [data-slot="button"] {
+  .workspace-settings [data-slot="button"] {
     max-width: 100%;
     white-space: normal;
     height: auto;

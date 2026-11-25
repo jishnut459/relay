@@ -30,7 +30,6 @@ type Update = (data: {
   assigned_to?: string;
   team_id?: string;
   auto?: boolean;
-  takeover?: boolean;
   tags?: string[];
 }) => Promise<void>;
 export function ActiveChatHeader({
@@ -104,7 +103,6 @@ export function ActiveChatHeader({
           </span>
           <div className="thread-identity">
             <h2>{conversation?.name || "Conversation"}</h2>
-            <p>{conversation?.human ? "Human support" : "Bot available"}</p>
           </div>
           <DropdownMenu.Root>
             <Tooltip content="Customer actions">
@@ -217,18 +215,6 @@ export function ActiveChatHeader({
                   >
                     Auto assign
                   </Button>
-                  {!conversation?.human && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() =>
-                        onUpdate({ takeover: true, assigned_to: user.id })
-                      }
-                    >
-                      Take over
-                    </Button>
-                  )}
                 </div>
               </Popover.Content>
             </Popover.Portal>

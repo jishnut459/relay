@@ -15,11 +15,7 @@ async function signup(page: Page, email: string) {
     page.getByText("Make room for great support", { exact: true }),
   ).toBeVisible();
 }
-test("onboarding, bot handover and two-agent support", async ({
-  page,
-  browser,
-  request,
-}) => {
+test("onboarding and two-agent support", async ({ page, browser, request }) => {
   const stamp = Date.now(),
     ownerEmail = `owner-${stamp}@example.test`,
     agentEmail = `agent-${stamp}@example.test`;
@@ -107,39 +103,6 @@ test("onboarding, bot handover and two-agent support", async ({
   await expect(
     agent.getByRole("heading", { name: "Team Inbox", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Automations", exact: true }).click();
-  await expect(page.getByText("Your conversation flow")).toBeVisible();
-  await expect(
-    page.locator('.react-flow__node[data-id="start"]'),
-  ).toBeVisible();
-  await expect(page.locator('.react-flow__node[data-id="menu"]')).toBeVisible();
-  await expect(page.locator(".react-flow__edge")).toHaveCount(4);
-  await page.screenshot({
-    path: "test-results/automation-desktop.png",
-    fullPage: true,
-    animations: "disabled",
-  });
-  await page.getByRole("combobox", { name: "Starter template" }).click();
-  await page
-    .getByRole("option", { name: "Business hours", exact: true })
-    .click();
-  await expect(
-    page.locator('.react-flow__node[data-id="closed"]'),
-  ).toBeVisible();
-  await page.getByRole("combobox", { name: "Starter template" }).click();
-  await page
-    .getByRole("option", { name: "Welcome & menu", exact: true })
-    .click();
-  await expect(page.locator('.react-flow__node[data-id="menu"]')).toBeVisible();
-  await page.getByRole("button", { name: "Publish workflow" }).click();
-  await expect(page.getByRole("status")).toContainText("Workflow published");
-  await page.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(page.getByText("Bot: Welcome!", { exact: false })).toBeVisible();
-  await page
-    .getByRole("textbox", { name: "Simulator reply" })
-    .fill("Talk to a person");
-  await page.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(page.getByText("→ Handed over to your team")).toBeVisible();
   await page.getByRole("button", { name: "Team Inbox", exact: true }).click();
   await page.getByRole("button", { name: "Simulate message" }).click();
   await page.getByLabel("Customer name").fill("Demo Customer");
@@ -148,9 +111,7 @@ test("onboarding, bot handover and two-agent support", async ({
     .fill("Hello there");
   await page.getByRole("button", { name: "Receive message" }).click();
   await page.getByRole("button", { name: /Demo Customer/ }).click();
-  await expect(page.getByLabel("Message history")).toContainText(
-    "Welcome! How can we help?",
-  );
+  await expect(page.getByLabel("Message history")).toContainText("Hello there");
   await page.getByRole("button", { name: "Simulate message" }).click();
   await page.getByLabel("Customer name").fill("Demo Customer");
   await page
@@ -158,7 +119,7 @@ test("onboarding, bot handover and two-agent support", async ({
     .fill("Talk to a person");
   await page.getByRole("button", { name: "Receive message" }).click();
   await expect(page.getByLabel("Message history")).toContainText(
-    "A teammate will be with you shortly.",
+    "Talk to a person",
   );
   await page.getByRole("button", { name: "Simulate message" }).click();
   await page.getByLabel("Customer name").fill("Demo Customer");
@@ -213,10 +174,8 @@ test("onboarding, bot handover and two-agent support", async ({
   ).toBeVisible();
   await agent.getByRole("button", { name: /Demo Customer/ }).click();
   await expect(
-    agent
-      .locator(".thread-header")
-      .getByText("Human support", { exact: false }),
-  ).toBeVisible();
+    agent.getByRole("textbox", { name: "Reply message", exact: true }),
+  ).toBeEnabled();
   await agent
     .getByRole("textbox", { name: "Reply message" })
     .fill("Hi, I can help with that.");
@@ -359,19 +318,22 @@ test("onboarding, bot handover and two-agent support", async ({
   await expect(
     page.getByRole("img", { name: `Signed in as ${agentEmail}` }),
   ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Workspace settings", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "User Management", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Save business profile", exact: true }),
+  ).toBeDisabled();
   await page.getByRole("button", { name: "Automations", exact: true }).click();
   await expect(
-    page.getByText("You have agent access.", { exact: false }),
+    page.getByRole("heading", {
+      name: "Automations are coming soon",
+      exact: true,
+    }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Publish workflow" }),
-  ).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Save draft" })).toBeDisabled();
-  await expect(page.getByLabel("Starter template")).toBeDisabled();
-  await expect(page.getByLabel("New node type")).toBeDisabled();
-  await expect(page.locator('.react-flow__node[data-id="menu"]')).toBeVisible();
-  await page.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(page.getByText("Bot: Welcome!", { exact: false })).toBeVisible();
   await sibling.close();
   await second.close();
 });

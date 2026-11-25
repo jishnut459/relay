@@ -17,8 +17,6 @@ import {
   Search,
   ContactRound,
   CircleCheck,
-  Headset,
-  Bot,
   Zap,
   Smile,
   Moon,
@@ -348,7 +346,6 @@ export function Inbox({
     team_id?: string;
     tags?: string[];
     auto?: boolean;
-    takeover?: boolean;
   }) =>
     run(async () => {
       listRequest.current++;
@@ -361,10 +358,9 @@ export function Inbox({
           ...c,
           ...(data.status ? { status: data.status } : {}),
           ...(data.assigned_to !== undefined
-            ? { assigned_to: data.assigned_to || null, human: true }
+            ? { assigned_to: data.assigned_to || null }
             : {}),
           ...(data.tags ? { tags: data.tags } : {}),
-          ...(data.takeover ? { human: true } : {}),
         });
         setActiveSnapshot((c) => (c?.id === selected ? patch(c) : c));
         setConversations((cs) =>
@@ -573,13 +569,12 @@ export function Inbox({
                       className="conversation-agent"
                       title={
                         members.find((m) => m.id === c.assigned_to)?.email ||
-                        (c.human ? "Unassigned" : "Bot")
+                        "Unassigned"
                       }
                     >
-                      {c.human ? <Headset size={11} /> : <Bot size={11} />}
                       <span className="truncate">
                         {members.find((m) => m.id === c.assigned_to)?.email ||
-                          (c.human ? "Unassigned" : "Bot")}
+                          "Unassigned"}
                       </span>
                     </span>
                   </div>
@@ -1441,8 +1436,6 @@ function ContactDetails({
             <CircleCheck size={13} className="text-primary" />
             {c.status}
           </dd>
-          <dt>Support</dt>
-          <dd>{c.human ? "Human support" : "Automation"}</dd>
           <dt>Assigned to</dt>
           <dd className="break-all">
             {members.find((m) => m.id === c.assigned_to)?.email || "Unassigned"}

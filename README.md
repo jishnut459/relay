@@ -1,6 +1,6 @@
 # WhatsApp SaaS
 
-A multi-tenant customer-support and conversation-automation SaaS for businesses using the official WhatsApp Business Platform. The current delivery is a credential-free local support MVP with a shared inbox, team roles, durable message processing, and a versioned chatbot flow. Live Meta onboarding and account acceptance are still in progress.
+A multi-tenant customer-support SaaS for businesses using the official WhatsApp Business Platform. The current delivery is a credential-free local support MVP with a shared inbox, team roles and durable message processing. Automations is a planned feature; its editor, simulator and bot runtime have been removed. Live Meta onboarding and account acceptance are still in progress.
 
 ## Product principles
 
@@ -40,11 +40,11 @@ The application is a **Go modular monolith**, not a set of independently deploye
 
 | Component | Responsibility |
 |---|---|
-| `frontend/` | Next.js App Router, React, TypeScript, shadcn/ui components, shared inbox, workspace settings, and React Flow automation editor/simulator. |
+| `frontend/` | Next.js App Router, React, TypeScript, shadcn/ui components, shared inbox and workspace settings. |
 | `frontend/app/api/[...path]/route.ts` | Same-origin proxy to the internal Go API; forwards cookies, origin, CSRF and SSE resume headers; disables caching. |
 | `backend/cmd/api` | Loads configuration, connects to PostgreSQL, registers auth/support routes, starts River workers, and serves health checks. |
 | `backend/internal/identity` | Signup/login, password hashing, cookie sessions, logout/revocation, password reset, configurable sender and authenticated TLS SMTP, request validation and rate limiting. |
-| `backend/internal/support` | Workspace membership/roles, WhatsApp connection, webhook ingestion, inbox and media APIs, message processing, SSE, and chatbot runtime. |
+| `backend/internal/support` | Workspace membership/roles, WhatsApp connection, webhook ingestion, inbox and media APIs, message processing and SSE. |
 | `backend/internal/tenancy` | Shared tenant-scope helpers and isolation tests. Tenant authorization is enforced in request handling and workspace-qualified SQL queries. |
 | `backend/cmd/worker` | Optional second River worker process using the same database and support adapters. |
 | `backend/db/migrations/` | Reversible PostgreSQL schema migrations. River maintains its own queue schema migration history. |
@@ -55,7 +55,7 @@ The application is a **Go modular monolith**, not a set of independently deploye
 1. The browser calls `/api/v1/...` on the frontend origin. The Next.js route proxies the request to the API's internal URL and does not expose that URL to client code.
 2. The API validates the session cookie. Mutating browser requests also require the configured same-origin `Origin` and CSRF marker. Public Meta webhook routes are separate from workspace-authenticated routes.
 3. For a workspace route, the API checks that the authenticated user is a current member of the workspace in the path before passing that workspace scope to the handler. Owner/admin-only actions are checked on the server.
-4. Queries for conversations, messages, media, connections, workflow state and audit history include the authorized workspace ID. IDs alone do not grant access.
+4. Queries for conversations, messages, media, connections and audit history include the authorized workspace ID. IDs alone do not grant access.
 5. Live Meta credentials are encrypted at rest with AES-GCM using `CREDENTIAL_KEY`. They are not returned to the frontend. Logs and provider-facing errors must not expose tokens or raw provider response bodies.
 
 Local development uses HTTP and a local cookie configuration. Outside local/test mode, the API requires an HTTPS app origin. Production deployment still needs a deliberate TLS termination, secret-management, database-backup, monitoring, and operational-security setup.
@@ -127,17 +127,16 @@ The current schema is shared PostgreSQL tables with explicit workspace ownership
 - **WhatsApp:** one connection per workspace, encrypted credential, phone/WABA identifiers and status.
 - **Inbox:** contacts, conversations, ordered messages, media blobs, delivery events and append-style audit entries.
 - **Inbound processing:** accepted webhook payload/digest and River jobs; payload digest/provider IDs support deduplication.
-- **Automation:** editable workflow draft, immutable published versions, and per-conversation execution state.
 
 Migrations are under `backend/db/migrations/`. Tenant scoping is enforced in the application/API query layer; it is not currently a claim that every tenant table is guarded by PostgreSQL row-level security. Keep workspace scope explicit in any new query, job payload, cache key, file access, and event stream. Integration tests exercise cross-workspace denial.
 
-## Shared inbox and automation behavior
+## Shared inbox behavior
 
 - Inbox APIs provide cursor-paginated conversations and message history, assignment/availability, read/unread, tags, notes, close/reopen, authenticated media access and delivery states.
 - Workspace updates use authenticated Server-Sent Events (SSE). Clients reconnect/refetch after a stream update; normal REST APIs remain the source of truth.
 - Selected thread details refresh independently of inbox filters. Request ordering and workspace/thread guards keep old responses from undoing a close or mixing customer histories.
-- The current visual chatbot editor uses React Flow with start, message, choice, condition and human-handover nodes. Drafts are validated and published as immutable versions. Runtime state is persisted and bot execution stops after human takeover/agent reply.
-- The simulator runs the draft without sending messages to a customer. It is not an emulator of all live WhatsApp behavior.
+- Incoming messages go directly to the shared inbox without generating bot replies.
+- The Automations tab shows a planned-feature page. Workflow endpoints and storage are removed by migration 000011; see the upgrade and rollback notes in [the local MVP guide](docs/local-mvp.md).
 
 ## Local development topology
 
@@ -183,7 +182,7 @@ acceptance and production launch review remain outstanding.
 
 ## Current status and roadmap boundary
 
-**Implemented and verified locally:** authentication/reset, workspaces/memberships/invitations, fake WhatsApp integration, durable inbound/outbound processing, shared inbox, assignment, notes/tags/media, SSE updates, and a basic versioned chatbot with human handover.
+**Implemented locally:** authentication/reset, workspaces/memberships/invitations, fake WhatsApp integration, durable inbound/outbound processing, shared inbox, assignment, notes/tags/media and SSE updates. Feature verification evidence is recorded in the corresponding PRs.
 
 **Remaining for live WhatsApp acceptance:** hosted Embedded Signup, actual app/account permissions and credentials, public HTTPS webhook validation, real sends/media/templates/delivery callbacks, token expiry/revocation and credential rotation/recovery, and real-provider acceptance of ambiguous-send reconciliation. Positional text template parameters, inbound PNG/JPEG/PDF downloads up to 5 MiB, persisted send intent and uncertain-outcome controls are implemented with mocked-provider coverage. Named/richer template components, template-list pagination, other attachment formats and real provider behavior remain acceptance work.
 

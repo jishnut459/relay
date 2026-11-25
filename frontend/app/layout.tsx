@@ -4,7 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 
 export const metadata: Metadata = {
   title: "WhatsApp SaaS",
-  description: "Multi-tenant WhatsApp support and automation platform",
+  description: "Multi-tenant WhatsApp customer support platform",
 };
 
 export default function RootLayout({

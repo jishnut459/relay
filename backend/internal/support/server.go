@@ -124,10 +124,6 @@ func (s *Server) Register(m *http.ServeMux) {
 	s.route(m, "POST /api/v1/workspaces/{workspace}/media", false, s.upload)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/media/{media}", false, s.media)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/events", false, s.events)
-	s.route(m, "GET /api/v1/workspaces/{workspace}/workflow", false, s.workflow)
-	s.route(m, "PUT /api/v1/workspaces/{workspace}/workflow", true, s.saveWorkflow)
-	s.route(m, "POST /api/v1/workspaces/{workspace}/workflow/publish", true, s.publishWorkflow)
-	s.route(m, "POST /api/v1/workspaces/{workspace}/workflow/simulate", false, s.simulate)
 	if s.Local {
 		s.route(m, "POST /api/v1/workspaces/{workspace}/fake/inbound", true, s.fakeInbound)
 	}

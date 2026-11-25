@@ -51,7 +51,6 @@ import {
 } from "@/lib/api";
 import { UserManagement } from "@/components/user-management";
 import { Inbox } from "@/components/inbox";
-import { Automation } from "@/components/automation";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { MetaPreparation } from "@/components/meta-preparation";
 import { InboxDialogContent } from "@/components/inbox-dialog";
@@ -353,7 +352,7 @@ export default function Home() {
                       : view === "contacts"
                         ? "A home for your customer relationships."
                         : view === "automation"
-                          ? "Build helpful conversations, from first hello to human handover."
+                          ? "Automated replies and workflow tools are planned for a future release."
                           : "Set up your business, invite teammates and connect WhatsApp."}
                 </p>
               </div>
@@ -500,12 +499,9 @@ export default function Home() {
           ) : view === "campaigns" || view === "contacts" ? (
             <UpcomingSection section={view} onInbox={() => setView("inbox")} />
           ) : view === "automation" ? (
-            <Automation
-              key={wid}
-              base={base}
-              admin={workspace.role === "owner" || workspace.role === "admin"}
-              run={run}
-              busy={busy}
+            <UpcomingSection
+              section="automation"
+              onInbox={() => setView("inbox")}
             />
           ) : (
             <>
@@ -539,27 +535,34 @@ function UpcomingSection({
   section,
   onInbox,
 }: {
-  section: "campaigns" | "contacts";
+  section: "campaigns" | "contacts" | "automation";
   onInbox: () => void;
 }) {
   const campaigns = section === "campaigns";
-  const Icon = campaigns ? Megaphone : ContactRound;
+  const contacts = section === "contacts";
+  const Icon = campaigns ? Megaphone : contacts ? ContactRound : Workflow;
   return (
     <section
       className="upcoming-section"
-      aria-label={`${campaigns ? "Campaigns" : "Contacts"} availability`}
+      aria-label={`${campaigns ? "Campaigns" : contacts ? "Contacts" : "Automations"} availability`}
     >
       <div className="upcoming-icon">
         <Icon size={32} strokeWidth={1.5} />
       </div>
       <Badge variant="secondary">Coming soon</Badge>
       <h2>
-        {campaigns ? "Make every message count" : "Get to know your customers"}
+        {campaigns
+          ? "Make every message count"
+          : contacts
+            ? "Get to know your customers"
+            : "Automations are coming soon"}
       </h2>
       <p>
         {campaigns
           ? "Campaign creation, audiences and broadcast messaging are planned for a future release."
-          : "A dedicated contact directory, customer segments and consent management are planned for a future release. You can view individual customer details in Team Inbox today."}
+          : contacts
+            ? "A dedicated contact directory, customer segments and consent management are planned for a future release. You can view individual customer details in Team Inbox today."
+            : "Workflow building, starter templates and automated replies are planned for a future release."}
       </p>
       <Button onClick={onInbox}>
         Go to Team Inbox <ChevronRight size={16} />
@@ -1065,8 +1068,7 @@ function WorkspaceSettings({
               />
             </label>
             <p className="text-xs text-muted-foreground">
-              Business-hours automation uses Monday–Friday, 9am–5pm in this
-              timezone.
+              Business hours are Monday–Friday, 9am–5pm in this timezone.
             </p>
             <Button disabled={busy || !admin}>Save business profile</Button>
           </form>

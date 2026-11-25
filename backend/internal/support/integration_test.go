@@ -66,7 +66,7 @@ func database(t *testing.T) *pgxpool.Pool {
 		}
 	}
 	// Verify the new schema can be rolled back and reapplied before loading fixtures.
-	for _, f := range []string{"../../db/migrations/000010_user_management.down.sql", "../../db/migrations/000008_quick_replies.down.sql", "../../db/migrations/000007_send_recovery.down.sql", "../../db/migrations/000006_template_parameters.down.sql", "../../db/migrations/000005_inbound_media.down.sql", "../../db/migrations/000004_support_mvp.down.sql", "../../db/migrations/000003_identity_completion.down.sql", "../../db/migrations/000003_identity_completion.up.sql", "../../db/migrations/000004_support_mvp.up.sql", "../../db/migrations/000005_inbound_media.up.sql", "../../db/migrations/000006_template_parameters.up.sql", "../../db/migrations/000007_send_recovery.up.sql", "../../db/migrations/000008_quick_replies.up.sql", "../../db/migrations/000010_user_management.up.sql"} {
+	for _, f := range []string{"../../db/migrations/000011_remove_automations.down.sql", "../../db/migrations/000010_user_management.down.sql", "../../db/migrations/000008_quick_replies.down.sql", "../../db/migrations/000007_send_recovery.down.sql", "../../db/migrations/000006_template_parameters.down.sql", "../../db/migrations/000005_inbound_media.down.sql", "../../db/migrations/000004_support_mvp.down.sql", "../../db/migrations/000003_identity_completion.down.sql", "../../db/migrations/000003_identity_completion.up.sql", "../../db/migrations/000004_support_mvp.up.sql", "../../db/migrations/000005_inbound_media.up.sql", "../../db/migrations/000006_template_parameters.up.sql", "../../db/migrations/000007_send_recovery.up.sql", "../../db/migrations/000008_quick_replies.up.sql", "../../db/migrations/000010_user_management.up.sql", "../../db/migrations/000011_remove_automations.up.sql"} {
 		data, e := os.ReadFile(f)
 		if e != nil {
 			t.Fatal(e)
@@ -238,9 +238,6 @@ func TestLocalJourney(t *testing.T) {
 	agent.request("POST", "/api/v1/invitations/accept", map[string]string{"token": match[1]}, 400)
 	agent.request("PUT", base+"/connection", map[string]string{"mode": "fake"}, 403)
 	agent.request("POST", base+"/invitations", map[string]string{"email": "x@example.test", "role": "admin"}, 403)
-	g := starter(false)
-	owner.request("PUT", base+"/workflow", g, 204)
-	owner.request("POST", base+"/workflow/publish", map[string]any{}, 201)
 	owner.request("POST", base+"/fake/inbound", map[string]string{"id": "event-0001", "phone": "919876543210", "name": "Customer", "body": "Hello"}, 202)
 	var conv string
 	eventually(t, func() bool {
@@ -248,7 +245,7 @@ func TestLocalJourney(t *testing.T) {
 	})
 	eventually(t, func() bool {
 		var n int
-		pool.QueryRow(ctx, `SELECT count(*) FROM messages WHERE workspace_id=$1 AND direction='outbound' AND state='read'`, wid).Scan(&n)
+		pool.QueryRow(ctx, `SELECT count(*) FROM messages WHERE workspace_id=$1 AND direction='inbound'`, wid).Scan(&n)
 		return n == 1
 	})
 	owner.request("POST", base+"/fake/inbound", map[string]string{"id": "event-0001", "phone": "919876543210", "name": "Customer", "body": "Hello"}, 202)
@@ -258,12 +255,18 @@ func TestLocalJourney(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("duplicate inbound: %d", count)
 	}
-	owner.request("POST", base+"/fake/inbound", map[string]string{"id": "event-0002", "phone": "919876543210", "name": "Customer", "body": "Talk to a person"}, 202)
-	eventually(t, func() bool {
-		var human bool
-		pool.QueryRow(ctx, `SELECT human FROM conversations WHERE workspace_id=$1 AND id=$2`, wid, conv).Scan(&human)
-		return human
-	})
+	// Inbound processing no longer creates a bot reply or exposes handover state.
+	if e := pool.QueryRow(ctx, `SELECT count(*) FROM messages WHERE workspace_id=$1 AND direction='outbound'`, wid).Scan(&count); e != nil || count != 0 {
+		t.Fatalf("unexpected automated reply: count=%d err=%v", count, e)
+	}
+	var inboxDetail map[string]any
+	if e := json.Unmarshal(owner.request("GET", base+"/conversations/"+conv, nil, 200), &inboxDetail); e != nil {
+		t.Fatal(e)
+	}
+	if _, exists := inboxDetail["human"]; exists {
+		t.Fatal("removed handover state exposed")
+	}
+	owner.request("PATCH", base+"/conversations/"+conv, map[string]any{"takeover": true}, 400)
 	agent.request("PATCH", base+"/conversations/"+conv, map[string]any{"auto": true, "tags": []string{"priority"}, "read": true}, 204)
 	// Assignment history commits with the change, records both agents, and cannot
 	// be created or read through another tenant. Read receipts cannot evict it.

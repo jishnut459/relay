@@ -36,7 +36,7 @@ func page(r *http.Request) (int, string) {
 	return api.NormalizePageLimit(n), r.URL.Query().Get("before")
 }
 
-const conversationJSON = `jsonb_build_object('id',c.id,'name',p.name,'phone',p.phone,'status',c.status,'team_id',c.team_id,'assigned_to',c.assigned_to,'unread',c.unread,'human',c.human,'tags',c.tags,'last_inbound',c.last_inbound,'updated_at',c.updated_at,'last_message_at',lm.created_at,'last_message_direction',lm.direction,'last_message_state',lm.state,'preview',coalesce(lm.body,''))`
+const conversationJSON = `jsonb_build_object('id',c.id,'name',p.name,'phone',p.phone,'status',c.status,'team_id',c.team_id,'assigned_to',c.assigned_to,'unread',c.unread,'tags',c.tags,'last_inbound',c.last_inbound,'updated_at',c.updated_at,'last_message_at',lm.created_at,'last_message_direction',lm.direction,'last_message_state',lm.state,'preview',coalesce(lm.body,''))`
 
 // Message position is the same stable arrival order used by the thread timeline.
 // Notes, read receipts and other conversation updates cannot move a chat.
@@ -110,7 +110,6 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 		Tags       *[]string `json:"tags"`
 		Read       bool      `json:"read"`
 		TeamID     *string   `json:"team_id"`
-		Takeover   bool      `json:"takeover"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -191,17 +190,12 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 			}
 			target = *in.AssignedTo
 		}
-		_, e = tx.Exec(r.Context(), `UPDATE conversations SET assigned_to=$3,human=true WHERE workspace_id=$1 AND id=$2`, a.Workspace, c, target)
+		_, e = tx.Exec(r.Context(), `UPDATE conversations SET assigned_to=$3 WHERE workspace_id=$1 AND id=$2`, a.Workspace, c, target)
 		if fail(w, e) {
 			return
 		}
 	}
-	if in.AssignedTo != nil || in.Takeover {
-		if _, e = tx.Exec(r.Context(), `UPDATE messages SET state='failed',failure='Automation stopped by a teammate' WHERE workspace_id=$1 AND conversation_id=$2 AND direction='outbound' AND client_key IS NULL AND state IN ('queued','retrying')`, a.Workspace, c); fail(w, e) {
-			return
-		}
-	}
-	_, e = tx.Exec(r.Context(), `UPDATE conversations SET status=coalesce(nullif($3,''),status),tags=coalesce($4,tags),unread=CASE WHEN $5 THEN 0 ELSE unread END,human=human OR $6,updated_at=now() WHERE workspace_id=$1 AND id=$2`, a.Workspace, c, in.Status, in.Tags, in.Read, in.Takeover)
+	_, e = tx.Exec(r.Context(), `UPDATE conversations SET status=coalesce(nullif($3,''),status),tags=coalesce($4,tags),unread=CASE WHEN $5 THEN 0 ELSE unread END,updated_at=now() WHERE workspace_id=$1 AND id=$2`, a.Workspace, c, in.Status, in.Tags, in.Read)
 	if fail(w, e) {
 		return
 	}
@@ -390,13 +384,6 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 	}
 	if !in.Note {
 		if _, e = s.Jobs.InsertTx(r.Context(), tx, SendArgs{Workspace: a.Workspace, Message: id}, nil); fail(w, e) {
-			return
-		}
-		if _, e = tx.Exec(r.Context(), `UPDATE messages SET state='failed',failure='Automation stopped by a teammate' WHERE workspace_id=$1 AND conversation_id=$2 AND direction='outbound' AND client_key IS NULL AND state IN ('queued','retrying')`, a.Workspace, r.PathValue("conversation")); fail(w, e) {
-			return
-		}
-		_, e = tx.Exec(r.Context(), `UPDATE conversations SET human=true,updated_at=now() WHERE workspace_id=$1 AND id=$2`, a.Workspace, r.PathValue("conversation"))
-		if fail(w, e) {
 			return
 		}
 	}

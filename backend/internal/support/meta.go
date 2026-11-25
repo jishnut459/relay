@@ -377,9 +377,6 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 				if _, e = tx.Exec(ctx, `UPDATE conversations SET unread=unread+1,status='open',last_inbound=greatest(last_inbound,$3),updated_at=now() WHERE workspace_id=$1 AND id=$2`, workspace, conversation, timestamp); e != nil {
 					return e
 				}
-				if e = s.runBot(ctx, tx, workspace, conversation, body); e != nil {
-					return e
-				}
 				if e = s.audit(ctx, tx, workspace, conversation, "", "inbound received"); e != nil {
 					return e
 				}
