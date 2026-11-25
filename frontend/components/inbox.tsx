@@ -53,6 +53,7 @@ import {
   type Conversation,
   type Message,
   type Template,
+  type Team,
 } from "@/lib/api";
 type Run = (f: () => Promise<void>) => Promise<void>;
 export function Inbox({
@@ -116,6 +117,20 @@ export function Inbox({
       }
     >
   >({});
+  const [teams, setTeams] = useState<Team[]>([]);
+  useEffect(() => {
+    let current = true;
+    api<Team[]>(`${base}/teams`)
+      .then((value) => {
+        if (current) setTeams(value);
+      })
+      .catch((e) => {
+        if (current) setLoadError(e.message);
+      });
+    return () => {
+      current = false;
+    };
+  }, [base, revision]);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -270,8 +285,18 @@ export function Inbox({
       if (request === detailRequest.current && currentSelection(base, selected))
         setActiveSnapshot(conversation);
     } catch (e) {
-      if (request === detailRequest.current && currentSelection(base, selected))
-        setLoadError((e as Error).message);
+      if (
+        request === detailRequest.current &&
+        currentSelection(base, selected)
+      ) {
+        if (
+          [403, 404].includes((e as Error & { status?: number }).status || 0)
+        ) {
+          setSelected("");
+          setActiveSnapshot(null);
+          setMessages([]);
+        } else setLoadError((e as Error).message);
+      }
     }
   }, [base, selected, currentSelection]);
   const loadMessages = useCallback(async () => {
@@ -320,6 +345,7 @@ export function Inbox({
   const update = (data: {
     status?: string;
     assigned_to?: string;
+    team_id?: string;
     tags?: string[];
     auto?: boolean;
     takeover?: boolean;
@@ -660,6 +686,7 @@ export function Inbox({
           <>
             <ActiveChatHeader
               key={selected}
+              teams={teams}
               conversation={active}
               user={user}
               members={members}

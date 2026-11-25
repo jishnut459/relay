@@ -66,7 +66,7 @@ func database(t *testing.T) *pgxpool.Pool {
 		}
 	}
 	// Verify the new schema can be rolled back and reapplied before loading fixtures.
-	for _, f := range []string{"../../db/migrations/000008_quick_replies.down.sql", "../../db/migrations/000007_send_recovery.down.sql", "../../db/migrations/000006_template_parameters.down.sql", "../../db/migrations/000005_inbound_media.down.sql", "../../db/migrations/000004_support_mvp.down.sql", "../../db/migrations/000003_identity_completion.down.sql", "../../db/migrations/000003_identity_completion.up.sql", "../../db/migrations/000004_support_mvp.up.sql", "../../db/migrations/000005_inbound_media.up.sql", "../../db/migrations/000006_template_parameters.up.sql", "../../db/migrations/000007_send_recovery.up.sql", "../../db/migrations/000008_quick_replies.up.sql"} {
+	for _, f := range []string{"../../db/migrations/000010_user_management.down.sql", "../../db/migrations/000008_quick_replies.down.sql", "../../db/migrations/000007_send_recovery.down.sql", "../../db/migrations/000006_template_parameters.down.sql", "../../db/migrations/000005_inbound_media.down.sql", "../../db/migrations/000004_support_mvp.down.sql", "../../db/migrations/000003_identity_completion.down.sql", "../../db/migrations/000003_identity_completion.up.sql", "../../db/migrations/000004_support_mvp.up.sql", "../../db/migrations/000005_inbound_media.up.sql", "../../db/migrations/000006_template_parameters.up.sql", "../../db/migrations/000007_send_recovery.up.sql", "../../db/migrations/000008_quick_replies.up.sql", "../../db/migrations/000010_user_management.up.sql"} {
 		data, e := os.ReadFile(f)
 		if e != nil {
 			t.Fatal(e)

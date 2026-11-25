@@ -235,13 +235,23 @@ test("business navigation stays on the left on desktop and mobile", async ({
     await expect(
       page.getByRole("button", { name: "New workspace", exact: true }),
     ).toBeVisible();
+    await page
+      .getByRole("button", { name: "User Management", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Add user", exact: true }).click();
     const role = page.getByRole("combobox", { name: "Invitation role" });
     await role.click();
-    await page.getByRole("option", { name: "Admin", exact: true }).click();
+    await page
+      .getByRole("option", { name: "Administrator", exact: true })
+      .click();
     await expect(page.locator('input[name="role"]')).toHaveValue("admin");
     await role.click();
     await page.getByRole("option", { name: "Agent", exact: true }).click();
     await expect(page.locator('input[name="role"]')).toHaveValue("agent");
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
     await account.click();
     await expect(
       page.getByRole("menuitem", { name: "Sign out", exact: true }),

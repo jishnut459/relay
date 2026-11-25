@@ -1,0 +1,182 @@
+import { test, expect } from "@playwright/test";
+
+test("admin invites an agent into a team, manages access and revokes invitations", async ({
+  page,
+  browser,
+  request,
+}) => {
+  const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
+  const headers = { Origin: origin, "X-CSRF": "1" };
+  const stamp = Date.now();
+  const email = `team-owner-${stamp}@example.test`;
+  const agentEmail = `team-agent-${stamp}@example.test`;
+  const password = "user-management-test-password";
+  for (const path of ["signup", "login"]) {
+    const res = await page.request.post(`/api/v1/auth/${path}`, {
+      headers,
+      data: { email, password },
+    });
+    expect(res.ok()).toBeTruthy();
+  }
+  const created = await page.request.post("/api/v1/workspaces", {
+    headers,
+    data: { name: "Acme user management" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const { id: wid } = await created.json();
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Workspace settings", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "User Management", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Teams", exact: true }).click();
+  await page.getByRole("button", { name: "Add team", exact: true }).click();
+  await page.getByLabel("Team name").fill("Support");
+  await page.getByRole("button", { name: "Save team", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("Team saved");
+  await page.getByRole("button", { name: "Users", exact: true }).click();
+  await page.getByRole("button", { name: "Add user", exact: true }).click();
+  await page.getByLabel("Full name").fill("Maya Support");
+  await page.getByLabel("Teammate email").fill(agentEmail);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/Default team/).uncheck();
+  await dialog.getByLabel("Support", { exact: true }).check();
+  await dialog.getByLabel("View only assigned conversations").check();
+  await dialog
+    .getByRole("button", { name: "Send invitation", exact: true })
+    .click();
+  await expect(page.getByRole("status")).toContainText(
+    `Invitation sent to ${agentEmail}`,
+  );
+  await expect(page.getByText("pending", { exact: true })).toBeVisible();
+  await page.screenshot({
+    path: "test-results/user-management-desktop.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  const mailpit = process.env.MAILPIT_URL || "http://localhost:8025";
+  async function invitationToken() {
+    const listing = await (
+      await request.get(`${mailpit}/api/v1/messages`)
+    ).json();
+    const found = listing.messages.find((m: { To: { Address: string }[] }) =>
+      m.To.some((t) => t.Address === agentEmail),
+    );
+    expect(found).toBeTruthy();
+    const mail = await (
+      await request.get(`${mailpit}/api/v1/message/${found.ID}`)
+    ).json();
+    const token = /invite=([A-Za-z0-9_-]+)/.exec(mail.Text)?.[1];
+    expect(token).toBeTruthy();
+    return token!;
+  }
+  const token = await invitationToken();
+  const second = await browser.newContext({ baseURL: origin });
+  const agent = await second.newPage();
+  await agent.goto(`/?invite=${token}`);
+  await expect(
+    agent.getByRole("heading", { name: "Join Acme user management" }),
+  ).toBeVisible();
+  await expect(agent.getByLabel("Work email")).toHaveValue(agentEmail);
+  await expect(agent.getByLabel("Work email")).toHaveAttribute("readonly", "");
+  await agent.getByLabel("Password", { exact: true }).fill(password);
+  await agent
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
+  await expect(
+    agent.getByRole("button", { name: "Accept invitation", exact: true }),
+  ).toBeEnabled();
+  await expect(
+    agent.getByRole("heading", { name: "Make room for great support" }),
+  ).toHaveCount(0);
+  await agent
+    .getByRole("button", { name: "Accept invitation", exact: true })
+    .click();
+  await expect(
+    agent.getByRole("region", { name: "Shared inbox" }),
+  ).toBeVisible();
+  await expect
+    .poll(async () => {
+      const response = await page.request.get(
+        `/api/v1/workspaces/${wid}/members`,
+      );
+      return (await response.json()).some(
+        (m: { email: string }) => m.email === agentEmail,
+      );
+    })
+    .toBe(true);
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Workspace settings", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "User Management", exact: true })
+    .click();
+  const row = page.getByRole("row").filter({ hasText: agentEmail });
+  await expect(row).toContainText("Maya Support");
+  await expect(row).toContainText("Support");
+  await expect(row).toContainText("Assigned conversations only");
+  await row
+    .getByRole("button", { name: `Edit ${agentEmail}`, exact: true })
+    .click();
+  await page.getByLabel("View only assigned conversations").uncheck();
+  await page.getByRole("button", { name: "Save user", exact: true }).click();
+  await expect(row).toContainText("Team conversations");
+  await page.setViewportSize({ width: 390, height: 700 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+  await page.getByRole("button", { name: "Add user", exact: true }).click();
+  await page.getByLabel("Full name").fill("Pending teammate");
+  await page.getByLabel("Teammate email").fill(`pending-${stamp}@example.test`);
+  await page.screenshot({
+    path: "test-results/user-management-mobile.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page
+    .getByRole("button", { name: "Send invitation", exact: true })
+    .click();
+  await expect(page.getByRole("status")).toContainText("Invitation sent");
+  await page
+    .getByRole("button", {
+      name: `Resend invitation to pending-${stamp}@example.test`,
+    })
+    .click();
+  await expect(page.getByRole("status")).toContainText("Invitation resent");
+  await page
+    .getByRole("button", {
+      name: `Revoke invitation to pending-${stamp}@example.test`,
+    })
+    .click();
+  await page
+    .getByRole("button", { name: "Confirm revoke", exact: true })
+    .click();
+  await expect(page.getByRole("status")).toHaveText("Invitation revoked");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await row
+    .getByRole("button", { name: `Remove ${agentEmail}`, exact: true })
+    .click();
+  const [removed] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === "DELETE" &&
+        response.url().includes("/members/"),
+    ),
+    page.getByRole("button", { name: "Confirm removal", exact: true }).click(),
+  ]);
+  expect(removed.status()).toBe(204);
+  await expect(row).toHaveCount(0);
+  const session = await agent.request.get(
+    `/api/v1/workspaces/${wid}/conversations`,
+  );
+  expect(session.status()).toBe(403);
+  await expect(agent.getByRole("region", { name: "Shared inbox" })).toHaveCount(
+    0,
+  );
+  await second.close();
+});

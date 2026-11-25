@@ -1,0 +1,13 @@
+ALTER TABLE media DROP COLUMN uploaded_by;
+DROP FUNCTION can_access_conversation(UUID,UUID,UUID);
+DROP TABLE invitation_teams;
+DROP INDEX invitations_email_unique;
+ALTER TABLE invitations DROP COLUMN created_by, DROP COLUMN created_at, DROP COLUMN assigned_only, DROP COLUMN name, DROP COLUMN id;
+ALTER TABLE conversations DROP CONSTRAINT conversation_team_fk, DROP COLUMN team_id;
+DROP TRIGGER member_default_team ON workspace_members;
+DROP FUNCTION join_default_team();
+DROP TRIGGER workspace_default_team ON workspaces;
+DROP FUNCTION create_default_team();
+DROP TABLE team_members;
+DROP TABLE teams;
+ALTER TABLE workspace_members DROP COLUMN assigned_only, DROP COLUMN name;

@@ -68,6 +68,11 @@ test("onboarding, bot handover and two-agent support", async ({
     .getByText("Prepare a real WhatsApp connection", { exact: true })
     .click();
   // Invite a teammate and accept the single-use link from local email capture.
+  await page
+    .getByRole("button", { name: "User Management", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Add user", exact: true }).click();
+  await page.getByLabel("Full name").fill("Support Agent");
   await page.getByRole("textbox", { name: "Teammate email" }).fill(agentEmail);
   await page.getByRole("button", { name: "Send invitation" }).click();
   await expect(page.getByRole("status")).toContainText("Invitation sent");

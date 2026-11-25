@@ -25,3 +25,5 @@ deploy/state/
 *.tsbuildinfo
 frontend/node_modules.previous/
 frontend/package-lock.previous.json
+
+/.worktrees/

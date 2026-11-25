@@ -23,17 +23,19 @@ import {
 import { replyWindow } from "@/lib/reply-window";
 import { InboxDialogContent } from "@/components/inbox-dialog";
 import { activityText, type AuditEvent } from "@/lib/activity";
-import type { Conversation, Member, User } from "@/lib/api";
+import type { Conversation, Member, User, Team } from "@/lib/api";
 
 type Update = (data: {
   status?: string;
   assigned_to?: string;
+  team_id?: string;
   auto?: boolean;
   takeover?: boolean;
   tags?: string[];
 }) => Promise<void>;
 export function ActiveChatHeader({
   conversation,
+  teams,
   user,
   members,
   busy,
@@ -46,6 +48,7 @@ export function ActiveChatHeader({
   onToggleDetails,
 }: {
   conversation?: Conversation;
+  teams: Team[];
   user: User;
   members: Member[];
   busy: boolean;
@@ -159,6 +162,25 @@ export function ActiveChatHeader({
                 className="thread-dropdown w-72 max-w-[calc(100vw-2rem)] space-y-3"
                 aria-label="Assignment controls"
               >
+                <label className="block space-y-2 text-xs">
+                  Assigned team
+                  <Select
+                    aria-label="Assign team"
+                    value={
+                      conversation?.team_id ||
+                      teams.find((t) => t.is_default)?.id ||
+                      ""
+                    }
+                    disabled={busy}
+                    onValueChange={(team_id) => onUpdate({ team_id })}
+                  >
+                    {teams.map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.name}
+                      </SelectItem>
+                    ))}
+                  </Select>
+                </label>
                 <p className="text-xs font-semibold">Assigned teammate</p>
                 <Select
                   aria-label="Assign agent"
@@ -168,12 +190,22 @@ export function ActiveChatHeader({
                   className="w-full text-xs"
                 >
                   <SelectItem value="">Unassigned</SelectItem>
-                  {members.map((member) => (
-                    <SelectItem key={member.id} value={member.id}>
-                      {member.id === user.id ? "You" : member.email}
-                      {member.available ? "" : " (away)"}
-                    </SelectItem>
-                  ))}
+                  {members
+                    .filter(
+                      (member) =>
+                        member.role !== "agent" ||
+                        teams.some(
+                          (t) =>
+                            member.team_ids?.includes(t.id) &&
+                            (t.is_default || t.id === conversation?.team_id),
+                        ),
+                    )
+                    .map((member) => (
+                      <SelectItem key={member.id} value={member.id}>
+                        {member.id === user.id ? "You" : member.email}
+                        {member.available ? "" : " (away)"}
+                      </SelectItem>
+                    ))}
                 </Select>
                 <div className="flex gap-2">
                   <Button

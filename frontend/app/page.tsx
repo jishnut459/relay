@@ -47,7 +47,9 @@ import {
   type Connection,
   type Member,
   type MetaSetup,
+  type InvitationPreview,
 } from "@/lib/api";
+import { UserManagement } from "@/components/user-management";
 import { Inbox } from "@/components/inbox";
 import { Automation } from "@/components/automation";
 import { WorkspaceHeader } from "@/components/workspace-header";
@@ -72,6 +74,28 @@ export default function Home() {
     [connection, setConnection] = useState<Connection | null>(null),
     [members, setMembers] = useState<Member[]>([]),
     [invite, setInvite] = useState("");
+  const [invitation, setInvitation] = useState<InvitationPreview | null>(null);
+  const [invitationError, setInvitationError] = useState("");
+  useEffect(() => {
+    if (!invite) {
+      setInvitation(null);
+      return;
+    }
+    let current = true;
+    api<InvitationPreview>("/invitations/preview", "POST", { token: invite })
+      .then((value) => {
+        if (current) {
+          setInvitation(value);
+          setInvitationError("");
+        }
+      })
+      .catch((e) => {
+        if (current) setInvitationError(e.message);
+      });
+    return () => {
+      current = false;
+    };
+  }, [invite]);
   const workspace = workspaces.find((w) => w.id === wid);
   const base = `/workspaces/${wid}`;
   const run: Run = async (fn) => {
@@ -135,16 +159,22 @@ export default function Home() {
       const es = new EventSource(`/api/v1${base}/events`);
       es.onopen = () => setLive(true);
       es.onmessage = () => setRevision((n) => n + 1);
-      es.onerror = () => setLive(false);
+      es.onerror = () => {
+        setLive(false);
+        loadWorkspaces().catch((e) => setError(e.message));
+      };
       return () => {
         es.close();
         setLive(false);
       };
     }
-  }, [wid, base, refresh]);
+  }, [wid, base, refresh, loadWorkspaces]);
   useEffect(() => {
-    if (wid && revision > 0) refresh().catch((e) => setError(e.message));
-  }, [wid, revision, refresh]);
+    if (wid && revision > 0)
+      Promise.all([refresh(), loadWorkspaces()]).catch((e) =>
+        setError(e.message),
+      );
+  }, [wid, revision, refresh, loadWorkspaces]);
   const create = async (name: string) => {
     const w = await api<{ id: string }>("/workspaces", "POST", { name });
     await loadWorkspaces();
@@ -163,7 +193,14 @@ export default function Home() {
         Opening your workspace…
       </main>
     );
-  if (!user) return <Auth onAuth={setUser} />;
+  if (!user)
+    return (
+      <Auth
+        onAuth={setUser}
+        invitation={invitation}
+        invitationError={invitationError}
+      />
+    );
   return (
     <div
       className={`workspace-shell ${view === "inbox" && workspace ? "inbox-active" : ""} ${sidebarExpanded ? "sidebar-expanded" : "sidebar-collapsed"}`}
@@ -304,7 +341,9 @@ export default function Home() {
                         ? "Contacts"
                         : view === "automation"
                           ? "Automations"
-                          : "Your workspace"}
+                          : view === "users"
+                            ? "User Management"
+                            : "Your workspace"}
                 </h1>
                 <p className="text-xs text-muted-foreground mt-1.5">
                   {view === "inbox"
@@ -320,7 +359,7 @@ export default function Home() {
               </div>
             </div>
           )}
-          {view === "settings" && (
+          {(view === "settings" || view === "users") && (
             <div className="workspace-controls mb-5 flex items-center gap-2 min-w-0">
               <Select
                 aria-label="Switch workspace"
@@ -358,18 +397,29 @@ export default function Home() {
             <Card className="mb-4">
               <CardContent className="pt-5 flex items-center justify-between gap-4">
                 <p className="text-sm">
-                  You have a team invitation. Accept it using the invited email.
+                  {invitationError ||
+                    (invitation
+                      ? `Join ${invitation.workspace} as ${invitation.email}.`
+                      : "Loading invitation...")}
                 </p>
                 <Button
-                  disabled={busy}
+                  disabled={
+                    busy || !invitation || user.email !== invitation.email
+                  }
                   onClick={() =>
                     run(async () => {
-                      await api("/invitations/accept", "POST", {
-                        token: invite,
-                      });
+                      const joined = await api<{ id: string }>(
+                        "/invitations/accept",
+                        "POST",
+                        {
+                          token: invite,
+                        },
+                      );
                       setInvite("");
                       history.replaceState(null, "", "/");
                       await loadWorkspaces();
+                      setWid(joined.id);
+                      setView("inbox");
                     })
                   }
                 >
@@ -378,7 +428,15 @@ export default function Home() {
               </CardContent>
             </Card>
           )}
-          {!workspace ? (
+          {!workspace && invite ? (
+            <p className="text-sm text-muted-foreground">
+              {invitation && user.email !== invitation.email
+                ? `Sign out and use ${invitation.email} to accept this invitation.`
+                : invitationError
+                  ? "Ask your administrator to resend the invitation."
+                  : "Accept your invitation to open the team inbox."}
+            </p>
+          ) : !workspace ? (
             <Card className="mx-auto max-w-lg mt-16">
               <CardHeader>
                 <Building2 className="text-primary mb-3" />
@@ -411,9 +469,22 @@ export default function Home() {
                 </form>
               </CardContent>
             </Card>
+          ) : view === "users" ? (
+            <UserManagement
+              key={wid}
+              base={base}
+              workspace={workspace}
+              userId={user.id}
+              revision={revision}
+              onChanged={async () => {
+                await refresh();
+                await loadWorkspaces();
+              }}
+            />
           ) : view === "settings" ? (
             <WorkspaceSettings
               key={wid}
+              onUsers={() => setView("users")}
               userId={user.id}
               workspace={workspace}
               connection={connection}
@@ -445,6 +516,7 @@ export default function Home() {
                 user={user}
                 members={members}
                 toolbarAction={
+                  workspace.role !== "agent" &&
                   connection?.mode === "fake" &&
                   connection.status === "connected" ? (
                     <FakeMessage base={base} run={run} busy={busy} />
@@ -496,7 +568,15 @@ function UpcomingSection({
   );
 }
 
-function Auth({ onAuth }: { onAuth: (u: User) => void }) {
+function Auth({
+  onAuth,
+  invitation,
+  invitationError,
+}: {
+  onAuth: (u: User) => void;
+  invitation: InvitationPreview | null;
+  invitationError: string;
+}) {
   const [mode, setMode] = useState("login"),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -509,6 +589,9 @@ function Auth({ onAuth }: { onAuth: (u: User) => void }) {
       setMode("confirm");
     }
   }, []);
+  useEffect(() => {
+    if (invitation) setMode("signup");
+  }, [invitation]);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -595,21 +678,30 @@ function Auth({ onAuth }: { onAuth: (u: User) => void }) {
             Relay.
           </div>
           <h2 className="text-3xl font-semibold">
-            {mode === "signup"
-              ? "Your team starts here"
-              : mode === "reset"
-                ? "Forgot your password?"
-                : mode === "confirm"
-                  ? "Choose a new password"
-                  : "Welcome back"}
+            {invitation
+              ? `Join ${invitation.workspace}`
+              : mode === "signup"
+                ? "Your team starts here"
+                : mode === "reset"
+                  ? "Forgot your password?"
+                  : mode === "confirm"
+                    ? "Choose a new password"
+                    : "Welcome back"}
           </h2>
           <p className="text-muted-foreground text-sm mt-3 mb-8">
-            {mode === "signup"
-              ? "Create an account. Bring your conversations together."
-              : mode === "login"
-                ? "Sign in to pick up the conversation."
-                : "We’ll help you get back to your workspace."}
+            {invitation
+              ? `Create an account or sign in as ${invitation.email}, then accept your team invitation.`
+              : mode === "signup"
+                ? "Create an account. Bring your conversations together."
+                : mode === "login"
+                  ? "Sign in to pick up the conversation."
+                  : "We’ll help you get back to your workspace."}
           </p>
+          {invitationError && (
+            <p role="alert" className="text-sm text-red-800 mb-4">
+              {invitationError}
+            </p>
+          )}
           <form onSubmit={submit} className="space-y-5">
             {mode !== "confirm" && (
               <div className="space-y-2">
@@ -617,6 +709,9 @@ function Auth({ onAuth }: { onAuth: (u: User) => void }) {
                 <Input
                   id="email"
                   name="email"
+                  key={invitation?.email || "email"}
+                  defaultValue={invitation?.email}
+                  readOnly={!!invitation}
                   type="email"
                   placeholder="you@yourbusiness.com"
                   autoComplete="email"
@@ -878,6 +973,7 @@ function FakeMessage({
 }
 
 function WorkspaceSettings({
+  onUsers,
   workspace,
   connection,
   members,
@@ -887,6 +983,7 @@ function WorkspaceSettings({
   refresh,
   userId,
 }: {
+  onUsers: () => void;
   userId: string;
   workspace: Workspace;
   connection: Connection | null;
@@ -1003,43 +1100,10 @@ function WorkspaceSettings({
             ))}
           </div>
           {admin && (
-            <form
-              className="space-y-3 border-t pt-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const f = e.currentTarget,
-                  d = new FormData(f);
-                run(async () => {
-                  await api(`${base}/invitations`, "POST", {
-                    email: d.get("email"),
-                    role: d.get("role"),
-                  });
-                  f.reset();
-                  setNotice(
-                    "Invitation sent. Open local emails at localhost:8025.",
-                  );
-                });
-              }}
-            >
-              <Input
-                name="email"
-                type="email"
-                aria-label="Teammate email"
-                placeholder="teammate@business.com"
-                required
-              />
-              <div className="flex flex-wrap gap-3">
-                <Select
-                  defaultValue="agent"
-                  name="role"
-                  aria-label="Invitation role"
-                >
-                  <SelectItem value="agent">Agent</SelectItem>
-                  <SelectItem value="admin">Admin</SelectItem>
-                </Select>
-                <Button disabled={busy}>Send invitation</Button>
-              </div>
-            </form>
+            <Button onClick={onUsers}>
+              <Users size={16} />
+              User Management
+            </Button>
           )}
           <Button
             variant="outline"
