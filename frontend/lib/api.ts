@@ -12,7 +12,10 @@ export async function api<T = void>(
     const problem = await response
       .json()
       .catch(() => ({ detail: response.statusText }));
-    throw new Error(problem.detail || `Request failed (${response.status})`);
+    throw Object.assign(
+      new Error(problem.detail || `Request failed (${response.status})`),
+      { status: response.status },
+    );
   }
   return response.status === 204 ||
     response.headers.get("content-length") === "0"
@@ -26,7 +29,36 @@ export type Workspace = {
   role: "owner" | "admin" | "agent";
   profile: { business?: string; timezone?: string; team_done?: boolean };
 };
-export type Member = User & { role: string; available: boolean };
+export type Member = User & {
+  role: string;
+  available: boolean;
+  name?: string;
+  assigned_only?: boolean;
+  team_ids?: string[];
+};
+export type Team = {
+  id: string;
+  name: string;
+  is_default: boolean;
+  user_ids: string[];
+};
+export type Invitation = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  assigned_only: boolean;
+  team_ids: string[];
+  expires_at: string;
+  status: "pending" | "expired";
+};
+export type InvitationPreview = {
+  name: string;
+  email: string;
+  role: string;
+  workspace: string;
+  expires_at: string;
+};
 export type Connection = {
   status: string;
   mode?: string;
@@ -44,6 +76,7 @@ export type Conversation = {
   phone: string;
   status: string;
   assigned_to: string | null;
+  team_id?: string | null;
   unread: number;
   human: boolean;
   tags: string[];

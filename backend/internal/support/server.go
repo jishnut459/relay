@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/mail"
 	"strings"
 	"time"
 
@@ -66,6 +65,9 @@ func (s *Server) route(m *http.ServeMux, pattern string, admin bool, f endpoint)
 				return
 			}
 		}
+		if r.PathValue("conversation") != "" && !s.authorizeConversation(w, r, a) {
+			return
+		}
 		f(w, r, a)
 	})
 }
@@ -85,6 +87,15 @@ func uuid(v string) bool {
 	return true
 }
 func (s *Server) Register(m *http.ServeMux) {
+	m.HandleFunc("POST /api/v1/invitations/preview", s.previewInvite)
+	s.route(m, "GET /api/v1/workspaces/{workspace}/invitations", true, s.invitations)
+	s.route(m, "POST /api/v1/workspaces/{workspace}/invitations/{invitation}/resend", true, s.resendInvite)
+	s.route(m, "DELETE /api/v1/workspaces/{workspace}/invitations/{invitation}", true, s.revokeInvite)
+	s.route(m, "PATCH /api/v1/workspaces/{workspace}/members/{member}", true, s.editMember)
+	s.route(m, "DELETE /api/v1/workspaces/{workspace}/members/{member}", true, s.editMember)
+	s.route(m, "GET /api/v1/workspaces/{workspace}/teams", false, s.teams)
+	s.route(m, "POST /api/v1/workspaces/{workspace}/teams", true, s.saveTeam)
+	s.route(m, "PATCH /api/v1/workspaces/{workspace}/teams/{team}", true, s.saveTeam)
 	s.route(m, "GET /api/v1/workspaces", false, s.workspaces)
 	s.route(m, "POST /api/v1/workspaces", false, s.createWorkspace)
 	s.route(m, "POST /api/v1/invitations/accept", false, s.acceptInvite)
@@ -118,7 +129,7 @@ func (s *Server) Register(m *http.ServeMux) {
 	s.route(m, "POST /api/v1/workspaces/{workspace}/workflow/publish", true, s.publishWorkflow)
 	s.route(m, "POST /api/v1/workspaces/{workspace}/workflow/simulate", false, s.simulate)
 	if s.Local {
-		s.route(m, "POST /api/v1/workspaces/{workspace}/fake/inbound", false, s.fakeInbound)
+		s.route(m, "POST /api/v1/workspaces/{workspace}/fake/inbound", true, s.fakeInbound)
 	}
 	m.HandleFunc("GET /webhooks/meta", s.challenge)
 	m.HandleFunc("POST /webhooks/meta", s.webhook)
@@ -204,23 +215,7 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, a actor) {
 	}
 }
 func (s *Server) members(w http.ResponseWriter, r *http.Request, a actor) {
-	rows, e := s.Pool.Query(r.Context(), `SELECT user_id,email,role,available FROM workspace_members WHERE workspace_id=$1 AND user_id IS NOT NULL ORDER BY email`, a.Workspace)
-	if fail(w, e) {
-		return
-	}
-	defer rows.Close()
-	out := []any{}
-	for rows.Next() {
-		var id, email, role string
-		var av bool
-		if fail(w, rows.Scan(&id, &email, &role, &av)) {
-			return
-		}
-		out = append(out, map[string]any{"id": id, "email": email, "role": role, "available": av})
-	}
-	if !fail(w, rows.Err()) {
-		respond(w, 200, out)
-	}
+	s.list(w, r, `SELECT jsonb_build_object('id',m.user_id,'email',m.email,'name',m.name,'role',m.role,'available',m.available,'assigned_only',m.assigned_only,'team_ids',coalesce((SELECT jsonb_agg(team_id ORDER BY team_id) FROM team_members WHERE workspace_id=m.workspace_id AND user_id=m.user_id),'[]')) FROM workspace_members m WHERE m.workspace_id=$1 AND m.user_id IS NOT NULL ORDER BY lower(coalesce(nullif(m.name,''),m.email))`, a.Workspace)
 }
 func (s *Server) availability(w http.ResponseWriter, r *http.Request, a actor) {
 	var in struct {
@@ -233,66 +228,6 @@ func (s *Server) availability(w http.ResponseWriter, r *http.Request, a actor) {
 	if !fail(w, e) {
 		w.WriteHeader(204)
 	}
-}
-func (s *Server) invite(w http.ResponseWriter, r *http.Request, a actor) {
-	var in struct {
-		Email string `json:"email"`
-		Role  string `json:"role"`
-	}
-	if !decode(w, r, &in) {
-		return
-	}
-	in.Email = identity.NormalizeEmail(in.Email)
-	addr, e := mail.ParseAddress(in.Email)
-	if e != nil || addr.Address != in.Email || len(in.Email) > 254 || (in.Role != "admin" && in.Role != "agent") {
-		problem(w, 400, "Valid email and admin/agent role required")
-		return
-	}
-	token, hash, e := identity.NewSessionToken()
-	if fail(w, e) {
-		return
-	}
-	_, e = s.Pool.Exec(r.Context(), `INSERT INTO invitations VALUES($1,$2,$3,$4,now()+interval '48 hours')`, hash[:], a.Workspace, in.Email, in.Role)
-	if fail(w, e) {
-		return
-	}
-	var mailErr error
-	if s.Mailer != nil {
-		mailErr = s.Mailer.Send(r.Context(), in.Email, "Join your support team", s.Origin+"/?invite="+token)
-	} else if s.Local {
-		mailErr = identity.SendMail(s.SMTP, in.Email, "Join your support team", s.Origin+"/?invite="+token)
-	} else {
-		mailErr = errors.New("Email delivery is not configured")
-	}
-	if fail(w, mailErr) {
-		return
-	}
-	w.WriteHeader(201)
-}
-func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request, a actor) {
-	var in struct {
-		Token string `json:"token"`
-	}
-	if !decode(w, r, &in) {
-		return
-	}
-	hash := identity.HashSessionToken(in.Token)
-	tx, e := s.Pool.Begin(r.Context())
-	if fail(w, e) {
-		return
-	}
-	defer tx.Rollback(r.Context())
-	var workspace, role string
-	e = tx.QueryRow(r.Context(), `DELETE FROM invitations WHERE token_hash=$1 AND email=$2 AND expires_at>now() RETURNING workspace_id,role`, hash[:], a.Email).Scan(&workspace, &role)
-	if e != nil {
-		problem(w, 400, "Invitation expired, used, or belongs to another email")
-		return
-	}
-	_, e = tx.Exec(r.Context(), `INSERT INTO workspace_members(workspace_id,user_id,email,role) VALUES($1,$2,$3,$4) ON CONFLICT(workspace_id,email) DO NOTHING`, workspace, a.ID, a.Email, role)
-	if fail(w, e) || fail(w, tx.Commit(r.Context())) {
-		return
-	}
-	respond(w, 200, map[string]string{"id": workspace})
 }
 
 type credential struct {

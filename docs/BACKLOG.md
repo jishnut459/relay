@@ -30,6 +30,13 @@ This is the planning index for the WhatsApp SaaS implementation. The canonical w
 - Workspace quick replies extend composer issue #25: inline slash selection,
   editable drafts and an inbox response library; Meta template sync remains #37.
 
+## User-management increment
+
+Refs #10, #11 and #26: WATI-style user invitations, editable membership roles,
+named teams, assigned-only visibility and team-aware conversation assignment.
+See [the local user-management journey](local-mvp.md#user-management-and-agent-invitations).
+Acceptance remains open until the feature PR checks and manual journey are verified.
+
 ## Recommended implementation order
 
 1. Complete and verify #2, then #3, #4, #5, #6 and #7.

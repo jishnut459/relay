@@ -103,8 +103,8 @@ jobs:
         run: |
           docker compose stop api
           docker compose --profile tools run --rm migrate down 1
-          if docker compose exec -T postgres psql -U whatsapp -d whatsapp -c 'SELECT id FROM quick_replies' >/dev/null 2>&1; then
-            echo "quick_replies should not exist after rollback"
+          if docker compose exec -T postgres psql -U whatsapp -d whatsapp -c 'SELECT id FROM teams' >/dev/null 2>&1; then
+            echo "teams should not exist after rollback"
             exit 1
           fi
           docker compose --profile tools run --rm migrate up

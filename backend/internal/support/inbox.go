@@ -36,7 +36,7 @@ func page(r *http.Request) (int, string) {
 	return api.NormalizePageLimit(n), r.URL.Query().Get("before")
 }
 
-const conversationJSON = `jsonb_build_object('id',c.id,'name',p.name,'phone',p.phone,'status',c.status,'assigned_to',c.assigned_to,'unread',c.unread,'human',c.human,'tags',c.tags,'last_inbound',c.last_inbound,'updated_at',c.updated_at,'last_message_at',lm.created_at,'last_message_direction',lm.direction,'last_message_state',lm.state,'preview',coalesce(lm.body,''))`
+const conversationJSON = `jsonb_build_object('id',c.id,'name',p.name,'phone',p.phone,'status',c.status,'team_id',c.team_id,'assigned_to',c.assigned_to,'unread',c.unread,'human',c.human,'tags',c.tags,'last_inbound',c.last_inbound,'updated_at',c.updated_at,'last_message_at',lm.created_at,'last_message_direction',lm.direction,'last_message_state',lm.state,'preview',coalesce(lm.body,''))`
 
 // Message position is the same stable arrival order used by the thread timeline.
 // Notes, read receipts and other conversation updates cannot move a chat.
@@ -70,7 +70,7 @@ func (s *Server) conversations(w http.ResponseWriter, r *http.Request, a actor) 
 		problem(w, 400, "Invalid assignment filter")
 		return
 	}
-	s.list(w, r, `SELECT `+conversationJSON+conversationFrom+` WHERE c.workspace_id=$1 AND ($2='' OR c.status=$2) AND ($3='' OR ($3='unassigned' AND c.assigned_to IS NULL) OR ($3='me' AND c.assigned_to=$4::uuid)) AND ($5='' OR (coalesce(lm.position,0),c.id)<(SELECT coalesce((SELECT position FROM messages WHERE workspace_id=$1 AND conversation_id=anchor.id AND direction<>'note' ORDER BY position DESC LIMIT 1),0),anchor.id FROM conversations anchor WHERE workspace_id=$1 AND id=nullif($5,'')::uuid)) ORDER BY coalesce(lm.position,0) DESC,c.id DESC LIMIT $6`, a.Workspace, status, assigned, a.ID, b, n)
+	s.list(w, r, `SELECT `+conversationJSON+conversationFrom+` WHERE c.workspace_id=$1 AND can_access_conversation($1,$4,c.id) AND ($2='' OR c.status=$2) AND ($3='' OR ($3='unassigned' AND c.assigned_to IS NULL) OR ($3='me' AND c.assigned_to=$4::uuid)) AND ($5='' OR (coalesce(lm.position,0),c.id)<(SELECT coalesce((SELECT position FROM messages WHERE workspace_id=$1 AND conversation_id=anchor.id AND direction<>'note' ORDER BY position DESC LIMIT 1),0),anchor.id FROM conversations anchor WHERE workspace_id=$1 AND can_access_conversation($1,$4,anchor.id) AND id=nullif($5,'')::uuid)) ORDER BY coalesce(lm.position,0) DESC,c.id DESC LIMIT $6`, a.Workspace, status, assigned, a.ID, b, n)
 }
 func (s *Server) conversationExists(w http.ResponseWriter, r *http.Request, a actor) bool {
 	var exists bool
@@ -109,6 +109,7 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 		Status     string    `json:"status"`
 		Tags       *[]string `json:"tags"`
 		Read       bool      `json:"read"`
+		TeamID     *string   `json:"team_id"`
 		Takeover   bool      `json:"takeover"`
 	}
 	if !decode(w, r, &in) {
@@ -140,9 +141,32 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 	if fail(w, tx.QueryRow(r.Context(), `SELECT coalesce(assigned_to::text,'') FROM conversations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, a.Workspace, c).Scan(&previousAssignee)) {
 		return
 	}
+	if in.TeamID != nil {
+		if *in.TeamID != "" && !uuid(*in.TeamID) {
+			problem(w, 400, "Invalid team")
+			return
+		}
+		var valid bool
+		if *in.TeamID != "" {
+			if fail(w, tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM teams WHERE workspace_id=$1 AND id=$2)`, a.Workspace, *in.TeamID).Scan(&valid)) {
+				return
+			}
+			if !valid {
+				problem(w, 400, "Team must belong to workspace")
+				return
+			}
+		}
+		if _, e = tx.Exec(r.Context(), `UPDATE conversations SET team_id=nullif($3,'')::uuid,assigned_to=NULL WHERE workspace_id=$1 AND id=$2`, a.Workspace, c, *in.TeamID); fail(w, e) {
+			return
+		}
+		empty := ""
+		if in.AssignedTo == nil {
+			in.AssignedTo = &empty
+		}
+	}
 	if in.Auto {
 		var id string
-		e = tx.QueryRow(r.Context(), `SELECT m.user_id FROM workspace_members m WHERE m.workspace_id=$1 AND m.user_id IS NOT NULL AND m.available ORDER BY (SELECT count(*) FROM conversations c WHERE c.workspace_id=$1 AND c.assigned_to=m.user_id AND c.status='open'),m.user_id LIMIT 1`, a.Workspace).Scan(&id)
+		e = tx.QueryRow(r.Context(), `SELECT m.user_id FROM workspace_members m WHERE m.workspace_id=$1 AND m.user_id IS NOT NULL AND m.available AND (m.role IN ('owner','admin') OR EXISTS(SELECT 1 FROM team_members tm JOIN teams t ON t.workspace_id=tm.workspace_id AND t.id=tm.team_id JOIN conversations v ON v.workspace_id=m.workspace_id AND v.id=$2 WHERE tm.workspace_id=m.workspace_id AND tm.user_id=m.user_id AND (t.is_default OR t.id=v.team_id))) ORDER BY (SELECT count(*) FROM conversations c WHERE c.workspace_id=$1 AND c.assigned_to=m.user_id AND c.status='open'),m.user_id LIMIT 1`, a.Workspace, c).Scan(&id)
 		if e != nil {
 			problem(w, 409, "No available agents")
 			return
@@ -157,12 +181,12 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 				return
 			}
 			var ok bool
-			e = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$2)`, a.Workspace, *in.AssignedTo).Scan(&ok)
+			e = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM workspace_members m WHERE m.workspace_id=$1 AND m.user_id=$2 AND (m.role IN ('owner','admin') OR EXISTS(SELECT 1 FROM team_members tm JOIN teams t ON t.workspace_id=tm.workspace_id AND t.id=tm.team_id JOIN conversations v ON v.workspace_id=m.workspace_id AND v.id=$3 WHERE tm.workspace_id=m.workspace_id AND tm.user_id=m.user_id AND (t.is_default OR t.id=v.team_id))))`, a.Workspace, *in.AssignedTo, c).Scan(&ok)
 			if fail(w, e) {
 				return
 			}
 			if !ok {
-				problem(w, 400, "Agent must belong to workspace")
+				problem(w, 400, "Agent must have access to the selected team")
 				return
 			}
 			target = *in.AssignedTo
@@ -220,6 +244,17 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 	if in.MediaID != "" && !uuid(in.MediaID) {
 		problem(w, 400, "Invalid media")
 		return
+	}
+	if in.MediaID != "" {
+		var allowed bool
+		err := s.Pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM media WHERE workspace_id=$1 AND id=$2 AND (uploaded_by=$3 OR EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$3 AND role IN ('owner','admin')) OR EXISTS(SELECT 1 FROM quick_replies WHERE workspace_id=$1 AND media_id=$2) OR EXISTS(SELECT 1 FROM messages WHERE workspace_id=$1 AND media_id=$2 AND can_access_conversation($1,$3,conversation_id))))`, a.Workspace, in.MediaID, a.ID).Scan(&allowed)
+		if fail(w, err) {
+			return
+		}
+		if !allowed {
+			problem(w, 400, "Attachment is not accessible")
+			return
+		}
 	}
 	var priorID, priorConversation string
 	replayErr := s.Pool.QueryRow(r.Context(), `SELECT id,conversation_id FROM messages WHERE workspace_id=$1 AND client_key=$2`, a.Workspace, in.ClientKey).Scan(&priorID, &priorConversation)
@@ -394,7 +429,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, a actor) {
 		return
 	}
 	var id string
-	if fail(w, s.Pool.QueryRow(r.Context(), `INSERT INTO media(workspace_id,content_type,data) VALUES($1,$2,$3) RETURNING id`, a.Workspace, ct, data).Scan(&id)) {
+	if fail(w, s.Pool.QueryRow(r.Context(), `INSERT INTO media(workspace_id,content_type,data,uploaded_by) VALUES($1,$2,$3,$4) RETURNING id`, a.Workspace, ct, data, a.ID).Scan(&id)) {
 		return
 	}
 	respond(w, 201, map[string]string{"id": id, "content_type": ct})
@@ -407,7 +442,7 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request, a actor) {
 	}
 	var ct string
 	var data []byte
-	if e := s.Pool.QueryRow(r.Context(), `SELECT content_type,data FROM media WHERE workspace_id=$1 AND id=$2`, a.Workspace, id).Scan(&ct, &data); e != nil {
+	if e := s.Pool.QueryRow(r.Context(), `SELECT content_type,data FROM media WHERE workspace_id=$1 AND id=$2 AND (uploaded_by=$3 OR EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$3 AND role IN ('owner','admin')) OR EXISTS(SELECT 1 FROM quick_replies WHERE workspace_id=$1 AND media_id=$2) OR EXISTS(SELECT 1 FROM messages WHERE workspace_id=$1 AND media_id=$2 AND can_access_conversation($1,$3,conversation_id)))`, a.Workspace, id, a.ID).Scan(&ct, &data); e != nil {
 		problem(w, 404, "Media not found")
 		return
 	}

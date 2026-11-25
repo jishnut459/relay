@@ -220,3 +220,66 @@ resending after an unknown outcome. Matching signed callbacks or an audited huma
 confirmation resolve uncertainty. Local ordinary sends use deterministic provider
 IDs; `[uncertain]` exercises the manual path. Live acceptance must still verify
 actual callback correlation, timeout behavior and recipient checks.
+
+
+## User Management and agent invitations
+
+Owners and administrators open **Workspace settings > User Management**. The
+**Users** tab lists active members, roles, teams and chat visibility; search matches
+names, emails and roles. **Add user** asks for the teammate's full name, email,
+Agent/Administrator role and team membership. For an agent, optionally enable
+**View only assigned conversations**. Save sends a single-use invitation valid
+for 48 hours. **Pending invitations** shows expiry and supports Resend and Revoke.
+Resend replaces the old link after email succeeds; email failure preserves the
+previous link. Duplicate members and outstanding invitations are rejected.
+
+The invitation email identifies the workspace and invited email address. Opening
+its link shows the workspace name and prefills the invited email. A new teammate
+creates a password; an existing teammate chooses **Already have an account? Sign
+in**. After signing in with the invited email, **Accept invitation** joins and
+selects that workspace and opens Team Inbox. No new workspace or WhatsApp
+connection is needed. Used, revoked and expired links fail visibly; ask an admin
+to resend. A signed-in user with a different email must sign out first. In local
+Compose, invitation emails are captured at http://localhost:8025.
+
+Use the **Teams** tab to create or rename a team. Assign users to one or more
+teams through Add user or Edit user. Each workspace has one Default team; its
+agents can see all workspace conversations. Agents belonging only to custom
+teams can see only conversations routed to those teams. Assigned-only visibility
+further requires that the conversation is assigned directly to that agent.
+Owners and administrators have full workspace access. Team Inbox's **Manage
+assignment** includes an **Assign team** selector. Moving a chat to a different
+team clears its assignee unless another eligible agent is supplied. Automatic
+assignment picks an available eligible member with the fewest open chats.
+
+Names, roles and team access can be edited after joining. Removing a user revokes
+only that workspace membership and unassigns their conversations; it preserves
+their account and other workspaces. Owners cannot be edited or removed, and users
+cannot remove themselves. Access restrictions apply on the server to list pages,
+direct conversation URLs, history, replies, notes, delivery resolution and media.
+Attachments cannot be copied from an inaccessible thread into another chat.
+Changes to invitations, membership and teams are audited without storing link
+tokens in the audit. The local incoming-message simulator is owner/admin-only.
+
+Migration **000010_user_management** adds names, teams, team membership, invitation
+metadata, attachment ownership and conversation visibility checks. Existing users
+are placed in their workspace's default team, preserving their current access.
+Existing duplicate invitations for one email are reduced to the latest link.
+There are no new environment variables or dependencies. Team access is available
+in the local MVP without subscription limits; the connected WhatsApp number is
+still workspace-wide.
+
+Rollback requires stopping the API, deploying the previous application and
+rolling back migration 000010 before restarting. It drops team routing,
+memberships, names and assigned-only settings; the previous application restores
+workspace-wide visibility. Existing messages, users and workspaces survive, but
+team/access configuration is not recovered by reapplying the migration. Back up
+the database before any rollback that needs to preserve that configuration.
+
+Automated coverage includes disposable PostgreSQL invitation lifecycle, SMTP
+failure/rollback, owner protection, role changes, team isolation, direct resource
+access and attachment reuse tests. The browser journey in
+`frontend/e2e/user-management.spec.ts` covers team creation, inviting, invited
+signup/acceptance, access editing, mobile dialogs, resend, revoke and removal.
+The flow is based on WATI's official [invitation guide](https://support.wati.io/en/articles/11462456-how-to-invite-your-team-members-to-wati)
+and [chat visibility guide](https://support.wati.io/en/articles/11865694-how-to-manage-chat-visibility-to-restrict-access-to-assigned-conversations).
