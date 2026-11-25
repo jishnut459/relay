@@ -124,6 +124,7 @@ test("admin invites an agent into a team, manages access and revokes invitations
   await page.getByLabel("View only assigned conversations").uncheck();
   await page.getByRole("button", { name: "Save user", exact: true }).click();
   await expect(row).toContainText("Team conversations");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 700 });
   expect(
     await page.evaluate(

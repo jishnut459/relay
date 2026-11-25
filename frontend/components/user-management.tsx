@@ -321,7 +321,6 @@ export function UserManagement({
                                 }}
                               >
                                 <Trash2 size={14} />
-                                <span className="sr-only">Remove</span>
                               </Button>
                             )}
                           </div>
