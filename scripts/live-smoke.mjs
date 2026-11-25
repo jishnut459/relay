@@ -117,11 +117,14 @@ assert.equal(
   ).status,
   201,
 );
-assert.ok(
-  (await capturedMail(invited, "Join your support team")).text.startsWith(
-    origin + "/?invite=",
-  ),
-);
+const invitationMail = await capturedMail(invited, "Join your support team");
+const inviteToken = /invite=([A-Za-z0-9_-]+)/.exec(invitationMail.text)?.[1];
+assert.ok(inviteToken);
+assert.ok(invitationMail.text.includes(origin + "/?invite=" + inviteToken));
+const preview = await request("/api/v1/invitations/preview", "POST", {token: inviteToken});
+assert.equal(preview.status, 200);
+assert.equal(JSON.parse(preview.text).email, invited);
+assert.equal(JSON.parse(preview.text).workspace, "HTTPS acceptance smoke");
 const setup = await request(`${base}/connection/setup`);
 assert.equal(setup.status, 200);
 assert.equal(JSON.parse(setup.text).local, false);
