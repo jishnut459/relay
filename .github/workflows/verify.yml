@@ -102,13 +102,14 @@ jobs:
       - name: Roll back and reapply migrations
         run: |
           docker compose stop api
+          docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U whatsapp -d whatsapp -c "DELETE FROM river_job WHERE kind='support_routing_timeout'"
           docker compose --profile tools run --rm migrate down 1
-          if docker compose exec -T postgres psql -U whatsapp -d whatsapp -c 'SELECT count(*) FROM agent_report_events' >/dev/null 2>&1; then
-            echo "agent report events should be removed after rollback"
+          if docker compose exec -T postgres psql -U whatsapp -d whatsapp -c 'SELECT count(*) FROM team_routing' >/dev/null 2>&1; then
+            echo "routing settings should be removed after rollback"
             exit 1
           fi
           docker compose --profile tools run --rm migrate up
-          docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U whatsapp -d whatsapp -c 'SELECT count(*) FROM users'
+          docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U whatsapp -d whatsapp -c 'SELECT count(*) FROM team_routing; SELECT count(*) FROM conversations'
           docker compose start api
       - name: Inspect services on failure
         if: failure()

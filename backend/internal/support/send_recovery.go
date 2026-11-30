@@ -22,6 +22,9 @@ func (s *Server) beginSend(ctx context.Context, args SendArgs, conversation, pho
 		return false, err
 	}
 	defer tx.Rollback(ctx)
+	if err = lockWorkspace(ctx, tx, args.Workspace); err != nil {
+		return false, err
+	}
 	if _, err = tx.Exec(ctx, `SELECT id FROM conversations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, args.Workspace, conversation); err != nil {
 		return false, err
 	}

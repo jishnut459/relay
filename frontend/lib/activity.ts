@@ -16,11 +16,21 @@ export function activityText(
         !change ||
         typeof change.from !== "string" ||
         typeof change.to !== "string" ||
-        typeof change.actor !== "string" ||
-        change.from === change.to
+        typeof change.actor !== "string"
       )
         return null;
       const actor = change.actor || "a teammate";
+      if (typeof change.reason === "string" && change.reason) {
+        const action = !change.to
+          ? "Conversation routed to the team queue"
+          : change.from === change.to
+            ? `Conversation kept with ${change.to}`
+            : change.from
+              ? `Conversation reassigned from ${change.from} to ${change.to}`
+              : `Conversation assigned to ${change.to}`;
+        return `${action} (${change.reason}).`;
+      }
+      if (change.from === change.to) return null;
       if (!change.to)
         return `Conversation unassigned from ${change.from} by ${actor}.`;
       return change.from

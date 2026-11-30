@@ -1,6 +1,6 @@
 # Product delivery backlog
 
-The active scope is one customer journey: **connect WhatsApp and handle the first support conversation**. The canonical work items are the three [GitHub issues](https://github.com/jishnut459/whatsapp-saas/issues) below.
+The active scope is to **connect WhatsApp and handle the first support conversation**. The [GitHub issues](https://github.com/jishnut459/whatsapp-saas/issues) below track delivery and acceptance.
 
 ## Backlog reset (2026-11-30)
 
@@ -11,12 +11,13 @@ At the user's explicit request, all 74 previously existing issues were deleted a
 | Order | Work item | Dependency | Acceptance |
 |---|---|---|---|
 | 1 | [#109: Build resumable WhatsApp setup and first-conversation walkthrough](https://github.com/jishnut459/whatsapp-saas/issues/109) | None | Resumable business setup, connection-path guidance and a complete, clearly simulated first-conversation walkthrough; optional team invitation and assignment |
-| 2 | [#110: Implement Meta Embedded Signup v4 for a new dedicated WhatsApp number](https://github.com/jishnut459/whatsapp-saas/issues/110) | #109 | Server-completed dedicated-number connection through official Meta signup, with safe recovery and account/role isolation |
-| 3 | [#111: Verify real WhatsApp onboarding and the first support conversation](https://github.com/jishnut459/whatsapp-saas/issues/111) | #109 and #110 | Recorded real-account functional acceptance from signup through inbound message, agent reply and actual delivery confirmation |
+| 2 | [#114: Automatically route inbound WhatsApp chats](https://github.com/jishnut459/whatsapp-saas/issues/114) | #109 | Team routing settings, automatic assignment, no-agent fallback, and timeout handoffs verified in the simulator |
+| 3 | [#110: Implement Meta Embedded Signup v4 for a new dedicated WhatsApp number](https://github.com/jishnut459/whatsapp-saas/issues/110) | #109 | Server-completed dedicated-number connection through official Meta signup, with safe recovery and account/role isolation |
+| 4 | [#111: Verify real WhatsApp onboarding and the first support conversation](https://github.com/jishnut459/whatsapp-saas/issues/111) | #109 and #110 | Recorded real-account functional acceptance from signup through inbound message, agent reply and actual delivery confirmation |
 
 Follow this order and keep each issue open until its own acceptance criteria and relevant manual checks have been verified. A merged implementation or a simulated run is not evidence of live Meta acceptance.
 
-After #109–#111, deliver [automatic inbox assignment (#114)](https://github.com/jishnut459/whatsapp-saas/issues/114), then [integrate and verify its report attribution (#117)](https://github.com/jishnut459/whatsapp-saas/issues/117). The [agent performance report (#115)](https://github.com/jishnut459/whatsapp-saas/issues/115) is merged for the existing inbox assignment paths.
+Full report attribution for automatic routing is tracked separately after #114 in [#117](https://github.com/jishnut459/whatsapp-saas/issues/117). The [agent performance report (#115)](https://github.com/jishnut459/whatsapp-saas/issues/115) is merged for the existing inbox assignment paths.
 
 ## Intended customer journey
 

@@ -67,6 +67,7 @@ func (s *Server) Queue(ctx context.Context, start bool) error {
 	river.AddWorker(workers, &sendWorker{s: s})
 	river.AddWorker(workers, &eventWorker{s: s})
 	river.AddWorker(workers, &mediaWorker{s: s})
+	river.AddWorker(workers, &routingTimeoutWorker{s: s})
 	cfg := &river.Config{Workers: workers}
 	if start {
 		cfg.Queues = map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}}
@@ -137,13 +138,18 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request, a actor) {
 	if fail(w, e) {
 		return
 	}
-	_, e = s.Pool.Exec(r.Context(), `INSERT INTO connections(workspace_id,mode,phone_id,waba_id,secret,status,display_phone) VALUES($1,$2,$3,$4,$5,'connected',$6) ON CONFLICT(workspace_id) DO UPDATE SET mode=$2,phone_id=$3,waba_id=$4,secret=$5,status='connected',display_phone=$6`, a.Workspace, in.Mode, in.Phone, in.WABA, secret, displayPhone)
+	tx, ok := s.userTransaction(w, r, a)
+	if !ok {
+		return
+	}
+	defer tx.Rollback(r.Context())
+	_, e = tx.Exec(r.Context(), `INSERT INTO connections(workspace_id,mode,phone_id,waba_id,secret,status,display_phone) VALUES($1,$2,$3,$4,$5,'connected',$6) ON CONFLICT(workspace_id) DO UPDATE SET mode=$2,phone_id=$3,waba_id=$4,secret=$5,status='connected',display_phone=$6`, a.Workspace, in.Mode, in.Phone, in.WABA, secret, displayPhone)
 	var conflict *pgconn.PgError
 	if errors.As(e, &conflict) && conflict.Code == "23505" {
 		problem(w, 409, "This phone is already linked to another workspace. Use that workspace or ask your administrator to resolve ownership.")
 		return
 	}
-	if !fail(w, e) {
+	if !fail(w, e) && !fail(w, tx.Commit(r.Context())) {
 		w.WriteHeader(204)
 	}
 }
@@ -159,8 +165,13 @@ func digits(v string) bool {
 	return true
 }
 func (s *Server) disconnect(w http.ResponseWriter, r *http.Request, a actor) {
-	_, e := s.Pool.Exec(r.Context(), `UPDATE connections SET status='disconnected',secret='' WHERE workspace_id=$1`, a.Workspace)
-	if !fail(w, e) {
+	tx, ok := s.userTransaction(w, r, a)
+	if !ok {
+		return
+	}
+	defer tx.Rollback(r.Context())
+	_, e := tx.Exec(r.Context(), `UPDATE connections SET status='disconnected',secret='' WHERE workspace_id=$1`, a.Workspace)
+	if !fail(w, e) && !fail(w, tx.Commit(r.Context())) {
 		w.WriteHeader(204)
 	}
 }
@@ -291,11 +302,40 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 	if e = json.Unmarshal(payload, &env); e != nil {
 		return river.JobCancel(e)
 	}
+	// One webhook can span accounts. Acquire workspace locks in UUID order
+	// before taking any conversation locks.
+	phones := []string{}
+	for _, entry := range env.Entry {
+		for _, change := range entry.Changes {
+			phones = append(phones, change.Value.Metadata.Phone)
+		}
+	}
+	rows, e := tx.Query(ctx, `SELECT w.id,c.phone_id FROM workspaces w JOIN connections c ON c.workspace_id=w.id
+		WHERE c.phone_id=ANY($1) AND c.status='connected' ORDER BY w.id FOR NO KEY UPDATE OF w`, phones)
+	if e != nil {
+		return e
+	}
+	workspaces := make(map[string]string)
+	for rows.Next() {
+		var id, phone string
+		if e = rows.Scan(&id, &phone); e != nil {
+			rows.Close()
+			return e
+		}
+		workspaces[phone] = id
+	}
+	if e = rows.Err(); e != nil {
+		return e
+	}
 	for _, entry := range env.Entry {
 		for _, change := range entry.Changes {
 			v := change.Value
-			var workspace, mode string
-			e = tx.QueryRow(ctx, `SELECT workspace_id,mode FROM connections WHERE phone_id=$1 AND status='connected'`, v.Metadata.Phone).Scan(&workspace, &mode)
+			workspace := workspaces[v.Metadata.Phone]
+			if workspace == "" {
+				continue
+			}
+			var mode string
+			e = tx.QueryRow(ctx, `SELECT mode FROM connections WHERE workspace_id=$1 AND phone_id=$2 AND status='connected'`, workspace, v.Metadata.Phone).Scan(&mode)
 			if e == pgx.ErrNoRows {
 				continue
 			}
@@ -356,15 +396,33 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 				if len(body) > 4096 {
 					body = body[:4096]
 				}
-				var contact, conversation string
+				// A retry with an already accepted provider ID must not create a
+				// conversation or change its routing state.
+				var duplicate bool
+				if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM messages WHERE provider_id=$1 AND workspace_id=$2)`, m.ID, workspace).Scan(&duplicate); e != nil {
+					return e
+				}
+				if duplicate {
+					continue
+				}
+				chat := routingChat{workspace: workspace}
+				var contact, status string
 				if e = tx.QueryRow(ctx, `INSERT INTO contacts(workspace_id,phone,name) VALUES($1,$2,$3) ON CONFLICT(workspace_id,phone) DO UPDATE SET name=excluded.name RETURNING id`, workspace, m.From, name).Scan(&contact); e != nil {
 					return e
 				}
-				if e = tx.QueryRow(ctx, `INSERT INTO conversations(workspace_id,contact_id) VALUES($1,$2) ON CONFLICT(workspace_id,contact_id) DO UPDATE SET contact_id=excluded.contact_id RETURNING id`, workspace, contact).Scan(&conversation); e != nil {
+				e = tx.QueryRow(ctx, `INSERT INTO conversations(workspace_id,contact_id) VALUES($1,$2)
+					ON CONFLICT(workspace_id,contact_id) DO NOTHING RETURNING id`, workspace, contact).Scan(&chat.id)
+				first := e == nil
+				if e == pgx.ErrNoRows {
+					e = tx.QueryRow(ctx, `SELECT id,status,coalesce(team_id::text,''),coalesce(assigned_to::text,'')
+						FROM conversations WHERE workspace_id=$1 AND contact_id=$2 FOR UPDATE`, workspace, contact).
+						Scan(&chat.id, &status, &chat.team, &chat.assignee)
+				}
+				if e != nil {
 					return e
 				}
 				var message string
-				e = tx.QueryRow(ctx, `INSERT INTO messages(workspace_id,conversation_id,direction,body,provider_id,media_source,media_state,media_failure,connection_mode,connection_phone_id) VALUES($1,$2,'inbound',$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(provider_id) DO NOTHING RETURNING id`, workspace, conversation, body, m.ID, sourceJSON, mediaState, mediaFailure, mode, v.Metadata.Phone).Scan(&message)
+				e = tx.QueryRow(ctx, `INSERT INTO messages(workspace_id,conversation_id,direction,body,provider_id,media_source,media_state,media_failure,connection_mode,connection_phone_id) VALUES($1,$2,'inbound',$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(provider_id) DO NOTHING RETURNING id`, workspace, chat.id, body, m.ID, sourceJSON, mediaState, mediaFailure, mode, v.Metadata.Phone).Scan(&message)
 				if e == pgx.ErrNoRows {
 					continue
 				}
@@ -383,10 +441,10 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 						timestamp = time.Now()
 					}
 				}
-				if _, e = tx.Exec(ctx, `UPDATE conversations SET unread=unread+1,status='open',last_inbound=greatest(last_inbound,$3),updated_at=now() WHERE workspace_id=$1 AND id=$2`, workspace, conversation, timestamp); e != nil {
+				if e = s.routeInbound(ctx, tx, chat, message, first, status == "closed", timestamp); e != nil {
 					return e
 				}
-				if e = s.audit(ctx, tx, workspace, conversation, "", "inbound received"); e != nil {
+				if e = s.audit(ctx, tx, workspace, chat.id, "", "inbound received"); e != nil {
 					return e
 				}
 			}

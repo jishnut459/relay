@@ -1406,6 +1406,144 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace}/teams/{team}/routing": {
+      "get": {
+        "operationId": "getTeamRouting",
+        "summary": "Read inbound routing for a team (owner/admin)",
+        "description": "Teams without saved settings use Disabled routing. Unknown or foreign teams return 404.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamRouting"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putTeamRouting",
+        "summary": "Replace inbound routing for a team (owner/admin)",
+        "description": "Omitted settings use defaults. Replacing the settings preserves the rotation cursor and applies the new policy to subsequent routing decisions.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must exactly match APP_ORIGIN"
+          },
+          {
+            "name": "X-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamRouting"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamRouting"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/v1/invitations/accept": {
       "post": {
         "operationId": "acceptInvite",
@@ -2787,7 +2925,7 @@
       "get": {
         "operationId": "audit",
         "summary": "Read most recent 100 conversation audit entries",
-        "description": "Assignment actions store a JSON payload after the assignment prefix with from, to and actor email snapshots. These records are scoped to the conversation workspace and committed atomically with assignment changes. Empty from/to means unassigned. Unchanged or rejected assignments produce no assignment event.",
+        "description": "Assignment actions store a JSON payload after the assignment prefix with from, to and actor snapshots. Empty from/to means unassigned. Automatic routing also records a reason, including retained assignments and team queue decisions. These records are scoped to the conversation workspace and committed atomically with assignment changes.",
         "security": [
           {
             "session": []
@@ -3668,6 +3806,91 @@
           "is_default",
           "user_ids"
         ]
+      },
+      "TeamRouting": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "enum": [
+              "disabled",
+              "team_queue",
+              "round_robin",
+              "least_open"
+            ],
+            "default": "disabled"
+          },
+          "include_admins": {
+            "type": "boolean",
+            "default": false
+          },
+          "skip_away": {
+            "type": "boolean",
+            "default": true
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000,
+            "default": 0,
+            "description": "Maximum open assignments per teammate across the workspace. Zero is unlimited."
+          },
+          "retain_assignee": {
+            "type": "boolean",
+            "default": false
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400,
+            "default": 0,
+            "description": "Round-robin handoff timeout. Zero disables handoff."
+          },
+          "working_hours": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 42,
+            "description": "Null allows routing at any hour. An empty array closes all hours. Intervals use the workspace timezone (UTC fallback) and must not overlap.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "day": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 6,
+                  "description": "Sunday is 0."
+                },
+                "start": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1439,
+                  "description": "Inclusive minutes from midnight."
+                },
+                "end": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1440,
+                  "description": "Exclusive minutes from midnight."
+                }
+              },
+              "required": [
+                "day",
+                "start",
+                "end"
+              ]
+            }
+          },
+          "no_agent_reply": {
+            "type": "string",
+            "maxLength": 4096,
+            "default": "",
+            "description": "Optional free-form reply sent once per open cycle when routing cannot find an agent or is outside hours. The limit is 4096 UTF-8 bytes."
+          }
+        },
+        "required": []
       },
       "AgentPerformanceRow": {
         "type": "object",

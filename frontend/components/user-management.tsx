@@ -28,6 +28,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { InboxDialogContent } from "@/components/inbox-dialog";
+import { TeamRouting } from "@/components/team-routing";
 
 type AccessDraft = {
   name: string;
@@ -67,6 +68,7 @@ export function UserManagement({
     id?: string;
     name: string;
   } | null>(null);
+  const [routingTeam, setRoutingTeam] = useState<Team | null>(null);
   const [removal, setRemoval] = useState<{
     kind: "member" | "invitation";
     id: string;
@@ -434,18 +436,28 @@ export function UserManagement({
                 <article className="rounded-xl border p-5 space-y-3" key={t.id}>
                   <div className="flex justify-between items-center gap-2">
                     <h3 className="font-semibold">{t.name}</h3>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-label={`Edit team ${t.name}`}
-                      onClick={() => {
-                        setError("");
-                        setTeamEditor({ id: t.id, name: t.name });
-                      }}
-                    >
-                      <Pencil size={14} />
-                      Edit
-                    </Button>
+                    <div className="flex flex-wrap gap-1">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        aria-label={`Routing for ${t.name}`}
+                        onClick={() => setRoutingTeam(t)}
+                      >
+                        Routing
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Edit team ${t.name}`}
+                        onClick={() => {
+                          setError("");
+                          setTeamEditor({ id: t.id, name: t.name });
+                        }}
+                      >
+                        <Pencil size={14} />
+                        Edit
+                      </Button>
+                    </div>
                   </div>
                   {t.is_default && (
                     <Badge variant="secondary">
@@ -465,6 +477,21 @@ export function UserManagement({
               ))}
           </div>
         </div>
+      )}
+      {routingTeam && (
+        <TeamRouting
+          key={routingTeam.id}
+          url={`${base}/teams/${routingTeam.id}/routing`}
+          team={routingTeam.name}
+          timezone={workspace.profile?.timezone}
+          onClose={(saved) => {
+            setRoutingTeam(null);
+            if (saved) {
+              setError("");
+              setNotice("Routing saved");
+            }
+          }}
+        />
       )}
       <Dialog
         open={!!editor}
