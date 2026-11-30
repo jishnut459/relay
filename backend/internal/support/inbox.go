@@ -1,6 +1,7 @@
 package support
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -136,6 +137,9 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 	}
 	defer tx.Rollback(r.Context())
 	c := r.PathValue("conversation")
+	if !lockInboxMutation(w, r, tx, a) {
+		return
+	}
 	var previousAssignee string
 	var team *string
 	if fail(w, tx.QueryRow(r.Context(), `SELECT coalesce(assigned_to::text,''),team_id FROM conversations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, a.Workspace, c).Scan(&previousAssignee, &team)) {
@@ -198,12 +202,12 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 		return
 	}
 	if in.AssignedTo != nil && previousAssignee != *in.AssignedTo {
-		var fromEmail, toEmail string
-		if fail(w, tx.QueryRow(r.Context(), `SELECT coalesce((SELECT email FROM workspace_members WHERE workspace_id=$1 AND user_id=nullif($2,'')::uuid),''),coalesce((SELECT email FROM workspace_members WHERE workspace_id=$1 AND user_id=nullif($3,'')::uuid),'')`, a.Workspace, previousAssignee, *in.AssignedTo).Scan(&fromEmail, &toEmail)) {
+		if fail(w, s.auditAssignment(r.Context(), tx, a.Workspace, c, previousAssignee, *in.AssignedTo, a.ID, a.Email, "")) {
 			return
 		}
-		change, _ := json.Marshal(map[string]string{"from": fromEmail, "to": toEmail, "actor": a.Email})
-		if fail(w, s.audit(r.Context(), tx, a.Workspace, c, a.ID, "assignment "+string(change))) {
+	}
+	if in.AssignedTo != nil || in.TeamID != nil || in.Status == "closed" {
+		if fail(w, cancelRouting(r.Context(), tx, a.Workspace, c)) {
 			return
 		}
 	}
@@ -213,6 +217,47 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 	}
 	w.WriteHeader(204)
 }
+
+func lockInboxMutation(w http.ResponseWriter, r *http.Request, tx pgx.Tx, a actor) bool {
+	ctx := r.Context()
+	if fail(w, lockWorkspace(ctx, tx, a.Workspace)) {
+		return false
+	}
+	// Routing may have changed the assignee since the initial authorization.
+	var allowed bool
+	if fail(w, tx.QueryRow(ctx, `SELECT can_access_conversation($1,$2,$3)`,
+		a.Workspace, a.ID, r.PathValue("conversation")).Scan(&allowed)) {
+		return false
+	}
+	if !allowed {
+		problem(w, 404, "Conversation not found")
+	}
+	return allowed
+}
+
+func (s *Server) auditAssignment(ctx context.Context, tx pgx.Tx, workspace, conversation, from, to, user, actor, reason string) error {
+	var fromEmail, toEmail string
+	if err := tx.QueryRow(ctx, `SELECT
+		coalesce((SELECT email FROM workspace_members WHERE workspace_id=$1 AND user_id=nullif($2,'')::uuid),''),
+		coalesce((SELECT email FROM workspace_members WHERE workspace_id=$1 AND user_id=nullif($3,'')::uuid),'')`,
+		workspace, from, to).Scan(&fromEmail, &toEmail); err != nil {
+		return err
+	}
+	change := map[string]string{"from": fromEmail, "to": toEmail, "actor": actor}
+	if reason != "" {
+		change["reason"] = reason
+	}
+	raw, _ := json.Marshal(change)
+	return s.audit(ctx, tx, workspace, conversation, user, "assignment "+string(raw))
+}
+
+func (s *Server) enqueueSend(ctx context.Context, tx pgx.Tx, workspace, conversation, message, sender string) error {
+	if _, err := s.Jobs.InsertTx(ctx, tx, SendArgs{Workspace: workspace, Message: message}, nil); err != nil {
+		return err
+	}
+	return s.audit(ctx, tx, workspace, conversation, sender, "message queued")
+}
+
 func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 	if !s.conversationExists(w, r, a) {
 		return
@@ -295,6 +340,9 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	if !lockInboxMutation(w, r, tx, a) {
+		return
+	}
 	var last *time.Time
 	e = tx.QueryRow(r.Context(), `SELECT last_inbound FROM conversations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, a.Workspace, r.PathValue("conversation")).Scan(&last)
 	if fail(w, e) {
@@ -381,11 +429,14 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 		return
 	}
 	if !in.Note {
-		if _, e = s.Jobs.InsertTx(r.Context(), tx, SendArgs{Workspace: a.Workspace, Message: id}, nil); fail(w, e) {
+		if fail(w, cancelRouting(r.Context(), tx, a.Workspace, r.PathValue("conversation"))) ||
+			fail(w, s.enqueueSend(r.Context(), tx, a.Workspace, r.PathValue("conversation"), id, a.ID)) {
 			return
 		}
+	} else if fail(w, s.audit(r.Context(), tx, a.Workspace, r.PathValue("conversation"), a.ID, "message queued")) {
+		return
 	}
-	if fail(w, s.audit(r.Context(), tx, a.Workspace, r.PathValue("conversation"), a.ID, "message queued")) || fail(w, tx.Commit(r.Context())) {
+	if fail(w, tx.Commit(r.Context())) {
 		return
 	}
 	respond(w, 201, map[string]string{"id": id})

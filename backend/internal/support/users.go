@@ -61,7 +61,7 @@ func (s *Server) userTransaction(w http.ResponseWriter, r *http.Request, a actor
 	if fail(w, err) {
 		return nil, false
 	}
-	if _, err = tx.Exec(r.Context(), `SELECT id FROM workspaces WHERE id=$1 FOR UPDATE`, a.Workspace); fail(w, err) {
+	if err = lockWorkspace(r.Context(), tx, a.Workspace); fail(w, err) {
 		tx.Rollback(r.Context())
 		return nil, false
 	}
@@ -274,7 +274,7 @@ func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request, a actor) {
 	if fail(w, err) {
 		return
 	}
-	if _, err = tx.Exec(r.Context(), `SELECT id FROM workspaces WHERE id=$1 FOR UPDATE`, workspace); fail(w, err) {
+	if err = lockWorkspace(r.Context(), tx, workspace); fail(w, err) {
 		return
 	}
 	var id, name, role string
