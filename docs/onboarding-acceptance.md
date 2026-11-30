@@ -40,6 +40,12 @@ after correcting its mobile navigation selector; the product's radio-save and
 text-wrapping defects found in earlier runs were fixed. Thus all 12 scenarios
 have passed locally. CI runs the complete suite again on the PR.
 
+Initial CI run 213 passed onboarding and the other implementation checks, but
+the password-reset regression exhausted the shared 20-auth-requests/minute
+budget. Its captured page showed `Try again shortly`. That test now follows
+the server's bounded `Retry-After` before retrying the visible reset action;
+the application rate limit is unchanged. The subsequent PR run is authoritative.
+
 Visual artifacts: `frontend/test-results/onboarding-desktop.png`,
 `onboarding-mobile-390.png` and `onboarding-mobile-320.png` (ignored local files;
 CI uploads the browser-acceptance artifact). These are automated walkthrough
