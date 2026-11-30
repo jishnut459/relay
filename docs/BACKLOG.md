@@ -1,64 +1,61 @@
 # Product delivery backlog
 
-This is the planning index for the WhatsApp SaaS implementation. The canonical work items are [GitHub issues](../../issues). GitHub issue numbers are not the same as the original planning IDs because pull requests also consume numbers.
+The active scope is one customer journey: **connect WhatsApp and handle the first support conversation**. The canonical work items are the three [GitHub issues](https://github.com/jishnut459/whatsapp-saas/issues) below.
 
-## Delivery phases
+## Backlog reset (2026-11-30)
 
-| Phase | Focus | Original issues | Additional backlog |
+At the user's explicit request, all 74 previously existing issues were deleted and replaced with this focused plan. Removal is a scope reset, not evidence that the previous issues were implemented or accepted. Existing pull requests and application code are unchanged by the issue reset. Historical issue references elsewhere describe the former backlog and are not active work items.
+
+## Delivery order
+
+| Order | Work item | Dependency | Acceptance |
 |---|---|---|---|
-| M0 | Foundation and test infrastructure | #1–#7 | #49–#50 |
-| M1 | Identity, workspaces, onboarding, security | #8–#14 | #51–#53 |
-| M2 | Official Meta integration and reliability | #15–#21 | #54–#56 |
-| M3 | Inbox, agents, assignment | #22–#28 | #57–#58 |
-| M4 | Chatbot builder and workflow engine | #29–#34 | #59–#60 |
-| M5 | Contacts, consent, templates, campaigns | #35–#39 | #61–#62 |
-| M6 | Billing, operations, launch | #40–#46 | #63–#71 |
-| P1 / later | Optional advanced integrations and analytics | — | #72–#75 |
+| 1 | [#109: Build resumable WhatsApp setup and first-conversation walkthrough](https://github.com/jishnut459/whatsapp-saas/issues/109) | None | Resumable business setup, connection-path guidance and a complete, clearly simulated first-conversation walkthrough; optional team invitation and assignment |
+| 2 | [#110: Implement Meta Embedded Signup v4 for a new dedicated WhatsApp number](https://github.com/jishnut459/whatsapp-saas/issues/110) | #109 | Server-completed dedicated-number connection through official Meta signup, with safe recovery and account/role isolation |
+| 3 | [#111: Verify real WhatsApp onboarding and the first support conversation](https://github.com/jishnut459/whatsapp-saas/issues/111) | #109 and #110 | Recorded real-account functional acceptance from signup through inbound message, agent reply and actual delivery confirmation |
 
-**Planning total:** 73 GitHub issues: 46 initial MVP issues plus 27 supplementary backlog issues. Pull requests #47 and #48 are not backlog issues.
+All three issues start open. Follow this order and keep each issue open until its own acceptance criteria and relevant manual checks have been verified. A merged implementation or a simulated run is not evidence of live Meta acceptance.
 
-## Current status (2026-11-13)
-- Live-account infrastructure is merged as an isolated HTTPS Compose stack;
-  see [configuration, encrypted backups and recovery](live-infrastructure.md).
-  It can run without credentials; live Meta acceptance remains pending.
-- Foundation, Compose, migrations/sqlc, CI, API conventions, module boundaries and config/logging are merged.
-- Authentication PR #82 is merged after successful backend, frontend, OpenAPI and Compose CI.
-- Local MVP implementation covers workspaces/invitations, simulated WhatsApp, durable River processing, shared inbox. Automation editor, workflow execution and bot replies are deferred from the local MVP. Verification evidence is recorded in each feature PR.
-- See [local startup and recovery](local-mvp.md) and [Meta setup and live acceptance](meta-setup.md).
-- Issues remain open for acceptance; live Meta onboarding/credentials and approvals have not been verified.
-- Campaigns, billing, production hosting and advanced integrations remain planned.
-- Workspace quick replies extend composer issue #25: inline slash selection,
-  editable drafts and an inbox response library; Meta template sync remains #37.
+## Intended customer journey
 
-## User-management increment
+1. Register and create a workspace.
+2. Save business details and timezone; resume later without losing saved progress.
+3. Identify whether the business has a new dedicated number, an existing WhatsApp Business app number or a number with another API provider.
+4. Use the supported new dedicated-number path to connect through official Meta Embedded Signup v4. Existing-number paths explain their current availability without destructive account-deletion or migration instructions.
+5. Complete any required customer action in WhatsApp Manager, including direct Meta payment setup where applicable.
+6. Send a message to the business from a separate WhatsApp phone; see it in the correct shared inbox.
+7. Reply and confirm delivery. Track **Account connected**, **First message received** and **First reply delivered** independently using server evidence.
+8. Optionally invite an agent and assign or hand off the conversation using the existing team-management features.
 
-Refs #10, #11 and #26: WATI-style user invitations, editable membership roles,
-named teams, assigned-only visibility and team-aware conversation assignment.
-See [the local user-management journey](local-mvp.md#user-management-and-agent-invitations).
-Acceptance remains open until the feature PR checks and manual journey are verified.
+Popup completion, a queued message and provider acceptance are not delivery confirmation. Interrupted signup and failed/uncertain sends must have clear recovery paths.
 
-## Recommended implementation order
+## Existing implementation to reuse
 
-1. Complete and verify #2, then #3, #4, #5, #6 and #7.
-2. Address #49–#50 early so dependency installs and integration tests are reproducible.
-3. Build the thin end-to-end path: #8–#12, #15–#24, #26, then #29–#34.
-4. Implement contact consent and campaigns (#35–#39, #61–#62).
-5. Complete subscription and production-readiness work (#40–#46, #63–#71).
-6. Consider #72–#75 after customer feedback.
+The local support MVP already provides authentication, workspaces, business settings, invitations, team access, a shared inbox, assignment, quick replies, supported media, templates and durable message processing. This plan extends those capabilities rather than rebuilding them.
 
-## Non-negotiable product boundaries
-- Each customer owns/connects its own Meta WhatsApp Business Platform account and pays Meta usage charges directly.
-- The SaaS subscription is separate from Meta charges.
-- Guided self-service onboarding, with optional human support.
-- Both templates and a visual workflow builder.
-- Official Meta APIs only; no unofficial WhatsApp Web automation.
-- Enforce tenant isolation, consent and safe webhook processing.
+See [local startup and the simulated journey](local-mvp.md), [Meta credential setup and outstanding live acceptance](meta-setup.md), and the [isolated HTTPS infrastructure](live-infrastructure.md). The current credential-based live connection does not constitute hosted Embedded Signup. Actual account eligibility and messaging still require functional acceptance.
 
-## MVP acceptance journey
-A new business can register, create a workspace, connect WhatsApp using the official Meta flow, receive a customer message, see it in the shared inbox, assign an available agent, reply within Meta messaging rules. Chatbot configuration and handover automation are deferred. Billing, support, monitoring and recovery are operational before launch.
+Local development remains credential-free and uses only the simulator. Simulation progress must be labeled and must never certify a live connection or real delivery.
 
-## Deferred scope
-Autonomous AI agents, native mobile apps, broad omnichannel inbox, advanced enterprise CRM, and complex distributed infrastructure are not MVP requirements. Additional future issues should be created when product validation supports them.
+## Product boundaries
+
+- Official Meta WhatsApp Cloud API only; never automate WhatsApp Web.
+- Customers own their Meta business assets and pay Meta messaging costs directly. SaaS subscription charges are separate.
+- Tenant, role and team access rules apply to setup, connections, messages and attachments.
+- Keep credentials encrypted and never commit tokens or customer data.
+- Use Embedded Signup v4 and verify current Meta requirements before implementation; operator/app approval and configuration prerequisites must be explicit.
+- Coexistence, old-chat import, provider migration, multiple numbers, campaigns, chatbot/flow-builder work, SaaS billing implementation, production hosting and load testing are outside this delivery. Do not recreate the removed broad backlog as part of this work.
+
+## Research behind the approach
+
+Competitor documentation informed connection-path selection, prerequisite guidance and a guided main path with an advanced manual option. It is not evidence that our integration works.
+
+- [WATI: connection options and Embedded Signup](https://support.wati.io/en/articles/11463151-how-to-connect-your-whatsapp-number-to-wati-via-embedded-signup-cloud-api)
+- [respond.io: eligibility and connection guidance](https://respond.io/help/whatsapp/whatsapp-api-quick-start)
+- [Chatwoot: guided and manual connection methods](https://www.chatwoot.com/hc/user-guide/articles/1677832735-how-to-setup-a-whats_app-channel)
+- [Meta: Embedded Signup v4](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/version-4)
+- [Meta: server completion, messaging checks and customer payment setup](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-customers-as-a-tech-provider)
 
 ## Working agreement
-Keep every change linked to an issue; require CI; use draft pull requests for unverified work; do not mark an issue complete until its acceptance criteria are met. This roadmap is a planning index, not a guarantee that every regulatory or Meta policy requirement has already been validated.
+
+Use focused feature branches and PR bodies with `Refs #<issue-number>`, not automatic closing keywords. Add success, failure and tenant-isolation coverage for new behavior, run the required backend/frontend checks, and perform Compose verification when applicable. Keep PRs draft while verification is incomplete. Document schema, rollback and environment changes. Record manual functional evidence before completing an issue; missing credentials or external approvals remain explicit blockers.
