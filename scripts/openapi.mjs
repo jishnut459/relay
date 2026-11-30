@@ -2,6 +2,7 @@
 import {writeFileSync} from "node:fs";
 const str=(maxLength)=>({type:"string",...(maxLength?{maxLength}:{})});
 const uuid={type:"string",format:"uuid"},boolean={type:"boolean"},timestamp={type:"string",format:"date-time"};
+const date={type:"string",format:"date"},count={type:"integer",minimum:0},duration={type:["number","null"],minimum:0};
 const object=(properties,required=Object.keys(properties))=>({type:"object",additionalProperties:false,properties,required});
 const array=(items)=>({type:"array",items});
 const ref=(name)=>({$ref:`#/components/schemas/${name}`});
@@ -14,6 +15,8 @@ const schemas={
  Profile:object({business:str(300),timezone:str(),team_done:boolean}),
  Member:object({id:uuid,email:str(),name:str(120),role:{enum:["owner","admin","agent"]},available:boolean,assigned_only:boolean,team_ids:array(uuid)}),
  Team:object({id:uuid,name:str(120),is_default:boolean,user_ids:array(uuid)}),
+ AgentPerformanceRow:object({agent_id:uuid,name:str(),email:str(),former:boolean,active_seconds:{type:"number",minimum:0},assigned:count,unanswered:count,first_reply_samples:count,first_reply_seconds:duration,replied:count,resolved:count,without_reply:count,resolve_seconds:duration}),
+ AgentPerformance:object({from:date,through:date,timezone:str(),reporting_started:date,simulator:boolean,agents:array(ref("AgentPerformanceRow")),open_now:{type:"object",additionalProperties:count}}),
  AccessInput:object({name:str(120),email:{type:"string",format:"email",maxLength:254},role:{enum:["admin","agent"]},team_ids:{type:"array",maxItems:30,uniqueItems:true,items:uuid},assigned_only:boolean},["role"]),
  Invitation:object({id:uuid,name:str(120),email:str(),role:{enum:["admin","agent"]},assigned_only:boolean,team_ids:array(uuid),expires_at:timestamp,status:{enum:["pending","expired"]}}),
  InvitationPreview:object({name:str(120),email:str(),role:{enum:["admin","agent"]},workspace:str(),expires_at:timestamp}),
@@ -76,6 +79,8 @@ route(w+"/quick-replies/{reply}","put","updateQuickReply","Replace a quick respo
 route(w+"/quick-replies/{reply}","delete","deleteQuickReply","Delete a saved response (owner/admin)",{status:204,description:"Does not remove attachment bytes or change prior messages. 404 for missing or foreign-workspace ID."});
 route(w+"/quick-replies/{reply}/use","post","useQuickReply","Count a quick-response insertion",{status:204,description:"All workspace members may use replies. Counts insertion into a draft, not delivery; never sends a message. 404 for missing or foreign-workspace ID."});
 const pagination=[["limit",{type:"integer",minimum:1,maximum:100,default:25}],["before",uuid]];
+route(w+"/reports/agent-performance","get","agentPerformance","Read agent performance (owner/admin)",{output:ref("AgentPerformance"),query:[["from",date],["through",date],["team",uuid]],description:"Inclusive dates in the workspace timezone. Provide both dates or omit both for the last seven calendar days including today. Historical facts use the team recorded at the event. open_now is a separate live snapshot of current assignments."});
+route(c+"/activity","post","sampleChatActivity","Record a focused inbox activity sample",{input:object({stream:uuid,number:{type:"integer",minimum:1,maximum:2147483647},pause:boolean},["stream","number"]),status:204,description:"Requires conversation access. Samples contain no message or interaction content. Only consecutive samples from the active stream for this workspace member earn server-timed intervals of up to 15 seconds. Send pause when the chat loses focus."});
 route(w+"/conversations","get","conversations","List conversations by latest message first",{output:array(ref("Conversation")),query:[...pagination,["status",{enum:["open","closed",""]}],["assigned",{enum:["me","unassigned",""]}]],description:"Sort by the latest inbound/outbound message arrival position, descending. Notes, read receipts, assignment, tags, status and delivery updates do not reorder chats or change the last-message timestamp/preview. Use the final returned ID as before; fewer than limit means no next page. Cursors and latest-message lookups are workspace scoped. Refresh the first page when new messages arrive."});
 route(c,"patch","updateConversation","Assign, tag, mark read or close/reopen a conversation",{input:ref("ConversationUpdate"),status:204,description:"Automatic assignment chooses an available member eligible for the conversation team with the smallest open workload. Team changes clear the old assignee. Lists, details, history, sends, attachment retries and audit enforce team membership and assigned-only visibility."});
 route(c,"get","conversation","Read the selected conversation independently of inbox filters",{output:ref("Conversation"),description:"Requires workspace membership and conversation access through the member role, teams and assigned-only setting. Keeps closed or reassigned selected threads current even when omitted from the list filter."});

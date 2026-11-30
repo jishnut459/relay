@@ -234,6 +234,32 @@ Dependency updates must update package.json/package-lock.json together, run `npm
 on a clean install and the Linux Docker build, and pass all checks. Commit go.mod
 and go.sum together. A PostCSS override retains a patched version under Next 15.
 
+## Agent performance
+
+Workspace owners and admins can open **Reports → Agent performance**. The
+default period includes today and the previous six calendar days in the
+workspace timezone. The live open count uses current assignments. Historical
+metrics use the conversation team recorded when each event happened.
+
+First-reply samples belong to assignments started in the selected period. The
+timer begins at assignment or the first later customer message before the
+reply. An assignment without an accepted reply by the end of the period
+appears under **Unanswered**. Close credit goes to the closer. For conversations
+already open when reporting starts, the first post-deployment close counts as a
+resolution, with unknown elapsed time and unknown prior reply status.
+
+A focused chat samples activity every 15 seconds while the teammate has
+used it in the past minute. The server credits consecutive samples from one
+stream per workspace member and drops gaps and unobserved partial intervals.
+Samples contain the conversation and stream identifiers and a sequence number.
+The app discards interaction contents.
+
+Migration `000115_agent_performance` starts event collection and adds the
+reporting tables and message attribution. It requires no environment changes.
+Stop the API and any standalone workers before rolling back. The down migration
+removes the report history, activity data and sender attribution. Reapplying the
+migration starts a fresh reporting window.
+
 ## Recovery
 
 `docker compose restart api` restarts the embedded workers. Accepted webhook events,

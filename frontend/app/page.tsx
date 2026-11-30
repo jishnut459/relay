@@ -22,6 +22,7 @@ import {
   Megaphone,
   ContactRound,
   PanelLeftOpen,
+  ChartNoAxesColumn,
 } from "lucide-react";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -58,6 +59,7 @@ import { UserManagement } from "@/components/user-management";
 import { BusinessProfile } from "@/components/business-profile";
 import { Onboarding } from "@/components/onboarding";
 import { Inbox } from "@/components/inbox";
+import { AgentPerformance } from "@/components/agent-performance";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { MetaPreparation } from "@/components/meta-preparation";
 import { InboxDialogContent } from "@/components/inbox-dialog";
@@ -282,6 +284,9 @@ export default function Home() {
             ["campaigns", "Campaigns", Megaphone],
             ["contacts", "Contacts", ContactRound],
             ["automation", "Automations", Workflow],
+            ...(workspace && workspace.role !== "agent"
+              ? [["reports", "Reports", ChartNoAxesColumn]]
+              : []),
           ].map(([id, label, Icon]) => (
             <Tooltip key={id as string} content={label as string} side="right">
               <Button
@@ -328,7 +333,7 @@ export default function Home() {
         <div
           className={`workspace-content ${view === "inbox" && workspace ? "inbox-page" : ""}`}
         >
-          {(view !== "inbox" || !workspace) && (
+          {((view !== "inbox" && view !== "reports") || !workspace) && (
             <div className="page-heading">
               <div>
                 <h1 className="text-[22px] font-semibold tracking-tight">
@@ -486,6 +491,8 @@ export default function Home() {
                 navigate("inbox");
               }}
             />
+          ) : view === "reports" && workspace.role !== "agent" ? (
+            <AgentPerformance key={wid} base={base} />
           ) : view === "users" ? (
             <UserManagement
               key={wid}

@@ -103,8 +103,8 @@ jobs:
         run: |
           docker compose stop api
           docker compose --profile tools run --rm migrate down 1
-          if docker compose exec -T postgres psql -U whatsapp -d whatsapp -c 'SELECT display_phone FROM connections' >/dev/null 2>&1; then
-            echo "onboarding display_phone should be removed after rollback"
+          if docker compose exec -T postgres psql -U whatsapp -d whatsapp -c 'SELECT count(*) FROM agent_report_events' >/dev/null 2>&1; then
+            echo "agent report events should be removed after rollback"
             exit 1
           fi
           docker compose --profile tools run --rm migrate up

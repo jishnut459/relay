@@ -14,7 +14,9 @@ At the user's explicit request, all 74 previously existing issues were deleted a
 | 2 | [#110: Implement Meta Embedded Signup v4 for a new dedicated WhatsApp number](https://github.com/jishnut459/whatsapp-saas/issues/110) | #109 | Server-completed dedicated-number connection through official Meta signup, with safe recovery and account/role isolation |
 | 3 | [#111: Verify real WhatsApp onboarding and the first support conversation](https://github.com/jishnut459/whatsapp-saas/issues/111) | #109 and #110 | Recorded real-account functional acceptance from signup through inbound message, agent reply and actual delivery confirmation |
 
-All three issues start open. Follow this order and keep each issue open until its own acceptance criteria and relevant manual checks have been verified. A merged implementation or a simulated run is not evidence of live Meta acceptance.
+Follow this order and keep each issue open until its own acceptance criteria and relevant manual checks have been verified. A merged implementation or a simulated run is not evidence of live Meta acceptance.
+
+After #109–#111, deliver [automatic inbox assignment (#114)](https://github.com/jishnut459/whatsapp-saas/issues/114), followed by the separate [agent performance report (#115)](https://github.com/jishnut459/whatsapp-saas/issues/115).
 
 ## Intended customer journey
 
