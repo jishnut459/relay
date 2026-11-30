@@ -365,7 +365,7 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 		values = []string{}
 	}
 	valuesJSON, _ := json.Marshal(values)
-	e = tx.QueryRow(r.Context(), `INSERT INTO messages(workspace_id,conversation_id,direction,body,media_id,client_key,state,template_name,template_language,template_values) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(workspace_id,client_key) DO NOTHING RETURNING id`, a.Workspace, r.PathValue("conversation"), direction, in.Body, media, in.ClientKey, state, in.Template, in.Language, valuesJSON).Scan(&id)
+	e = tx.QueryRow(r.Context(), `INSERT INTO messages(workspace_id,conversation_id,direction,body,media_id,client_key,state,template_name,template_language,template_values,connection_mode,connection_phone_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce((SELECT mode FROM connections WHERE workspace_id=$1),''),coalesce((SELECT phone_id FROM connections WHERE workspace_id=$1),'')) ON CONFLICT(workspace_id,client_key) DO NOTHING RETURNING id`, a.Workspace, r.PathValue("conversation"), direction, in.Body, media, in.ClientKey, state, in.Template, in.Language, valuesJSON).Scan(&id)
 	if e == pgx.ErrNoRows {
 		var conv string
 		e = tx.QueryRow(r.Context(), `SELECT id,conversation_id FROM messages WHERE workspace_id=$1 AND client_key=$2`, a.Workspace, in.ClientKey).Scan(&id, &conv)

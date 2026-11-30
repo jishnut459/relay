@@ -102,6 +102,7 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request, a actor) {
 	if !decode(w, r, &in) {
 		return
 	}
+	displayPhone := ""
 	if in.Mode == "fake" {
 		if !s.Local {
 			problem(w, 403, "Simulator only available locally")
@@ -122,7 +123,9 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request, a actor) {
 			problem(w, 400, "Provide numeric phone and WhatsApp business account IDs, and an access token of 20–4096 bytes.")
 			return
 		}
-		if e := s.verifyLiveConnection(r.Context(), in.Phone, in.WABA, in.Token); e != nil {
+		var e error
+		displayPhone, e = s.verifyLiveConnection(r.Context(), in.Phone, in.WABA, in.Token)
+		if e != nil {
 			connectionProblem(w, e)
 			return
 		}
@@ -134,7 +137,7 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request, a actor) {
 	if fail(w, e) {
 		return
 	}
-	_, e = s.Pool.Exec(r.Context(), `INSERT INTO connections(workspace_id,mode,phone_id,waba_id,secret,status) VALUES($1,$2,$3,$4,$5,'connected') ON CONFLICT(workspace_id) DO UPDATE SET mode=$2,phone_id=$3,waba_id=$4,secret=$5,status='connected'`, a.Workspace, in.Mode, in.Phone, in.WABA, secret)
+	_, e = s.Pool.Exec(r.Context(), `INSERT INTO connections(workspace_id,mode,phone_id,waba_id,secret,status,display_phone) VALUES($1,$2,$3,$4,$5,'connected',$6) ON CONFLICT(workspace_id) DO UPDATE SET mode=$2,phone_id=$3,waba_id=$4,secret=$5,status='connected',display_phone=$6`, a.Workspace, in.Mode, in.Phone, in.WABA, secret, displayPhone)
 	var conflict *pgconn.PgError
 	if errors.As(e, &conflict) && conflict.Code == "23505" {
 		problem(w, 409, "This phone is already linked to another workspace. Use that workspace or ask your administrator to resolve ownership.")
@@ -226,7 +229,8 @@ func (s *Server) ingestTx(ctx context.Context, tx pgx.Tx, body []byte) error {
 
 type metaValue struct {
 	Metadata struct {
-		Phone string `json:"phone_number_id"`
+		Phone        string `json:"phone_number_id"`
+		DisplayPhone string `json:"display_phone_number"`
 	} `json:"metadata"`
 	Contacts []struct {
 		Profile struct {
@@ -301,6 +305,11 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 			if mode == "fake" && !s.Local {
 				continue
 			}
+			if mode == "live" && routablePhone(v.Metadata.DisplayPhone) != "" {
+				if _, e = tx.Exec(ctx, `UPDATE connections SET display_phone=$2 WHERE workspace_id=$1`, workspace, v.Metadata.DisplayPhone); e != nil {
+					return e
+				}
+			}
 			for _, m := range v.Messages {
 				if m.ID == "" || m.From == "" || len(m.ID) > 300 || len(m.From) > 100 {
 					continue
@@ -355,7 +364,7 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 					return e
 				}
 				var message string
-				e = tx.QueryRow(ctx, `INSERT INTO messages(workspace_id,conversation_id,direction,body,provider_id,media_source,media_state,media_failure) VALUES($1,$2,'inbound',$3,$4,$5,$6,$7) ON CONFLICT(provider_id) DO NOTHING RETURNING id`, workspace, conversation, body, m.ID, sourceJSON, mediaState, mediaFailure).Scan(&message)
+				e = tx.QueryRow(ctx, `INSERT INTO messages(workspace_id,conversation_id,direction,body,provider_id,media_source,media_state,media_failure,connection_mode,connection_phone_id) VALUES($1,$2,'inbound',$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(provider_id) DO NOTHING RETURNING id`, workspace, conversation, body, m.ID, sourceJSON, mediaState, mediaFailure, mode, v.Metadata.Phone).Scan(&message)
 				if e == pgx.ErrNoRows {
 					continue
 				}
@@ -478,6 +487,9 @@ func (e sendPolicyError) Error() string { return string(e) }
 
 func (e providerError) Error() string { return fmt.Sprintf("Meta returned HTTP %d", e.status) }
 func (s *Server) graph(ctx context.Context, method, path, token string, body []byte, ct string, out any) error {
+	if s.Local {
+		return sendPolicyError("Meta requests are disabled in local simulation mode")
+	}
 	if !graphVersion.MatchString(s.GraphVersion) {
 		return errors.New("META_GRAPH_VERSION required")
 	}
@@ -694,7 +706,7 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 	if _, e = tx.Exec(ctx, `SELECT id FROM conversations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, j.Args.Workspace, conversation); e != nil {
 		return e
 	}
-	if _, e = tx.Exec(ctx, `UPDATE messages SET state=CASE WHEN state IN ('read','delivered','confirmed') THEN state ELSE 'sent' END,provider_id=$3,failure='' WHERE workspace_id=$1 AND id=$2 AND (provider_id IS NULL OR provider_id=$3)`, j.Args.Workspace, j.Args.Message, providerID); e != nil {
+	if _, e = tx.Exec(ctx, `UPDATE messages SET state=CASE WHEN state IN ('read','delivered','confirmed') THEN state ELSE 'sent' END,provider_id=$3,failure='',connection_mode=$4,connection_phone_id=$5 WHERE workspace_id=$1 AND id=$2 AND (provider_id IS NULL OR provider_id=$3)`, j.Args.Workspace, j.Args.Message, providerID, mode, phoneID); e != nil {
 		return e
 	}
 	if e = applyDelivery(ctx, tx, j.Args.Workspace, providerID); e != nil {

@@ -427,6 +427,9 @@ test("password reset through local email revokes sessions and changes login", as
   browser,
   request,
 }) => {
+  // The full suite shares the API's 20/minute authentication budget. Exercise
+  // the visible retry path using its Retry-After rather than timing the suite.
+  test.setTimeout(90000);
   const email = `reset-${Date.now()}@example.test`;
   const replacement = "a-new-local-test-password";
   await signup(page, email);
@@ -454,7 +457,28 @@ test("password reset through local email revokes sessions and changes login", as
   expect(token).toBeTruthy();
   await reset.goto(`/?reset=${token}`);
   await reset.getByLabel("Password", { exact: true }).fill(replacement);
-  await reset.getByRole("button", { name: "Update password" }).click();
+  const submitReset = async () => {
+    const response = reset.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/v1/auth/password-reset/confirm") &&
+        r.request().method() === "POST",
+    );
+    await reset.getByRole("button", { name: "Update password" }).click();
+    return response;
+  };
+  let confirmation = await submitReset();
+  if (confirmation.status() === 429) {
+    await expect(
+      reset.getByRole("alert").filter({ hasText: "Try again shortly" }),
+    ).toBeVisible();
+    const retryAfter = Number(confirmation.headers()["retry-after"]);
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(60);
+    // This is the server's explicit backoff, not an arbitrary UI delay.
+    await reset.waitForTimeout(retryAfter * 1000);
+    confirmation = await submitReset();
+  }
+  expect(confirmation.status()).toBe(204);
   await expect(reset.getByRole("status")).toContainText("Password updated");
   // The original authenticated browser must lose its session after reset.
   await page.reload();

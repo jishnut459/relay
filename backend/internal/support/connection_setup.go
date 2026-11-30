@@ -44,17 +44,19 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request, a actor) {
 var errPhoneAccount = errors.New("phone does not belong to account")
 var errIncompleteMeta = errors.New("incomplete Meta response")
 
-func (s *Server) verifyLiveConnection(ctx context.Context, phone, waba, token string) error {
+func (s *Server) verifyLiveConnection(ctx context.Context, phone, waba, token string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	// Enumerate only the chosen WABA. A token may have access to unrelated phones;
 	// being able to read a phone by ID alone does not establish account membership.
-	path := waba + "/phone_numbers?fields=id&limit=100"
+	path := waba + "/phone_numbers?fields=id,display_phone_number&limit=100"
 	found := false
+	displayPhone := ""
 	for page := 0; page < 10; page++ {
 		var phones struct {
 			Data []struct {
-				ID string `json:"id"`
+				ID           string `json:"id"`
+				DisplayPhone string `json:"display_phone_number"`
 			} `json:"data"`
 			Paging struct {
 				Next    string `json:"next"`
@@ -64,14 +66,15 @@ func (s *Server) verifyLiveConnection(ctx context.Context, phone, waba, token st
 			} `json:"paging"`
 		}
 		if err := s.graph(ctx, "GET", path, token, nil, "", &phones); err != nil {
-			return err
+			return "", err
 		}
 		if phones.Data == nil {
-			return errIncompleteMeta
+			return "", errIncompleteMeta
 		}
 		for _, p := range phones.Data {
 			if p.ID == phone {
 				found = true
+				displayPhone = p.DisplayPhone
 				break
 			}
 		}
@@ -79,28 +82,28 @@ func (s *Server) verifyLiveConnection(ctx context.Context, phone, waba, token st
 			break
 		}
 		if phones.Paging.Next == "" {
-			return errPhoneAccount
+			return "", errPhoneAccount
 		}
 		after := phones.Paging.Cursors.After
 		if after == "" || len(after) > 2048 {
-			return errIncompleteMeta
+			return "", errIncompleteMeta
 		}
 		// Never follow an arbitrary next URL with a credential-bearing request.
-		path = waba + "/phone_numbers?fields=id&limit=100&after=" + url.QueryEscape(after)
+		path = waba + "/phone_numbers?fields=id,display_phone_number&limit=100&after=" + url.QueryEscape(after)
 	}
 	if !found {
-		return errPhoneAccount
+		return "", errPhoneAccount
 	}
 	var subscribed struct {
 		Success bool `json:"success"`
 	}
 	if err := s.graph(ctx, "POST", waba+"/subscribed_apps", token, []byte(`{}`), "application/json", &subscribed); err != nil {
-		return err
+		return "", err
 	}
 	if !subscribed.Success {
-		return errIncompleteMeta
+		return "", errIncompleteMeta
 	}
-	return nil
+	return displayPhone, nil
 }
 
 func connectionProblem(w http.ResponseWriter, err error) {

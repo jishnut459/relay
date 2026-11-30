@@ -107,6 +107,44 @@ to loopback. This Compose configuration explicitly selects local simulation mode
 
 ## Demo journey
 
+Owners/admins can open **Finish setting up your inbox** from the sidebar, or
+**Start guided setup** in Workspace settings. Save the business profile and
+timezone, select **A new dedicated number**, then connect simulated WhatsApp.
+The Business app and other-provider choices save your selection and explain
+their current availability; they do not perform migration or Coexistence.
+Use **Simulate message** in the walkthrough, then **Open first conversation**
+to reply in the existing inbox. Return to setup to check delivery and optionally
+invite a teammate. Assignment continues through **Manage assignment** in the
+conversation after the teammate accepts in a separate browser profile.
+
+The three milestones use independent server evidence. Only `delivered` or
+`read` receipts for an outbound message after the first inbound in that same
+conversation count as a delivered reply. Queued, sending, sent, failed,
+uncertain and manually confirmed outcomes do not certify delivery. Local
+progress always says **Simulated** and never certifies live Meta acceptance.
+Profile, number-path choice and message evidence survive refresh, sign-out and
+workspace switching. Opening setup or refreshing status never replays a send
+or simulated message. Setup evidence is owner/admin-only; agents retain their
+existing team and conversation permissions.
+
+Real connections show a WhatsApp contact link only when Meta supplies a
+routable display number. A phone number ID is never used as a contact number.
+Previously connected accounts without this display number can check their
+number in WhatsApp Manager or reconnect through the existing advanced manual
+setup. Guided Embedded Signup remains issue #110; real-account acceptance is
+issue #111. Administrator configuration remains in the settings diagnostics.
+
+Migration **000012_onboarding** adds `connections.display_phone` and message
+connection-mode/phone attribution, plus an index for the first-message query.
+The path is additive data in the existing workspace profile. Historical
+unattributed messages remain readable but do not certify setup progress; no
+backfill guesses whether an old message was simulated. No dependencies or
+environment variables change. Before upgrade, stop API/optional workers and
+back up PostgreSQL, apply migrations, then deploy the new API/frontend. To
+roll back, stop API/workers, run `docker compose run --rm migrate down 1`, and
+deploy the previous application. Message history survives; the attribution
+and saved display number are removed. The older app ignores `connection_path`.
+
 1. Create an account with a 12–72 byte password, then create a workspace.
 2. Open Workspace settings, save a business profile/timezone, and connect simulated WhatsApp.
    Expand **Prepare a real WhatsApp connection** to review the credential-free

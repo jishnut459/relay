@@ -1,5 +1,11 @@
 "use client";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  useRef,
+  type FormEvent,
+} from "react";
 import {
   MessageCircle,
   Inbox as InboxIcon,
@@ -49,6 +55,8 @@ import {
   type InvitationPreview,
 } from "@/lib/api";
 import { UserManagement } from "@/components/user-management";
+import { BusinessProfile } from "@/components/business-profile";
+import { Onboarding } from "@/components/onboarding";
 import { Inbox } from "@/components/inbox";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { MetaPreparation } from "@/components/meta-preparation";
@@ -64,6 +72,7 @@ export default function Home() {
     [workspaces, setWorkspaces] = useState<Workspace[]>([]),
     [wid, setWid] = useState(""),
     [view, setView] = useState("inbox"),
+    [onboardingConversation, setOnboardingConversation] = useState(""),
     [sidebarExpanded, setSidebarExpanded] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -94,6 +103,8 @@ export default function Home() {
       current = false;
     };
   }, [invite]);
+  const workspaceScope = useRef(wid);
+  workspaceScope.current = wid;
   const workspace = workspaces.find((w) => w.id === wid);
   const base = `/workspaces/${wid}`;
   const run: Run = async (fn) => {
@@ -146,11 +157,14 @@ export default function Home() {
       api<Connection>(`${base}/connection`),
       api<Member[]>(`${base}/members`),
     ]);
+    if (workspaceScope.current !== wid) return;
     setConnection(c);
     setMembers(m);
   }, [wid, base]);
   useEffect(() => {
     setConnection(null);
+    setMembers([]);
+    setOnboardingConversation("");
     if (wid) {
       localStorage.setItem("workspace", wid);
       refresh().catch((e) => setError(e.message));
@@ -284,6 +298,19 @@ export default function Home() {
           ))}
         </nav>
         <div className="sidebar-bottom mt-auto space-y-4">
+          {workspace && workspace.role !== "agent" && (
+            <Tooltip content="Finish setting up your inbox" side="right">
+              <Button
+                variant="ghost"
+                className="nav-item"
+                aria-label="Finish setting up your inbox"
+                onClick={() => navigate("setup")}
+              >
+                <Check size={17} />
+                <span>Finish setting up your inbox</span>
+              </Button>
+            </Tooltip>
+          )}
           <Tooltip content="Workspace settings" side="right">
             <Button
               variant="ghost"
@@ -441,6 +468,24 @@ export default function Home() {
                 </form>
               </CardContent>
             </Card>
+          ) : view === "setup" && workspace.role !== "agent" ? (
+            <Onboarding
+              key={wid}
+              base={base}
+              workspace={workspace}
+              revision={revision}
+              refreshWorkspace={async () => {
+                await refresh();
+                await loadWorkspaces();
+              }}
+              onSettings={() => navigate("settings")}
+              onTeam={() => navigate("users")}
+              simulator={<FakeMessage base={base} run={run} busy={busy} />}
+              onConversation={(id) => {
+                setOnboardingConversation(id);
+                navigate("inbox");
+              }}
+            />
           ) : view === "users" ? (
             <UserManagement
               key={wid}
@@ -454,21 +499,28 @@ export default function Home() {
               }}
             />
           ) : view === "settings" ? (
-            <WorkspaceSettings
-              key={wid}
-              onUsers={() => setView("users")}
-              userId={user.id}
-              workspace={workspace}
-              connection={connection}
-              members={members}
-              base={base}
-              run={run}
-              busy={busy}
-              refresh={async () => {
-                await refresh();
-                await loadWorkspaces();
-              }}
-            />
+            <>
+              {workspace.role !== "agent" && (
+                <Button className="mb-5" onClick={() => navigate("setup")}>
+                  Start guided setup
+                </Button>
+              )}
+              <WorkspaceSettings
+                key={wid}
+                onUsers={() => setView("users")}
+                userId={user.id}
+                workspace={workspace}
+                connection={connection}
+                members={members}
+                base={base}
+                run={run}
+                busy={busy}
+                refresh={async () => {
+                  await refresh();
+                  await loadWorkspaces();
+                }}
+              />
+            </>
           ) : view === "campaigns" || view === "contacts" ? (
             <UpcomingSection section={view} onInbox={() => setView("inbox")} />
           ) : view === "automation" ? (
@@ -479,7 +531,8 @@ export default function Home() {
           ) : (
             <>
               <Inbox
-                key={wid}
+                key={`${wid}:${onboardingConversation}`}
+                initialConversation={onboardingConversation}
                 canManageReplies={workspace.role !== "agent"}
                 base={base}
                 user={user}
@@ -989,64 +1042,7 @@ function WorkspaceSettings({
   }, [base, admin]);
   return (
     <div className="workspace-settings grid xl:grid-cols-2 gap-6 max-w-6xl">
-      <Card>
-        <CardHeader>
-          <div className="flex gap-3 items-center">
-            <span className="settings-icon">
-              <Building2 size={19} />
-            </span>
-            <CardTitle>1. Your business</CardTitle>
-            {workspace.profile.business && (
-              <Check size={16} className="ml-auto text-primary" />
-            )}
-          </div>
-          <CardDescription>
-            A few details to make this space your own.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form
-            className="space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const d = new FormData(e.currentTarget);
-              run(async () => {
-                await api(base, "PATCH", {
-                  business: d.get("business"),
-                  timezone: d.get("timezone"),
-                  team_done: workspace.profile.team_done || false,
-                });
-                await refresh();
-                setNotice("Business profile saved");
-              });
-            }}
-          >
-            <label className="block space-y-2">
-              Business profile
-              <Textarea
-                name="business"
-                defaultValue={workspace.profile.business}
-                placeholder="Tell your team what your business does"
-                maxLength={300}
-                disabled={!admin}
-              />
-            </label>
-            <label className="block space-y-2">
-              Business timezone
-              <Input
-                name="timezone"
-                defaultValue={workspace.profile.timezone || "Asia/Kolkata"}
-                disabled={!admin}
-                required
-              />
-            </label>
-            <p className="text-xs text-muted-foreground">
-              Business hours are Monday–Friday, 9am–5pm in this timezone.
-            </p>
-            <Button disabled={busy || !admin}>Save business profile</Button>
-          </form>
-        </CardContent>
-      </Card>
+      <BusinessProfile workspace={workspace} base={base} refresh={refresh} />
       <Card>
         <CardHeader>
           <div className="flex gap-3 items-center">

@@ -1,6 +1,26 @@
 # Local MVP implementation handoff
 
-## Active checkpoint: authenticated SMTP (2026-11-13)
+## Active checkpoint: resumable inbox setup (2026-11-30)
+
+Issue [#109](https://github.com/jishnut459/whatsapp-saas/issues/109), branch
+`feat/109-resumable-inbox-setup`. This is delivery 1 in [BACKLOG.md](BACKLOG.md).
+Owners/admins have saved number-path guidance and independent connection,
+received-message and delivered-reply milestones, a clearly simulated local
+walkthrough, exact-conversation navigation and optional team invitation.
+The shared business profile, simulator and existing inbox/team controls are reused.
+
+Migration 000012 adds display-number and message connection attribution. Older
+unattributed messages do not certify progress. There are no dependency or
+environment changes. [Local setup and rollback](local-mvp.md#demo-journey) and
+the [verification record](onboarding-acceptance.md) cover the changes.
+
+Keep the feature PR draft and issue open while independent manual acceptance is
+pending. The browser control host was unavailable; native accessibility reads
+worked but input did not produce navigation. Automated evidence is recorded
+separately and must not be described as a completed manual walkthrough.
+Embedded Signup is delivery 2 (#110); live-account acceptance is delivery 3 (#111).
+
+## Authenticated SMTP checkpoint (2026-11-13)
 
 Branch `feat/authenticated-smtp`, based on merged PR #96. The user selected
 authenticated SMTP and a configurable sender. Identity recovery and workspace

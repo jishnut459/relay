@@ -103,6 +103,8 @@ func (s *Server) Register(m *http.ServeMux) {
 	s.route(m, "GET /api/v1/workspaces/{workspace}/members", false, s.members)
 	s.route(m, "PATCH /api/v1/workspaces/{workspace}/availability", false, s.availability)
 	s.route(m, "POST /api/v1/workspaces/{workspace}/invitations", true, s.invite)
+	s.route(m, "GET /api/v1/workspaces/{workspace}/onboarding", true, s.onboarding)
+	s.route(m, "PUT /api/v1/workspaces/{workspace}/onboarding", true, s.saveOnboarding)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/connection", false, s.connection)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/connection/setup", true, s.setup)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/templates", false, s.templates)
@@ -205,7 +207,7 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, a actor) {
 		return
 	}
 	b, _ := json.Marshal(in)
-	_, e := s.Pool.Exec(r.Context(), `UPDATE workspaces SET profile=$1 WHERE id=$2`, b, a.Workspace)
+	_, e := s.Pool.Exec(r.Context(), `UPDATE workspaces SET profile=profile || $1::jsonb WHERE id=$2`, b, a.Workspace)
 	if !fail(w, e) {
 		w.WriteHeader(204)
 	}

@@ -23,7 +23,7 @@ func TestLiveConnectionProviderContract(t *testing.T) {
 				if r.URL.Host != "graph.facebook.com" || r.Header.Get("Authorization") != "Bearer secret-test-token-123456" {
 					t.Fatal("unexpected provider destination or authorization")
 				}
-				status, body := 200, `{"data":[{"id":"123"}]}`
+				status, body := 200, `{"data":[{"id":"123","display_phone_number":"+1 202-555-0199"}]}`
 				if r.Method == "POST" {
 					if r.URL.Path != "/v24.0/456/subscribed_apps" {
 						t.Fatal(r.URL.Path)
@@ -59,8 +59,11 @@ func TestLiveConnectionProviderContract(t *testing.T) {
 				}
 				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
 			})}
-			err := s.verifyLiveConnection(context.Background(), "123", "456", "secret-test-token-123456")
+			display, err := s.verifyLiveConnection(context.Background(), "123", "456", "secret-test-token-123456")
 			if scenario == "success" || scenario == "paged" {
+				if display != "+1 202-555-0199" {
+					t.Fatal("provider display number lost", display)
+				}
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -100,7 +103,7 @@ func TestConnectionReadinessAndPersistence(t *testing.T) {
 	calls, reject, rejectSubscription := 0, false, false
 	s.HTTPClient = &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
-		body := `{"data":[{"id":"123"}]}`
+		body := `{"data":[{"id":"123","display_phone_number":"+1 202-555-0199"}]}`
 		if reject {
 			body = `{"data":[]}`
 		} else if r.Method == "POST" {
@@ -145,6 +148,11 @@ func TestConnectionReadinessAndPersistence(t *testing.T) {
 	}
 	s.AppSecret = "app-secret"
 	owner.request("PUT", base, input, 204)
+	var progress onboardingProgress
+	json.Unmarshal(owner.request("GET", "/api/v1/workspaces/"+wid+"/onboarding", nil, 200), &progress)
+	if progress.BusinessNumber != "+1 202-555-0199" || progress.ContactURL != "https://wa.me/12025550199" || progress.FirstMessageReceived {
+		t.Fatal(progress)
+	}
 	var encrypted []byte
 	if err := pool.QueryRow(context.Background(), `SELECT secret FROM connections WHERE workspace_id=$1`, wid).Scan(&encrypted); err != nil {
 		t.Fatal(err)

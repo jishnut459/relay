@@ -10,6 +10,7 @@ const schemas={
  Problem:object({type:str(),title:str(),status:{type:"integer",minimum:400,maximum:599},detail:str()},["type","title","status"]),
  User:object({id:uuid,email:{type:"string",format:"email"}}),
  Workspace:object({id:uuid,name:str(120),role:{enum:["owner","admin","agent"]},profile:ref("Profile")}),
+ Onboarding:object({local:boolean,mode:{enum:["","fake","live"]},business_saved:boolean,connection_path:{enum:["","dedicated","business_app","api_provider"]},account_connected:boolean,first_message_received:boolean,first_reply_delivered:boolean,conversation_id:str(),reply_state:str(),business_number:str(),contact_url:str()}),
  Profile:object({business:str(300),timezone:str(),team_done:boolean}),
  Member:object({id:uuid,email:str(),name:str(120),role:{enum:["owner","admin","agent"]},available:boolean,assigned_only:boolean,team_ids:array(uuid)}),
  Team:object({id:uuid,name:str(120),is_default:boolean,user_ids:array(uuid)}),
@@ -62,6 +63,8 @@ route(w+"/teams","get","teams","List workspace teams and their members",{output:
 route(w+"/teams","post","createTeam","Create a named team (owner/admin)",{input:object({name:str(120)}),output:ref("ID"),status:201});
 route(w+"/teams/{team}","patch","editTeam","Rename a team (owner/admin)",{input:object({name:str(120)}),output:ref("ID")});
 route(p+"/invitations/accept","post","acceptInvite","Accept invitation for the signed-in email",{input:object({token:str()}),output:ref("ID")});
+route(w+"/onboarding","get","onboarding","Read saved setup and provider-attributed first-conversation evidence (owner/admin)",{output:ref("Onboarding"),description:"Simulated evidence is local-only and cannot certify live acceptance. Only current-number attributed messages count. Delivered/read receipts count; queued, sent, uncertain and human-confirmed do not. Restricted agents cannot read workspace-wide setup evidence."});
+route(w+"/onboarding","put","saveOnboarding","Save the number path without replaying connection or messaging actions (owner/admin)",{input:object({connection_path:{enum:["dedicated","business_app","api_provider"]}}),status:204});
 route(w+"/connection","get","connection","Read connection status (credentials never returned)",{output:ref("Connection")});
 route(w+"/connection/setup","get","connectionSetup","Inspect live service readiness (owner/admin)",{output:ref("ConnectionSetup"),description:"Configuration booleans only; never returns secrets or calls Meta. Ready describes server configuration, not approval, registration, webhook delivery or account eligibility. Local/test mode is never ready for live credentials."});
 route(w+"/connection","put","connect","Verify and connect WhatsApp (owner/admin)",{input:object({mode:{enum:["fake","live"]},phone_id:str(40),waba_id:str(40),token:str(4096)},["mode"]),status:204,description:"Fake is local/test-only. Live requires complete server setup and numeric phone/WABA IDs. Verifies that the phone belongs to the chosen WABA (up to ten pages) and requires a confirmed webhook subscription before storing encrypted credentials. Failure preserves an existing connection. 409: setup or ownership conflict; 422: account/token/permission rejection; 502: incomplete provider confirmation; 503: retryable provider failure, with Retry-After for rate limits."});
