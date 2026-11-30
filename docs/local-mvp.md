@@ -20,14 +20,14 @@ help, settings and your avatar. Open the avatar menu to **Sign out**.
 The top bar spans the page with the Relay logo on the left. Workspace switching
 and creation are available in **Workspace settings**.
 Dropdowns and navigation tooltips use the shared Radix UI components with the
-same green theme, including keyboard navigation and visible focus states.
+same light teal theme, including keyboard navigation and visible focus states.
 Team Inbox fills the area below the header with a WATI-inspired layout. Wide
 screens have a WhatsApp-only filter panel, a compact chat list, the conversation
 and collapsible contact-info, attributes, tags and private-note sections. Use
 **Search chats** to open search, and the **All**, **Open**, **Unread** and **Closed**
 pills to change the view. Assignment filters remain available on smaller screens,
 where **Contact details** opens the customer sections. Lists and history scroll
-independently. Outgoing messages use a soft pink tint; private notes stay yellow.
+independently. Outgoing messages use a soft lavender tint; private notes stay yellow.
 Chats are ordered by the latest inbound or outbound message, including replies
 and historical bot messages. Opening a chat, assignment, tags, status changes, private notes
 and delivery receipts do not move it. Row previews and timestamps use the same

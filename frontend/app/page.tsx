@@ -16,7 +16,6 @@ import {
   Megaphone,
   ContactRound,
   PanelLeftOpen,
-  PanelLeftClose,
 } from "lucide-react";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -251,7 +250,7 @@ export default function Home() {
             <Button
               variant="ghost"
               size="icon-sm"
-              className="sidebar-toggle"
+              className={`sidebar-toggle ${sidebarExpanded ? "expanded" : ""}`}
               aria-label={
                 sidebarExpanded ? "Collapse navigation" : "Expand navigation"
               }
@@ -259,15 +258,10 @@ export default function Home() {
               aria-controls="business-sidebar"
               onClick={() => setSidebarExpanded((expanded) => !expanded)}
             >
-              {sidebarExpanded ? (
-                <PanelLeftClose size={18} />
-              ) : (
-                <PanelLeftOpen size={18} />
-              )}
+              <PanelLeftOpen size={16} />
             </Button>
           </Tooltip>
         </div>
-        <div className="nav-caption">YOUR BUSINESS</div>
         <nav className="space-y-2" aria-label="Main navigation">
           {[
             ["inbox", "Team Inbox", InboxIcon],
@@ -301,27 +295,6 @@ export default function Home() {
               <Settings size={17} /> <span>Workspace settings</span>
             </Button>
           </Tooltip>
-          <div className="channel-card">
-            <div className="flex items-center gap-2 text-xs font-semibold">
-              <WhatsAppIcon size={15} /> WhatsApp
-            </div>
-            <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-              <i
-                className={`size-1.5 rounded-full ${connection?.status === "connected" ? "bg-emerald-500" : "bg-amber-500"}`}
-              />
-              {connection?.status === "connected"
-                ? "Connected to your team"
-                : "Ready when you are"}
-            </p>
-            <Button
-              variant="link"
-              size="sm"
-              className="px-0 h-7 mt-1 text-xs"
-              onClick={() => navigate("settings")}
-            >
-              Manage connection <ChevronRight size={13} />
-            </Button>
-          </div>
         </div>
       </aside>
       <main className="min-w-0">
