@@ -1,3 +1,4 @@
+import { setTimeout } from "node:timers/promises";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
 test("team routing assigns simulated inbound chats and hands off on timeout", async ({
@@ -5,6 +6,8 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
   page,
   request,
 }) => {
+  // The suite shares the simulator's per-IP authentication limit.
+  test.setTimeout(115_000);
   const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
   const mailpit = process.env.MAILPIT_URL || "http://localhost:8025";
   const headers = { Origin: origin, "X-CSRF": "1" };
@@ -16,11 +19,19 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
     method = "GET",
     data?: unknown,
   ) {
-    const response = await client.fetch(`/api/v1${path}`, {
-      method,
-      headers,
-      data,
-    });
+    const send = () =>
+      client.fetch(`/api/v1${path}`, { method, headers, data });
+    let response = await send();
+    if (
+      response.status() === 429 &&
+      (path === "/auth/signup" || path === "/auth/login")
+    ) {
+      const retryAfter = Number(response.headers()["retry-after"]);
+      expect(retryAfter).toBeGreaterThan(0);
+      expect(retryAfter).toBeLessThanOrEqual(60);
+      await setTimeout(retryAfter * 1000);
+      response = await send();
+    }
     expect(
       response.ok(),
       `${method} ${path} returned ${response.status()}`,
