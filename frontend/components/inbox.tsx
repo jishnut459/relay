@@ -64,6 +64,7 @@ export function Inbox({
   run,
   busy,
   toolbarAction,
+  initialConversation = "",
 }: {
   base: string;
   user: User;
@@ -74,9 +75,10 @@ export function Inbox({
   run: Run;
   busy: boolean;
   toolbarAction?: ReactNode;
+  initialConversation?: string;
 }) {
   const [conversations, setConversations] = useState<Conversation[]>([]),
-    [selected, setSelected] = useState(""),
+    [selected, setSelected] = useState(initialConversation),
     [messages, setMessages] = useState<Message[]>([]),
     [filter, setFilter] = useState("open"),
     [assigned, setAssigned] = useState(""),

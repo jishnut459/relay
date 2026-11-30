@@ -1481,6 +1481,132 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace}/onboarding": {
+      "get": {
+        "operationId": "onboarding",
+        "summary": "Read saved setup and provider-attributed first-conversation evidence (owner/admin)",
+        "description": "Simulated evidence is local-only and cannot certify live acceptance. Only current-number attributed messages count. Delivered/read receipts count; queued, sent, uncertain and human-confirmed do not. Restricted agents cannot read workspace-wide setup evidence.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Onboarding"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveOnboarding",
+        "summary": "Save the number path without replaying connection or messaging actions (owner/admin)",
+        "description": "",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must exactly match APP_ORIGIN"
+          },
+          {
+            "name": "X-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "connection_path": {
+                    "enum": [
+                      "dedicated",
+                      "business_app",
+                      "api_provider"
+                    ]
+                  }
+                },
+                "required": [
+                  "connection_path"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace}/connection": {
       "get": {
         "operationId": "connection",
@@ -3216,6 +3342,67 @@
           "name",
           "role",
           "profile"
+        ]
+      },
+      "Onboarding": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "local": {
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "",
+              "fake",
+              "live"
+            ]
+          },
+          "business_saved": {
+            "type": "boolean"
+          },
+          "connection_path": {
+            "enum": [
+              "",
+              "dedicated",
+              "business_app",
+              "api_provider"
+            ]
+          },
+          "account_connected": {
+            "type": "boolean"
+          },
+          "first_message_received": {
+            "type": "boolean"
+          },
+          "first_reply_delivered": {
+            "type": "boolean"
+          },
+          "conversation_id": {
+            "type": "string"
+          },
+          "reply_state": {
+            "type": "string"
+          },
+          "business_number": {
+            "type": "string"
+          },
+          "contact_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "local",
+          "mode",
+          "business_saved",
+          "connection_path",
+          "account_connected",
+          "first_message_received",
+          "first_reply_delivered",
+          "conversation_id",
+          "reply_state",
+          "business_number",
+          "contact_url"
         ]
       },
       "Profile": {

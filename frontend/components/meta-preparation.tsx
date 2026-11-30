@@ -20,6 +20,9 @@ export function MetaPreparation({
         aria-label="Meta connection readiness"
         className="border-t p-4 space-y-5"
       >
+        <p className="text-sm font-medium">
+          Administrator diagnostics and advanced manual setup
+        </p>
         <div className="flex items-start gap-3">
           <ShieldCheck size={20} className="text-primary shrink-0 mt-1" />
           <div>
