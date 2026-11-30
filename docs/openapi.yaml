@@ -2236,6 +2236,173 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace}/reports/agent-performance": {
+      "get": {
+        "operationId": "agentPerformance",
+        "summary": "Read agent performance (owner/admin)",
+        "description": "Inclusive dates in the workspace timezone. Provide both dates or omit both for the last seven calendar days including today. Historical facts use the team recorded at the event. open_now is a separate live snapshot of current assignments.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "through",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPerformance"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace}/conversations/{conversation}/activity": {
+      "post": {
+        "operationId": "sampleChatActivity",
+        "summary": "Record a focused inbox activity sample",
+        "description": "Requires conversation access. Samples contain no message or interaction content. Only consecutive samples from the active stream for this workspace member earn server-timed intervals of up to 15 seconds. Send pause when the chat loses focus.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must exactly match APP_ORIGIN"
+          },
+          {
+            "name": "X-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "stream": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "number": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "pause": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "stream",
+                  "number"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace}/conversations": {
       "get": {
         "operationId": "conversations",
@@ -3500,6 +3667,128 @@
           "name",
           "is_default",
           "user_ids"
+        ]
+      },
+      "AgentPerformanceRow": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "former": {
+            "type": "boolean"
+          },
+          "active_seconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "assigned": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unanswered": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "first_reply_samples": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "first_reply_seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "replied": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "resolved": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "without_reply": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "resolve_seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          }
+        },
+        "required": [
+          "agent_id",
+          "name",
+          "email",
+          "former",
+          "active_seconds",
+          "assigned",
+          "unanswered",
+          "first_reply_samples",
+          "first_reply_seconds",
+          "replied",
+          "resolved",
+          "without_reply",
+          "resolve_seconds"
+        ]
+      },
+      "AgentPerformance": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "through": {
+            "type": "string",
+            "format": "date"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "reporting_started": {
+            "type": "string",
+            "format": "date"
+          },
+          "simulator": {
+            "type": "boolean"
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentPerformanceRow"
+            }
+          },
+          "open_now": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "required": [
+          "from",
+          "through",
+          "timezone",
+          "reporting_started",
+          "simulator",
+          "agents",
+          "open_now"
         ]
       },
       "AccessInput": {

@@ -31,6 +31,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip } from "@/components/ui/tooltip";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { ActiveChatHeader } from "@/components/active-chat-header";
+import { useAgentChatActivity } from "@/components/use-agent-chat-activity";
 import { QuickReplyInput } from "@/components/quick-reply-input";
 import { InboxDialogContent } from "@/components/inbox-dialog";
 import { useInboxScroll } from "@/components/use-inbox-scroll";
@@ -233,6 +234,7 @@ export function Inbox({
       (activeSnapshot?.id === selected ? activeSnapshot : undefined) ||
       conversations.find((c) => c.id === selected),
     path = `${base}/conversations/${selected}`;
+  const activityThread = useAgentChatActivity(active ? path : undefined);
   const latestMessage = messages[0]?.id;
   const latestActivity = activity[0]?.id;
   const timeline = useInboxScroll(
@@ -665,7 +667,10 @@ export function Inbox({
           )}
         </div>
       </div>
-      <div className="thread-detail flex flex-col min-h-0 min-w-0">
+      <div
+        ref={activityThread}
+        className="thread-detail flex flex-col min-h-0 min-w-0"
+      >
         {!selected ? (
           <div className="flex flex-1 flex-col justify-center items-center text-center p-8">
             <div className="bg-muted rounded-2xl p-5 mb-5">
@@ -714,6 +719,10 @@ export function Inbox({
                 />
               }
             />
+            <p className="px-4 py-1 text-xs text-muted-foreground">
+              Active chat time is estimated while this chat is in focus and
+              you’ve interacted within the past minute.
+            </p>
             <div className="timeline-shell relative flex-1 min-h-0">
               <div
                 ref={timeline.viewport}

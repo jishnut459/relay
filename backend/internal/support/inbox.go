@@ -137,7 +137,11 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 	defer tx.Rollback(r.Context())
 	c := r.PathValue("conversation")
 	var previousAssignee string
-	if fail(w, tx.QueryRow(r.Context(), `SELECT coalesce(assigned_to::text,'') FROM conversations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, a.Workspace, c).Scan(&previousAssignee)) {
+	var team *string
+	if fail(w, tx.QueryRow(r.Context(), `SELECT coalesce(assigned_to::text,''),team_id FROM conversations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, a.Workspace, c).Scan(&previousAssignee, &team)) {
+		return
+	}
+	if _, e = tx.Exec(r.Context(), `SELECT set_config('relay.report_actor',$1,true)`, a.ID); fail(w, e) {
 		return
 	}
 	if in.TeamID != nil {
@@ -155,9 +159,7 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 				return
 			}
 		}
-		if _, e = tx.Exec(r.Context(), `UPDATE conversations SET team_id=nullif($3,'')::uuid,assigned_to=NULL WHERE workspace_id=$1 AND id=$2`, a.Workspace, c, *in.TeamID); fail(w, e) {
-			return
-		}
+		team = in.TeamID
 		empty := ""
 		if in.AssignedTo == nil {
 			in.AssignedTo = &empty
@@ -165,22 +167,22 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 	}
 	if in.Auto {
 		var id string
-		e = tx.QueryRow(r.Context(), `SELECT m.user_id FROM workspace_members m WHERE m.workspace_id=$1 AND m.user_id IS NOT NULL AND m.available AND (m.role IN ('owner','admin') OR EXISTS(SELECT 1 FROM team_members tm JOIN teams t ON t.workspace_id=tm.workspace_id AND t.id=tm.team_id JOIN conversations v ON v.workspace_id=m.workspace_id AND v.id=$2 WHERE tm.workspace_id=m.workspace_id AND tm.user_id=m.user_id AND (t.is_default OR t.id=v.team_id))) ORDER BY (SELECT count(*) FROM conversations c WHERE c.workspace_id=$1 AND c.assigned_to=m.user_id AND c.status='open'),m.user_id LIMIT 1`, a.Workspace, c).Scan(&id)
+		e = tx.QueryRow(r.Context(), `SELECT m.user_id FROM workspace_members m WHERE m.workspace_id=$1 AND m.user_id IS NOT NULL AND m.available AND (m.role IN ('owner','admin') OR EXISTS(SELECT 1 FROM team_members tm JOIN teams t ON t.workspace_id=tm.workspace_id AND t.id=tm.team_id WHERE tm.workspace_id=m.workspace_id AND tm.user_id=m.user_id AND (t.is_default OR t.id=nullif($3,'')::uuid))) ORDER BY (SELECT count(*) FROM conversations c WHERE c.workspace_id=$1 AND c.assigned_to=m.user_id AND c.status='open' AND (NOT $4 OR c.id<>$2)),m.user_id LIMIT 1`, a.Workspace, c, team, in.TeamID != nil).Scan(&id)
 		if e != nil {
 			problem(w, 409, "No available agents")
 			return
 		}
 		in.AssignedTo = &id
 	}
+	target := previousAssignee
 	if in.AssignedTo != nil {
-		var target any
 		if *in.AssignedTo != "" {
 			if !uuid(*in.AssignedTo) {
 				problem(w, 400, "Invalid agent")
 				return
 			}
 			var ok bool
-			e = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM workspace_members m WHERE m.workspace_id=$1 AND m.user_id=$2 AND (m.role IN ('owner','admin') OR EXISTS(SELECT 1 FROM team_members tm JOIN teams t ON t.workspace_id=tm.workspace_id AND t.id=tm.team_id JOIN conversations v ON v.workspace_id=m.workspace_id AND v.id=$3 WHERE tm.workspace_id=m.workspace_id AND tm.user_id=m.user_id AND (t.is_default OR t.id=v.team_id))))`, a.Workspace, *in.AssignedTo, c).Scan(&ok)
+			e = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM workspace_members m WHERE m.workspace_id=$1 AND m.user_id=$2 AND (m.role IN ('owner','admin') OR EXISTS(SELECT 1 FROM team_members tm JOIN teams t ON t.workspace_id=tm.workspace_id AND t.id=tm.team_id WHERE tm.workspace_id=m.workspace_id AND tm.user_id=m.user_id AND (t.is_default OR t.id=nullif($3,'')::uuid))))`, a.Workspace, *in.AssignedTo, team).Scan(&ok)
 			if fail(w, e) {
 				return
 			}
@@ -188,14 +190,10 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 				problem(w, 400, "Agent must have access to the selected team")
 				return
 			}
-			target = *in.AssignedTo
 		}
-		_, e = tx.Exec(r.Context(), `UPDATE conversations SET assigned_to=$3 WHERE workspace_id=$1 AND id=$2`, a.Workspace, c, target)
-		if fail(w, e) {
-			return
-		}
+		target = *in.AssignedTo
 	}
-	_, e = tx.Exec(r.Context(), `UPDATE conversations SET status=coalesce(nullif($3,''),status),tags=coalesce($4,tags),unread=CASE WHEN $5 THEN 0 ELSE unread END,updated_at=now() WHERE workspace_id=$1 AND id=$2`, a.Workspace, c, in.Status, in.Tags, in.Read)
+	_, e = tx.Exec(r.Context(), `UPDATE conversations SET status=coalesce(nullif($3,''),status),tags=coalesce($4,tags),unread=CASE WHEN $5 THEN 0 ELSE unread END,assigned_to=nullif($6,'')::uuid,team_id=nullif($7,'')::uuid,updated_at=now() WHERE workspace_id=$1 AND id=$2`, a.Workspace, c, in.Status, in.Tags, in.Read, target, team)
 	if fail(w, e) {
 		return
 	}
@@ -365,7 +363,7 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 		values = []string{}
 	}
 	valuesJSON, _ := json.Marshal(values)
-	e = tx.QueryRow(r.Context(), `INSERT INTO messages(workspace_id,conversation_id,direction,body,media_id,client_key,state,template_name,template_language,template_values,connection_mode,connection_phone_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce((SELECT mode FROM connections WHERE workspace_id=$1),''),coalesce((SELECT phone_id FROM connections WHERE workspace_id=$1),'')) ON CONFLICT(workspace_id,client_key) DO NOTHING RETURNING id`, a.Workspace, r.PathValue("conversation"), direction, in.Body, media, in.ClientKey, state, in.Template, in.Language, valuesJSON).Scan(&id)
+	e = tx.QueryRow(r.Context(), `INSERT INTO messages(workspace_id,conversation_id,direction,body,media_id,client_key,state,template_name,template_language,template_values,connection_mode,connection_phone_id,report_sender_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce((SELECT mode FROM connections WHERE workspace_id=$1),''),coalesce((SELECT phone_id FROM connections WHERE workspace_id=$1),''),CASE WHEN $3='outbound' THEN $11::uuid END) ON CONFLICT(workspace_id,client_key) DO NOTHING RETURNING id`, a.Workspace, r.PathValue("conversation"), direction, in.Body, media, in.ClientKey, state, in.Template, in.Language, valuesJSON, a.ID).Scan(&id)
 	if e == pgx.ErrNoRows {
 		var conv string
 		e = tx.QueryRow(r.Context(), `SELECT id,conversation_id FROM messages WHERE workspace_id=$1 AND client_key=$2`, a.Workspace, in.ClientKey).Scan(&id, &conv)

@@ -407,6 +407,9 @@ func (s *Server) editMember(w http.ResponseWriter, r *http.Request, a actor) {
 		problem(w, 403, "The workspace owner cannot be edited or removed")
 		return
 	}
+	if _, err = tx.Exec(r.Context(), `SELECT set_config('relay.report_actor',$1,true)`, a.ID); fail(w, err) {
+		return
+	}
 	if r.Method == http.MethodDelete {
 		if id == a.ID {
 			problem(w, 400, "You cannot remove yourself")
