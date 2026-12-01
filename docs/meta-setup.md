@@ -144,24 +144,150 @@ collection; real downloads remain live acceptance.
 
 ## Live acceptance still required
 
-- Complete Embedded Signup/app review and validate permissions using the customer's account.
-- Verify webhook challenge/signature with actual Meta test events and replay them safely.
-- Receive each supported attachment type and verify authenticated download, then
-  send a test text, each supported media type and an approved simple template to an
-  allowlisted recipient; verify delivery callbacks and the service-window boundary.
-- Exercise token expiry/revocation, disconnect, rate limits and ambiguous provider timeouts.
-- Validate credential rotation and recovery; changing CREDENTIAL_KEY without re-encrypting
-  credentials makes existing tokens unreadable.
+Run this walkthrough for [#111](https://github.com/jishnut459/whatsapp-saas/issues/111).
+The guided signup scenario also supplies the live signup evidence for
+[#110](https://github.com/jishnut459/whatsapp-saas/issues/110). Use a fresh workspace
+and synthetic content throughout, including invitation accounts and test files.
 
-Live acceptance for [#110](https://github.com/jishnut459/whatsapp-saas/issues/110)
-is pending. Use an approved app on the isolated HTTPS environment, an authorized
-business account and an eligible dedicated number. Check that the real SDK popup
-delivers both returns to Relay and that an interrupted completion resumes. Record
-the environment, date, app approval/permissions, Graph version, observed connection
-state, and callback and registration verification with IDs and phone numbers
-redacted. Do not attach authorization codes, tokens, PINs, Graph request URLs,
-or raw provider responses. Record the first inbound message and first delivered
-reply separately in [#111](https://github.com/jishnut459/whatsapp-saas/issues/111).
+### Prepare staging and the Meta account
+
+1. **Staging operator.** On an authorized Linux host, check out the full SHA of
+   the verified `main` release and set `APP_RELEASE` to that SHA. Follow the
+   [live infrastructure runbook](live-infrastructure.md) for independent staging
+   data and secrets, public DNS and trusted HTTPS. For an existing staging stack,
+   take an encrypted backup and complete the restore drill before upgrading.
+   Run `node scripts/live.mjs config`, `node scripts/live.mjs up`, and
+   `node scripts/live.mjs status` from the checkout. Check that the public frontend
+   loads, `/healthz` returns `200`, login uses a Secure session cookie, and the
+   authenticated inbox events stream opens. Verify inbox updates during the first
+   handset send. Keep Mailpit on the private Compose network and retrieve test
+   invitation links through authorized host access.
+2. **Meta app administrator.** Confirm Tech Provider or Solution Partner
+   eligibility, app approval and Advanced Access for both WhatsApp permissions
+   in the [Embedded Signup prerequisites](#embedded-signup-v4-prerequisites).
+   Start review for any missing approval. Configure Facebook Login for Business
+   with the v4 variation and exact staging HTTPS origin and OAuth settings. In
+   Meta, verify `https://<staging-host>/webhooks/meta` and subscribe to `messages`
+   and `account_update`. Start with `META_GRAPH_VERSION=v24.0`, which the provider
+   fixtures use and Meta lists as supported. Confirm the app's selected Graph
+   version and webhook configuration in the dashboard before the run.
+   [Meta Graph API version lifecycle](https://developers.facebook.com/docs/graph-api/changelog/versions/)
+3. **Test business owner.** Prepare an authorized business account, a new
+   dedicated number that can receive its verification code, and a separate,
+   opted-in WhatsApp handset. The owner handles any payment setup in WhatsApp
+   Manager, chooses and retains the PIN, and authorizes all test sends. Use separate
+   browser profiles for the owner, an assigned-only agent, a restricted agent and
+   another workspace's owner. After signup, submit a simple Utility template for
+   approval if the connected account lacks a suitable approved template.
+
+### Execute the live walkthrough
+
+1. **Guided signup.** In the fresh owner profile, register, create a workspace,
+   save business details and select **A new dedicated number**. Start the Meta
+   popup, cancel, then restart it. Complete Meta authorization and reload in the
+   same signed-in browser at the PIN step. The owner supplies the PIN in Relay.
+   Observe server-confirmed account access, phone registration and webhook
+   subscription before **Account connected** appears. In the onboarding response,
+   confirm `account_connected` is true and both message milestones are false.
+2. **Inbound, reply and delayed delivery.** Set the default team's routing mode
+   to **Team queue** without working-hour restrictions. Send one synthetic text
+   from the handset. Check the live inbox update, correct workspace and team queue,
+   one message after reload, and only **First message received** advancing. Take
+   the handset and all its linked WhatsApp clients offline. Send one owner reply
+   and observe pending or sent with **First reply delivered** still incomplete.
+   Reconnect the handset. Match the handset receipt and authentic signed
+   `delivered` or `read` callback to the same outbound message. Verify that this
+   callback advances **First reply delivered**. Record the handset and callback
+   observations separately. [Meta WhatsApp webhooks](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview)
+3. **Webhook replay.** Record Meta's successful challenge and genuine inbound
+   and delivery webhooks. In isolated staging, obtain the raw bytes and signature
+   of the synthetic inbound event through authorized private capture. If only the
+   persisted JSON envelope is available, serialize it once and compute its HMAC
+   in memory with the staging app secret. POST the selected bytes and matching
+   `X-Hub-Signature-256` twice. Expect `200` each time, one inbox message and one
+   routing outcome in the conversation audit. Repeat with a captured delivery
+   event. If an earlier `sent` event is available, replay it after delivery and
+   verify the delivery state holds. Send the same bytes with an invalid signature
+   and expect `401` with no inbox or delivery changes.
+4. **Media and access.** Receive and send one synthetic file of each type, PNG,
+   JPEG and PDF, each under 5 MiB. Check inbound ready state, authenticated download
+   and the response `Content-Type` for each file. Confirm each outbound file opens
+   on the handset and has a matching delivery status callback. Invite and assign
+   the assigned-only agent and verify access, then hand off the conversation and
+   verify that access is removed. In each restricted browser profile, use its own
+   authenticated session to request the owner's conversation, messages, audit and
+   inbound media directly. Expect `404` for the restricted agent and former
+   assignee. Expect `403` for the second owner's requests against the original
+   workspace and `404` using the foreign resource IDs under their own workspace.
+   Use the workspace API paths
+   `/conversations/{conversation}`, `/conversations/{conversation}/messages`,
+   `/conversations/{conversation}/audit`, and `/media/{media}` relative to
+   `/api/v1/workspaces/{workspace}`. Verify owner access with the same resource
+   paths as a control.
+5. **24-hour window.** Record the UTC time of the final inbound message and wait
+   at least 24 real hours without any further inbound message in this conversation.
+   Verify that the composer requires a template. In the owner's browser session,
+   POST a free-form `body` and fresh `client_key` to the conversation's messages
+   endpoint with `Content-Type: application/json` and `X-CSRF: 1`, using the staging
+   origin. Expect `409` with the expired-window response. Send the approved simple
+   template in the inbox and confirm handset receipt and a matching signed callback.
+   Send a fresh handset message and verify a free-form reply is available again.
+   [Meta customer service windows](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages#customer-service-windows)
+6. **Revocation and reconnect.** With an open service window, revoke the test
+   integration's WhatsApp permissions and attempt one synthetic reply. Record the
+   visible failure and a redacted provider error. Reauthorize the same number under
+   the same business. Disconnect in Relay, then check that a new reply is blocked
+   and that a fresh handset event reaching the webhook does not enter the inbox.
+   Reconnect the existing registered number through the supported connection
+   settings. Verify a fresh handset message and successful reply with callback,
+   retained history, and no retry of the failed message.
+7. **Uncertain send.** Use a naturally ambiguous send if its pending interval can
+   be observed. Otherwise, use a temporary staging-only fault scoped to a single
+   synthetic reply. Let its Graph POST run once, discard the accepted response
+   before Relay records it, and hold its matching signed callback before the Relay
+   handler. Route unrelated requests normally. Observe **Delivery uncertain**, a
+   blocked second reply (`409`), and one Graph send attempt. Check receipt on the
+   handset, use **Resolve delivery → Recipient confirmed receipt**, and record
+   the manual confirmation separately. Release the original callback with its
+   signature and bytes intact. Check that it reconciles the original inbox row
+   and advances provider delivery state without a resend. Remove the fault setup,
+   restore the pinned release and repeat a clean send with handset and callback
+   confirmation. Use the [reconciliation guidance](#uncertain-sends-and-reconciliation)
+   to distinguish a human confirmation from provider delivery.
+
+### Live acceptance results
+
+Record each observation in UTC with the exact deployed build SHA and the app's
+confirmed Graph version. Use a row for each scenario, including a partial result
+when a dependency is blocked. Publish only redacted state changes, status codes,
+counts, error categories and corrective actions. Keep phone numbers, account and
+message IDs, invitation links, credentials, PINs, message content and raw payloads
+out of Git and GitHub. Correlate records privately and remove temporary captures
+after verification.
+
+The planned staging baseline is `3be30b0d3bbd945feefe99b33b3628ac3d9e3f6c`,
+with Graph `v24.0` pending confirmation in the Meta dashboard. The preflight on
+2026-12-01 at 16:54 UTC found a loopback-only local configuration with no Graph
+version, app ID or signup configuration ID. The live run awaits an authorized
+staging host and an eligible WhatsApp Business account and number.
+See the [merged signup release](https://github.com/jishnut459/whatsapp-saas/pull/126)
+and its [credential-free verification](https://github.com/jishnut459/whatsapp-saas/actions/runs/46691587600).
+
+| Scenario | Result | Observed at (UTC) | Deployed SHA | Graph version | Expected behavior | Observation or blocker |
+|---|---|---|---|---|---|---|
+| Guided signup | Blocked | — | — | — | Cancel and resume, then server-confirmed connection only | Awaiting HTTPS staging, approved app and eligible number. |
+| Inbound, reply and delayed delivery | Blocked | — | — | — | One routed inbound, then separate handset receipt and matching signed callback | Awaiting connected number and separate handset. |
+| Webhook replay | Blocked | — | — | — | Meta challenge, one message and route across replays, no status regression, invalid signature rejected | Awaiting genuine staging events. |
+| Media and access | Blocked | — | — | — | PNG, JPEG and PDF in both directions, verified MIME, invitation and access denial after handoff and across roles/workspaces | Awaiting live account and isolated test profiles. |
+| 24-hour window | Blocked | — | — | — | Free-form `409` after 24 hours, approved template delivered, new inbound reopens replies | Awaiting live inbound and an approved template. |
+| Revocation and reconnect | Blocked | — | — | — | Visible failure, disconnect blocks sends and ingestion, reconnect preserves history | Awaiting approved test integration and test number. |
+| Uncertain send | Blocked | — | — | — | Single Graph send, manual resolution and genuine callback reconcile the same message, clean send after fault removal | Awaiting live reply, a genuine callback and a controlled fault if needed. |
+
+Review the redacted evidence against every acceptance criterion in #111 and rerun
+affected scenarios after a product fix. Keep the issue open while any required
+scenario is blocked, failed or unverified. After required checks pass and the
+verified increment is merged, close the issue manually once the live evidence has
+been reviewed.
 
 Credential-free contract tests cover success, pagination, wrong-account phones,
 expired tokens/permissions, provider throttling/timeouts, malformed responses and
@@ -171,6 +297,10 @@ live credentials locally. The endpoint shapes are cross-checked against Meta's
 [official Cloud API collection](https://www.postman.com/meta/whatsapp-business-platform/documentation/wlk6lh4/whatsapp-cloud-api?entity=folder-3880d23a-495c-4c5e-9146-2d9db8afb629).
 Signup tests use mocked Meta responses and exercise account/phone mismatch,
 interrupted requests, repeated returns, expiry and session/workspace isolation.
+The credential-free integration test also takes the resulting connection through
+the callback challenge, invalid signature rejection, signed inbound replay and a
+queued reply. A mocked Graph send response leaves the reply milestone incomplete
+until the matching signed delivery webhook is processed.
 Live account eligibility and delivery need independent acceptance evidence.
 
 ### Migration and rollback
