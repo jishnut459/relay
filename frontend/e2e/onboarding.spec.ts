@@ -53,6 +53,10 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
   await expect(
     page.getByRole("button", { name: "Invite a teammate (optional)" }),
   ).toHaveCount(0);
+  await expect(page.getByLabel("Business profile")).toHaveAttribute(
+    "required",
+    "",
+  );
   await page.getByLabel("Business profile").fill("Friendly customer support");
   await page.getByLabel("Business timezone").fill("Asia/Kolkata");
   await page.getByRole("button", { name: "Save and continue" }).click();

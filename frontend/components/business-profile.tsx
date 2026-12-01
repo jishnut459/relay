@@ -40,15 +40,17 @@ export function BusinessProfile({
   }
   return (
     <div className="space-y-3">
-      <Card>
-        <CardHeader>
+      <Card className={setup ? "gap-4 py-4 sm:py-6" : undefined}>
+        <CardHeader className={setup ? "px-4 sm:px-6" : undefined}>
           <div className="flex gap-3 items-center">
             <span className="settings-icon">
               <Building2 size={19} />
             </span>
-            <CardTitle className={setup ? "text-xl" : undefined}>
-              Your business
-            </CardTitle>
+            {setup ? (
+              <h2 className="text-xl font-semibold">Your business</h2>
+            ) : (
+              <CardTitle>Your business</CardTitle>
+            )}
             {workspace.profile.business && (
               <Check size={16} className="ml-auto text-primary" />
             )}
@@ -59,15 +61,24 @@ export function BusinessProfile({
               : "A few details to make this space your own."}
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className={setup ? "px-4 sm:px-6" : undefined}>
           <form
             className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
               const d = new FormData(e.currentTarget);
+              const business = String(d.get("business") ?? "").trim();
+              if (setup && !business) {
+                setNotice("");
+                setError(
+                  "Enter a short description of your business to continue.",
+                );
+                e.currentTarget.querySelector("textarea")?.focus();
+                return;
+              }
               run(async () => {
                 await api(base, "PATCH", {
-                  business: d.get("business"),
+                  business,
                   timezone: d.get("timezone"),
                   team_done: workspace.profile.team_done || false,
                 });
@@ -84,6 +95,7 @@ export function BusinessProfile({
                 placeholder="Tell your team what your business does"
                 maxLength={300}
                 disabled={!admin}
+                required={setup}
               />
             </label>
             <label className="block space-y-2">
