@@ -1,0 +1,472 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import { api } from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+type Attempt = {
+  id: string;
+  state:
+    | "waiting"
+    | "exchanging"
+    | "pending"
+    | "registering"
+    | "registered"
+    | "connected"
+    | "cancelled"
+    | "restart"
+    | "expired";
+  expires_at: string;
+};
+type Setup = {
+  enabled: boolean;
+  app_id: string;
+  config_id: string;
+  graph_version: string;
+  attempt?: Attempt;
+};
+type Facebook = {
+  init: (options: {
+    appId: string;
+    version: string;
+    cookie: boolean;
+    xfbml: boolean;
+    autoLogAppEvents: boolean;
+  }) => void;
+  login: (
+    callback: (response: { authResponse?: { code?: string } }) => void,
+    options: {
+      config_id: string;
+      response_type: "code";
+      override_default_response_type: true;
+      extras: { setup: object };
+    },
+  ) => void;
+};
+type MetaWindow = Window & { FB?: Facebook; fbAsyncInit?: () => void };
+type SignupReturn =
+  { code: string } | { waba_id: string; phone_id: string } | { cancel: true };
+
+const metaOrigins = new Set([
+  "https://www.facebook.com",
+  "https://web.facebook.com",
+]);
+const accountID = /^[0-9]{1,40}$/;
+let sdkLoad: Promise<Facebook> | undefined;
+let sdkConfiguration = "";
+
+function loadSDK() {
+  if (!sdkLoad) {
+    sdkLoad = new Promise<Facebook>((resolve, reject) => {
+      const meta = window as MetaWindow;
+      const script = document.createElement("script");
+      const previousInit = meta.fbAsyncInit;
+      const fail = () => {
+        meta.fbAsyncInit = previousInit;
+        delete meta.FB;
+        script.remove();
+        reject(
+          new Error(
+            "Could not load Meta. Check your connection or browser privacy settings and retry.",
+          ),
+        );
+      };
+      const timeout = window.setTimeout(fail, 12000);
+      script.src = "https://connect.facebook.net/en_US/sdk.js";
+      script.async = true;
+      script.crossOrigin = "anonymous";
+      // The script's load event only means Meta installed the loader stub.
+      // Wait for the full SDK so login can open the popup during the click.
+      meta.fbAsyncInit = () => {
+        window.clearTimeout(timeout);
+        const sdk = meta.FB;
+        if (sdk) {
+          meta.fbAsyncInit = previousInit;
+          resolve(sdk);
+          previousInit?.();
+        } else fail();
+      };
+      script.onerror = () => {
+        window.clearTimeout(timeout);
+        fail();
+      };
+      document.head.appendChild(script);
+    }).catch((error: unknown) => {
+      sdkLoad = undefined;
+      throw error;
+    });
+  }
+  return sdkLoad;
+}
+
+function message(error: unknown) {
+  return error instanceof Error
+    ? error.message
+    : "Meta signup is unavailable. Check your progress and try again.";
+}
+
+export function EmbeddedSignup({
+  base,
+  onConnected,
+  replacing = false,
+}: {
+  base: string;
+  onConnected: () => Promise<void>;
+  replacing?: boolean;
+}) {
+  const endpoint = `${base}/connection/signup`;
+  const [setup, setSetup] = useState<Setup>();
+  const [attempt, setAttempt] = useState<Attempt>();
+  const [sdk, setSDK] = useState<Facebook>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const currentFlow = useRef<(() => void) | null>(null);
+  const scope = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const version = scope.current;
+    const next = await api<Setup>(endpoint);
+    if (scope.current === version) {
+      setSetup(next);
+      setAttempt(next.attempt);
+    }
+    return next;
+  }, [endpoint]);
+
+  const prepare = useCallback(async () => {
+    const version = scope.current;
+    setError("");
+    try {
+      const next = await refresh();
+      if (!next.enabled || scope.current !== version) return;
+      const fb = await loadSDK();
+      if (scope.current !== version) return;
+      const configuration = `${next.app_id}:${next.graph_version}`;
+      if (sdkConfiguration !== configuration) {
+        fb.init({
+          appId: next.app_id,
+          version: next.graph_version,
+          cookie: false,
+          xfbml: false,
+          autoLogAppEvents: false,
+        });
+        sdkConfiguration = configuration;
+      }
+      setSDK(fb);
+    } catch (failure) {
+      if (scope.current === version) setError(message(failure));
+    }
+  }, [refresh]);
+
+  useEffect(() => {
+    const version = scope.current;
+    void prepare();
+    return () => {
+      scope.current = version + 1;
+      currentFlow.current?.();
+      currentFlow.current = null;
+    };
+  }, [prepare]);
+
+  useEffect(() => {
+    if (
+      !attempt ||
+      attempt.state === "connected" ||
+      attempt.state === "expired"
+    )
+      return;
+    const expire = setTimeout(
+      () => {
+        if (!currentFlow.current)
+          void refresh().catch((failure: unknown) =>
+            setError(message(failure)),
+          );
+      },
+      Math.max(0, Date.parse(attempt.expires_at) - Date.now()) + 500,
+    );
+    return () => clearTimeout(expire);
+  }, [attempt, refresh]);
+
+  function launch() {
+    if (!setup?.enabled || !sdk || currentFlow.current || busy) return;
+    setError("");
+    setBusy(true);
+    const version = scope.current;
+    const prepared = api<Attempt>(endpoint, "POST");
+    let popup: Window | null = null;
+    let timeout: number;
+    let alive = true;
+    let hasCode = false;
+    let hasAssets = false;
+    let requests = Promise.resolve();
+    const cleanup = () => {
+      alive = false;
+      window.removeEventListener("message", receive);
+      window.clearTimeout(timeout);
+      currentFlow.current = null;
+    };
+    const stop = (detail = "") => {
+      if (!alive) return;
+      cleanup();
+      setError(detail);
+      setBusy(false);
+    };
+    const submit = (payload: SignupReturn) => {
+      requests = requests
+        .then(async () => {
+          const { id } = await prepared;
+          if (!alive) return;
+          const next = await api<Attempt>(
+            `${endpoint}/${id}/return`,
+            "POST",
+            payload,
+          );
+          if (!alive) return;
+          setAttempt(next);
+          if (next.state === "pending") stop();
+        })
+        .catch((failure: unknown) => {
+          if (!alive) return;
+          stop(message(failure));
+          void refresh().catch(() => {});
+        });
+      return requests;
+    };
+    const cancel = (detail: string) => {
+      void submit({ cancel: true }).then(() => stop(detail));
+    };
+    function receive(event: MessageEvent) {
+      if (
+        !alive ||
+        !metaOrigins.has(event.origin) ||
+        !popup ||
+        event.source !== popup ||
+        typeof event.data !== "string" ||
+        event.data.length > 8192
+      )
+        return;
+      try {
+        const result = JSON.parse(event.data);
+        if (result?.type !== "WA_EMBEDDED_SIGNUP") return;
+        if (result.event === "CANCEL" && !hasCode && !hasAssets) {
+          cancel(
+            "Meta signup was cancelled. You can start again when you’re ready.",
+          );
+        } else if (
+          result.event === "ERROR" ||
+          (typeof result.event === "string" &&
+            result.event.startsWith("FINISH_"))
+        ) {
+          cancel(
+            "Meta did not finish the dedicated-number flow. Choose a new dedicated number and review permissions in Meta.",
+          );
+        } else if (
+          result.event === "FINISH" &&
+          !hasAssets &&
+          typeof result.data?.waba_id === "string" &&
+          accountID.test(result.data.waba_id) &&
+          typeof result.data?.phone_number_id === "string" &&
+          accountID.test(result.data.phone_number_id)
+        ) {
+          hasAssets = true;
+          void submit({
+            waba_id: result.data.waba_id,
+            phone_id: result.data.phone_number_id,
+          });
+        }
+      } catch {
+        // Meta also sends non-JSON SDK messages.
+      }
+    }
+
+    currentFlow.current = cleanup;
+    window.addEventListener("message", receive);
+    function waitForReturn(delay: number) {
+      window.clearTimeout(timeout);
+      timeout = window.setTimeout(() => {
+        if (!alive) return;
+        if (!hasCode) {
+          cancel(
+            "Meta didn’t return authorization. Allow popups, grant WhatsApp permissions, and click Finish in Meta.",
+          );
+        } else {
+          stop(
+            "Meta didn’t return the dedicated number. If the popup is closed, start again.",
+          );
+        }
+      }, delay);
+    }
+    waitForReturn(10 * 60 * 1000);
+    void prepared
+      .then((next) => {
+        if (alive && scope.current === version) setAttempt(next);
+      })
+      .catch((failure: unknown) => stop(message(failure)));
+
+    // FB.login returns no window handle. Capture the popup opened synchronously
+    // by this specific SDK call and restore window.open before yielding.
+    const open = window.open;
+    window.open = (...args: Parameters<typeof window.open>) => {
+      const opened = open.apply(window, args);
+      popup ??= opened;
+      return opened;
+    };
+    try {
+      sdk.login(
+        (response) => {
+          if (!alive || hasCode) return;
+          const code = response.authResponse?.code;
+          if (!code) {
+            waitForReturn(1500);
+            return;
+          }
+          hasCode = true;
+          void submit({ code });
+          if (!hasAssets) waitForReturn(30000);
+        },
+        {
+          config_id: setup.config_id,
+          response_type: "code",
+          override_default_response_type: true,
+          extras: { setup: {} },
+        },
+      );
+      if (!popup)
+        cancel(
+          "The Meta popup could not open. Allow popups for Relay and try again.",
+        );
+    } catch {
+      cancel(
+        "Could not open Meta signup. Check your browser settings and try again.",
+      );
+    } finally {
+      window.open = open;
+    }
+  }
+
+  async function complete(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !attempt) return;
+    const form = event.currentTarget;
+    const pin = new FormData(form).get("pin") ?? "";
+    form.reset();
+    const version = scope.current;
+    setBusy(true);
+    setError("");
+    try {
+      const next = await api<Attempt>(
+        `${endpoint}/${attempt.id}/complete`,
+        "POST",
+        { pin },
+      );
+      if (scope.current !== version) return;
+      setAttempt(next);
+      if (next.state === "connected") await onConnected();
+    } catch (failure) {
+      if (scope.current !== version) return;
+      setError(message(failure));
+      await refresh().catch(() => {});
+    } finally {
+      if (scope.current === version) setBusy(false);
+    }
+  }
+
+  const needsPIN = attempt?.state === "pending";
+  const checkRegistration =
+    attempt?.state === "registering" || attempt?.state === "registered";
+  return (
+    <div className="space-y-3">
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      {!setup && !error && (
+        <p role="status">Checking Meta signup availability…</p>
+      )}
+      {setup && !setup.enabled && (
+        <p>Ask your Relay administrator to enable guided Meta signup.</p>
+      )}
+      {setup?.enabled && (
+        <>
+          {attempt?.state === "expired" && (
+            <p role="status">
+              This signup expired. Start again to get fresh authorization.
+            </p>
+          )}
+          {(attempt?.state === "restart" || attempt?.state === "exchanging") &&
+            !busy && (
+              <p role="status">
+                Meta authorization could not be completed. Start again and click
+                Finish in Meta.
+              </p>
+            )}
+          {attempt?.state === "waiting" && !busy && !error && (
+            <p role="status">
+              Meta signup is incomplete. Start again and finish all steps in the
+              popup.
+            </p>
+          )}
+          {attempt?.state === "connected" && !replacing && (
+            <p role="status">WhatsApp connected.</p>
+          )}
+          {busy && <p role="status">Waiting for Meta…</p>}
+          {needsPIN || checkRegistration ? (
+            <form
+              onSubmit={(event) => void complete(event)}
+              className="space-y-3"
+            >
+              {needsPIN && (
+                <label className="block max-w-xs space-y-2">
+                  <span>Six-digit WhatsApp verification PIN</span>
+                  <Input
+                    required
+                    name="pin"
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    disabled={busy}
+                  />
+                  <span className="text-sm text-muted-foreground">
+                    Choose and keep this PIN. You’ll need it to manage the
+                    number in WhatsApp Manager.
+                  </span>
+                </label>
+              )}
+              {checkRegistration && (
+                <p>Check whether Meta completed the previous registration.</p>
+              )}
+              <Button disabled={busy}>
+                {needsPIN ? "Register and connect" : "Check registration"}
+              </Button>
+            </form>
+          ) : (
+            (replacing || attempt?.state !== "connected") && (
+              <Button disabled={busy || !sdk} onClick={launch}>
+                {attempt && attempt.state !== "connected"
+                  ? "Restart Meta signup"
+                  : replacing
+                    ? "Connect a replacement number"
+                    : "Connect with Meta"}
+              </Button>
+            )
+          )}
+        </>
+      )}
+      {error && !sdk && (
+        <Button variant="outline" onClick={() => void prepare()}>
+          Retry loading Meta signup
+        </Button>
+      )}
+    </div>
+  );
+}

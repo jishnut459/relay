@@ -68,6 +68,7 @@ export type Connection = {
 export type MetaSetup = {
   local: boolean;
   ready: boolean;
+  signup_ready: boolean;
   checks: { id: string; label: string; ready: boolean }[];
 };
 export type Conversation = {

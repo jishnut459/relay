@@ -62,6 +62,7 @@ import { Inbox } from "@/components/inbox";
 import { AgentPerformance } from "@/components/agent-performance";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { MetaPreparation } from "@/components/meta-preparation";
+import { EmbeddedSignup } from "@/components/embedded-signup";
 import { InboxDialogContent } from "@/components/inbox-dialog";
 import { WhatsAppTemplateLibrary } from "@/components/whatsapp-template-library";
 
@@ -1166,10 +1167,18 @@ function WorkspaceSettings({
           <CardDescription>
             {connection?.local
               ? "Use simulated WhatsApp to try the product without credentials."
-              : "Connect your Meta test phone with your official Cloud API credentials."}
+              : "Connect a dedicated number through Meta or use advanced manual setup."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          {admin && connection && !connection.local && (
+            <EmbeddedSignup
+              key={`${base}:${connection.status}`}
+              base={base}
+              replacing={connection.status === "connected"}
+              onConnected={refresh}
+            />
+          )}
           {connection?.status === "connected" ? (
             <div className="flex flex-wrap gap-4 items-center justify-between rounded-xl border bg-muted/50 p-5">
               <div>
@@ -1224,64 +1233,69 @@ function WorkspaceSettings({
                     : "Checking live connection setup…"}
               </p>
             ) : (
-              <form
-                className="grid md:grid-cols-2 gap-4"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const form = e.currentTarget,
-                    d = new FormData(form);
-                  run(async () => {
-                    await api(`${base}/connection`, "PUT", {
-                      mode: "live",
-                      phone_id: d.get("phone"),
-                      waba_id: d.get("waba"),
-                      token: d.get("token"),
+              <details className="rounded-lg border p-4">
+                <summary className="cursor-pointer text-sm font-medium">
+                  Advanced manual connection
+                </summary>
+                <form
+                  className="mt-4 grid md:grid-cols-2 gap-4"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const form = e.currentTarget,
+                      d = new FormData(form);
+                    run(async () => {
+                      await api(`${base}/connection`, "PUT", {
+                        mode: "live",
+                        phone_id: d.get("phone"),
+                        waba_id: d.get("waba"),
+                        token: d.get("token"),
+                      });
+                      await refresh();
+                      form.reset();
                     });
-                    await refresh();
-                    form.reset();
-                  });
-                }}
-              >
-                <label className="space-y-2">
-                  Phone number ID
-                  <Input
-                    name="phone"
-                    required
-                    disabled={!admin}
-                    inputMode="numeric"
-                    pattern="[0-9]{1,40}"
-                    maxLength={40}
-                  />
-                </label>
-                <label className="space-y-2">
-                  WhatsApp business account ID
-                  <Input
-                    name="waba"
-                    required
-                    disabled={!admin}
-                    inputMode="numeric"
-                    pattern="[0-9]{1,40}"
-                    maxLength={40}
-                  />
-                </label>
-                <label className="space-y-2 md:col-span-2">
-                  System user access token
-                  <Input
-                    name="token"
-                    type="password"
-                    required
-                    disabled={!admin}
-                    autoComplete="off"
-                    minLength={20}
-                    maxLength={4096}
-                  />
-                </label>
-                <div>
-                  <Button disabled={busy || !admin}>
-                    Verify and connect Meta
-                  </Button>
-                </div>
-              </form>
+                  }}
+                >
+                  <label className="space-y-2">
+                    Phone number ID
+                    <Input
+                      name="phone"
+                      required
+                      disabled={!admin}
+                      inputMode="numeric"
+                      pattern="[0-9]{1,40}"
+                      maxLength={40}
+                    />
+                  </label>
+                  <label className="space-y-2">
+                    WhatsApp business account ID
+                    <Input
+                      name="waba"
+                      required
+                      disabled={!admin}
+                      inputMode="numeric"
+                      pattern="[0-9]{1,40}"
+                      maxLength={40}
+                    />
+                  </label>
+                  <label className="space-y-2 md:col-span-2">
+                    System user access token
+                    <Input
+                      name="token"
+                      type="password"
+                      required
+                      disabled={!admin}
+                      autoComplete="off"
+                      minLength={20}
+                      maxLength={4096}
+                    />
+                  </label>
+                  <div>
+                    <Button disabled={busy || !admin}>
+                      Verify and connect Meta
+                    </Button>
+                  </div>
+                </form>
+              </details>
             ))
           )}
           {admin && connection && (

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"regexp"
@@ -68,9 +69,13 @@ func (s *Server) Queue(ctx context.Context, start bool) error {
 	river.AddWorker(workers, &eventWorker{s: s})
 	river.AddWorker(workers, &mediaWorker{s: s})
 	river.AddWorker(workers, &routingTimeoutWorker{s: s})
+	river.AddWorker(workers, &signupPruneWorker{s: s})
 	cfg := &river.Config{Workers: workers}
 	if start {
 		cfg.Queues = map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}}
+		cfg.PeriodicJobs = []*river.PeriodicJob{river.NewPeriodicJob(river.PeriodicInterval(time.Minute),
+			func() (river.JobArgs, *river.InsertOpts) { return signupPruneArgs{}, nil },
+			&river.PeriodicJobOpts{RunOnStart: true})}
 	}
 	s.Jobs, e = river.NewClient(driver, cfg)
 	if e != nil {
@@ -124,12 +129,6 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request, a actor) {
 			problem(w, 400, "Provide numeric phone and WhatsApp business account IDs, and an access token of 20–4096 bytes.")
 			return
 		}
-		var e error
-		displayPhone, e = s.verifyLiveConnection(r.Context(), in.Phone, in.WABA, in.Token)
-		if e != nil {
-			connectionProblem(w, e)
-			return
-		}
 	} else {
 		problem(w, 400, "Choose fake or live mode")
 		return
@@ -138,18 +137,40 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request, a actor) {
 	if fail(w, e) {
 		return
 	}
-	tx, ok := s.userTransaction(w, r, a)
+	tx, ok := s.connectionTransaction(w, r, a)
 	if !ok {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	if in.Mode == "live" {
+		if _, e = tx.Exec(r.Context(), `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, signupPhoneLock+in.Phone); fail(w, e) {
+			return
+		}
+		var other bool
+		e = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM connections WHERE phone_id=$1 AND workspace_id<>$2)`, in.Phone, a.Workspace).Scan(&other)
+		if fail(w, e) {
+			return
+		}
+		if other {
+			problem(w, 409, "This phone is already linked to another workspace.")
+			return
+		}
+		displayPhone, e = s.verifyLiveConnection(r.Context(), in.Phone, in.WABA, in.Token)
+		if e != nil {
+			connectionProblem(w, e)
+			return
+		}
+	}
 	_, e = tx.Exec(r.Context(), `INSERT INTO connections(workspace_id,mode,phone_id,waba_id,secret,status,display_phone) VALUES($1,$2,$3,$4,$5,'connected',$6) ON CONFLICT(workspace_id) DO UPDATE SET mode=$2,phone_id=$3,waba_id=$4,secret=$5,status='connected',display_phone=$6`, a.Workspace, in.Mode, in.Phone, in.WABA, secret, displayPhone)
 	var conflict *pgconn.PgError
 	if errors.As(e, &conflict) && conflict.Code == "23505" {
 		problem(w, 409, "This phone is already linked to another workspace. Use that workspace or ask your administrator to resolve ownership.")
 		return
 	}
-	if !fail(w, e) && !fail(w, tx.Commit(r.Context())) {
+	if fail(w, e) {
+		return
+	}
+	if _, e = tx.Exec(r.Context(), `DELETE FROM embedded_signup_attempts WHERE workspace_id=$1`, a.Workspace); !fail(w, e) && !fail(w, tx.Commit(r.Context())) {
 		w.WriteHeader(204)
 	}
 }
@@ -165,13 +186,16 @@ func digits(v string) bool {
 	return true
 }
 func (s *Server) disconnect(w http.ResponseWriter, r *http.Request, a actor) {
-	tx, ok := s.userTransaction(w, r, a)
+	tx, ok := s.connectionTransaction(w, r, a)
 	if !ok {
 		return
 	}
 	defer tx.Rollback(r.Context())
 	_, e := tx.Exec(r.Context(), `UPDATE connections SET status='disconnected',secret='' WHERE workspace_id=$1`, a.Workspace)
-	if !fail(w, e) && !fail(w, tx.Commit(r.Context())) {
+	if fail(w, e) {
+		return
+	}
+	if _, e = tx.Exec(r.Context(), `DELETE FROM embedded_signup_attempts WHERE workspace_id=$1`, a.Workspace); !fail(w, e) && !fail(w, tx.Commit(r.Context())) {
 		w.WriteHeader(204)
 	}
 }
@@ -558,7 +582,9 @@ func (s *Server) graph(ctx context.Context, method, path, token string, body []b
 	if e != nil {
 		return e
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	if ct != "" {
 		req.Header.Set("Content-Type", ct)
 	}
@@ -725,6 +751,14 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 		var pe providerError
 		if errors.As(e, &pe) {
 			permanent = pe.status < 500 && pe.status != 429
+			if mode == "live" && (pe.code == 190 || pe.status == 401) {
+				// A delayed rejection must never invalidate a replacement token.
+				if _, err := s.Pool.Exec(ctx, `UPDATE connections SET status='disconnected',secret=''
+					WHERE workspace_id=$1 AND mode='live' AND phone_id=$2 AND secret=$3`, j.Args.Workspace, phoneID, secret); err != nil {
+					slog.Error("could not clear a rejected WhatsApp credential", "error", err)
+				}
+				e = sendPolicyError("Meta rejected the connection credentials. Ask a workspace admin to reconnect WhatsApp.")
+			}
 		}
 		next := "retrying"
 		if permanent || j.Attempt >= 4 {
