@@ -19,7 +19,6 @@ import {
   CircleCheck,
   Zap,
   Smile,
-  Moon,
   LayoutTemplate,
   ArrowDown,
 } from "lucide-react";
@@ -1239,7 +1238,7 @@ export function Inbox({
                           setQuickRepliesOpen(false);
                         }}
                       >
-                        <Moon size={17} />
+                        <StickyNote size={17} aria-hidden="true" />
                       </Button>
                     </Tooltip>
                   </div>
