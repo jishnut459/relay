@@ -7,7 +7,7 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
   request,
 }) => {
   // The suite shares the simulator's per-IP authentication limit.
-  test.setTimeout(115_000);
+  test.setTimeout(145_000);
   const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
   const mailpit = process.env.MAILPIT_URL || "http://localhost:8025";
   const headers = { Origin: origin, "X-CSRF": "1" };
@@ -82,7 +82,7 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
     const context = await browser.newContext({ baseURL: origin });
     const id = await register(context.request, email);
     await api(context.request, "/invitations/accept", "POST", { token });
-    return { id, email, context };
+    return { id, email, context, label };
   }
   const agents = [await invite("Maya"), await invite("Sam")].sort((a, b) =>
     a.id.localeCompare(b.id),
@@ -223,5 +223,86 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
         ).length,
     )
     .toBe(1);
+
+  // Keep the existing rotation and fallback history while exercising a full
+  // support conversation and checking how both agents appear in the report.
+  const [firstAgent, nextAgent] = agents;
+  const firstPhone = "91911401";
+  const first = await chat(firstPhone);
+  const firstPath = `${base}/conversations/${first.id}`;
+  await api(owner, firstPath, "PATCH", { assigned_to: nextAgent.id });
+  await api(nextAgent.context.request, `${firstPath}/messages`, "POST", {
+    body: "I can help with that.",
+    client_key: crypto.randomUUID(),
+  });
+  await expect
+    .poll(async () =>
+      (await messages(first.id)).some(
+        (message: { direction: string; state: string }) =>
+          message.direction === "outbound" && message.state === "read",
+      ),
+    )
+    .toBe(true);
+  await api(nextAgent.context.request, firstPath, "PATCH", {
+    status: "closed",
+  });
+  await api(owner, routeSettings, "PUT", {
+    ...(await api(owner, routeSettings)),
+    timeout_seconds: 0,
+    retain_assignee: true,
+  });
+  const reopen = crypto.randomUUID();
+  await inbound(firstPhone, reopen);
+  await inbound(firstPhone, reopen);
+  await expect.poll(async () => (await chat(firstPhone))?.status).toBe("open");
+  expect((await chat(firstPhone)).assigned_to).toBe(nextAgent.id);
+
+  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await expect(page.getByText("Simulator data")).toBeVisible();
+  const teamFilter = page.getByRole("combobox", { name: "Team" });
+  await teamFilter.selectOption({ label: "Default team" });
+  const filteredReport = page.waitForResponse(
+    (response) =>
+      response.ok() &&
+      response.url().includes("/reports/agent-performance?") &&
+      new URL(response.url()).searchParams.get("team") === team.id,
+  );
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await filteredReport;
+  const report = page.getByRole("region", {
+    name: "Agent performance metrics",
+  });
+  await expect(report).toHaveAttribute("aria-busy", "false");
+  const firstRow = report.getByRole("row", {
+    name: new RegExp(firstAgent.label),
+  });
+  const nextRow = report.getByRole("row", {
+    name: new RegExp(nextAgent.label),
+  });
+  await expect(firstRow.getByRole("cell")).toHaveText([
+    "0.0 min",
+    "3",
+    "1",
+    "0",
+    "0",
+    "0",
+    "—",
+    "0",
+    "3",
+    "—",
+  ]);
+  await expect(nextRow.getByRole("cell")).toHaveText([
+    "0.0 min",
+    "4",
+    "2",
+    "1",
+    "1",
+    "0",
+    /^\d+s$/,
+    "1",
+    "3",
+    /^\d+s$/,
+  ]);
+  await page.screenshot({ path: "test-results/routing-agent-performance.png" });
   await Promise.all(agents.map(({ context }) => context.close()));
 });
