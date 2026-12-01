@@ -12,8 +12,9 @@ At the user's explicit request, all 74 previously existing issues were deleted a
 |---|---|---|---|
 | 1 | [#109: Build resumable WhatsApp setup and first-conversation walkthrough](https://github.com/jishnut459/whatsapp-saas/issues/109) | None | Resumable business setup, connection-path guidance and a complete, clearly simulated first-conversation walkthrough; optional team invitation and assignment |
 | 2 | [#114: Automatically route inbound WhatsApp chats](https://github.com/jishnut459/whatsapp-saas/issues/114) | #109 | Team routing settings, automatic assignment, no-agent fallback, and timeout handoffs verified in the simulator |
-| 3 | [#110: Implement Meta Embedded Signup v4 for a new dedicated WhatsApp number](https://github.com/jishnut459/whatsapp-saas/issues/110) | #109 | Server-completed dedicated-number connection through official Meta signup, with safe recovery and account/role isolation |
-| 4 | [#111: Verify real WhatsApp onboarding and the first support conversation](https://github.com/jishnut459/whatsapp-saas/issues/111) | #109 and #110 | Recorded real-account functional acceptance from signup through inbound message, agent reply and actual delivery confirmation |
+| 3 | [#120: Apply Relay UI guidelines to the audited screens](https://github.com/jishnut459/whatsapp-saas/issues/120) | #109 | Shared focus, spacing and typography, simulator-first onboarding and regression checks for inbox, settings and reports |
+| 4 | [#110: Implement Meta Embedded Signup v4 for a new dedicated WhatsApp number](https://github.com/jishnut459/whatsapp-saas/issues/110) | #109 and #120 | Server-completed dedicated-number connection through official Meta signup, with safe recovery and account/role isolation |
+| 5 | [#111: Verify real WhatsApp onboarding and the first support conversation](https://github.com/jishnut459/whatsapp-saas/issues/111) | #109 and #110 | Recorded real-account functional acceptance from signup through inbound message, agent reply and actual delivery confirmation |
 
 Follow this order and keep each issue open until its own acceptance criteria and relevant manual checks have been verified. A merged implementation or a simulated run is not evidence of live Meta acceptance.
 

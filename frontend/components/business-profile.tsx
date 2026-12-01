@@ -16,10 +16,12 @@ export function BusinessProfile({
   workspace,
   base,
   refresh,
+  setup = false,
 }: {
   workspace: Workspace;
   base: string;
   refresh: () => Promise<void>;
+  setup?: boolean;
 }) {
   const admin = workspace.role !== "agent";
   const [notice, setNotice] = useState("");
@@ -44,13 +46,17 @@ export function BusinessProfile({
             <span className="settings-icon">
               <Building2 size={19} />
             </span>
-            <CardTitle>Your business</CardTitle>
+            <CardTitle className={setup ? "text-xl" : undefined}>
+              Your business
+            </CardTitle>
             {workspace.profile.business && (
               <Check size={16} className="ml-auto text-primary" />
             )}
           </div>
           <CardDescription>
-            A few details to make this space your own.
+            {setup
+              ? "Confirm your business details before connecting WhatsApp."
+              : "A few details to make this space your own."}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -84,15 +90,28 @@ export function BusinessProfile({
               Business timezone
               <Input
                 name="timezone"
-                defaultValue={workspace.profile.timezone || "Asia/Kolkata"}
+                defaultValue={
+                  workspace.profile.timezone ||
+                  (setup
+                    ? Intl.DateTimeFormat().resolvedOptions().timeZone
+                    : "Asia/Kolkata")
+                }
                 disabled={!admin}
                 required
               />
             </label>
-            <p className="text-xs text-muted-foreground">
-              Business hours are Monday–Friday, 9am–5pm in this timezone.
-            </p>
-            <Button disabled={busy || !admin}>Save business profile</Button>
+            {setup && (
+              <p className="text-sm text-muted-foreground">
+                Choose the timezone your support team uses.
+              </p>
+            )}
+            <Button disabled={busy || !admin}>
+              {busy
+                ? "Saving…"
+                : setup
+                  ? "Save and continue"
+                  : "Save business profile"}
+            </Button>
           </form>
         </CardContent>
       </Card>

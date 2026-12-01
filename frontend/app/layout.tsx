@@ -1,6 +1,14 @@
 import type { Metadata } from "next";
+import localFont from "next/font/local";
 import "./globals.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
+
+const inter = localFont({
+  src: "./fonts/InterVariable.woff2",
+  variable: "--relay-font",
+  weight: "100 900",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "WhatsApp SaaS",
@@ -12,7 +20,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>
+      <body className={inter.variable}>
         <TooltipProvider>{children}</TooltipProvider>
       </body>
     </html>

@@ -37,9 +37,11 @@ func (s *Server) onboarding(w http.ResponseWriter, r *http.Request, a actor) {
 	 ORDER BY m.position LIMIT 1) i ON true
 	 LEFT JOIN LATERAL (SELECT m.state FROM messages m WHERE m.workspace_id=w.id
 	 AND m.conversation_id=i.conversation_id AND m.position>i.position AND m.direction='outbound'
+	 AND m.report_sender_id IS NOT NULL
 	 AND m.connection_mode=c.mode AND m.connection_phone_id=c.phone_id ORDER BY m.position DESC LIMIT 1) reply ON true
 	 LEFT JOIN LATERAL (SELECT true AS ok FROM messages m WHERE m.workspace_id=w.id
 	 AND m.conversation_id=i.conversation_id AND m.position>i.position AND m.direction='outbound'
+	 AND m.report_sender_id IS NOT NULL
 	 AND m.connection_mode=c.mode AND m.connection_phone_id=c.phone_id AND m.state IN ('delivered','read') LIMIT 1) delivered ON true
 	 WHERE w.id=$1`, a.Workspace, map[bool]string{true: "fake", false: "live"}[s.Local]).Scan(
 		&out.BusinessSaved, &out.ConnectionPath, &out.Mode, &out.AccountConnected, &out.BusinessNumber,

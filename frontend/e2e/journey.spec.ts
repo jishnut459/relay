@@ -33,6 +33,9 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
   await page
     .getByRole("button", { name: "Create workspace", exact: true })
     .click();
+  await page
+    .getByRole("button", { name: "Workspace settings", exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Your workspace", exact: true }),
   ).toBeVisible();
@@ -343,6 +346,9 @@ test("order update template values preview and delivery", async ({ page }) => {
   await page.getByLabel("Workspace name").fill("Order updates");
   await page
     .getByRole("button", { name: "Create workspace", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Workspace settings", exact: true })
     .click();
   await page
     .getByRole("button", { name: "Connect simulated WhatsApp" })

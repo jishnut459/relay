@@ -176,6 +176,7 @@ export function UserManagement({
       <div className="flex flex-wrap gap-3 items-center border-b pb-3">
         <Button
           variant={tab === "users" ? "secondary" : "ghost"}
+          aria-pressed={tab === "users"}
           onClick={() => setTab("users")}
         >
           <Users size={16} />
@@ -183,6 +184,7 @@ export function UserManagement({
         </Button>
         <Button
           variant={tab === "teams" ? "secondary" : "ghost"}
+          aria-pressed={tab === "teams"}
           onClick={() => setTab("teams")}
         >
           <Users size={16} />
@@ -284,7 +286,7 @@ export function UserManagement({
                             Workspace owner
                           </span>
                         ) : (
-                          <div className="flex gap-1">
+                          <div className="flex flex-wrap gap-2">
                             <Button
                               size="sm"
                               variant="ghost"
@@ -436,7 +438,7 @@ export function UserManagement({
                 <article className="rounded-xl border p-5 space-y-3" key={t.id}>
                   <div className="flex justify-between items-center gap-2">
                     <h3 className="font-semibold">{t.name}</h3>
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-2">
                       <Button
                         size="sm"
                         variant="outline"

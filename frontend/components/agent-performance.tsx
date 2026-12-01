@@ -61,6 +61,7 @@ export function AgentPerformance({ base }: { base: string }) {
   const [teams, setTeams] = useState<Team[]>([]);
   const [teamError, setTeamError] = useState("");
   const [report, setReport] = useState<Report | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [request, setRequest] = useState({ query: "" });
   const [from, setFrom] = useState("");
@@ -92,11 +93,16 @@ export function AgentPerformance({ base }: { base: string }) {
       .then((data) => {
         if (!current) return;
         setReport(data);
-        setFrom(data.from);
-        setThrough(data.through);
+        if (!request.query) {
+          setFrom((value) => value || data.from);
+          setThrough((value) => value || data.through);
+        }
       })
       .catch((failure: Error) => {
         if (current) setError(failure.message);
+      })
+      .finally(() => {
+        if (current) setLoading(false);
       });
     return () => {
       current = false;
@@ -105,7 +111,7 @@ export function AgentPerformance({ base }: { base: string }) {
 
   function load(query: string) {
     setError("");
-    setReport(null);
+    setLoading(true);
     setRequest({ query });
   }
 
@@ -136,7 +142,7 @@ export function AgentPerformance({ base }: { base: string }) {
   return (
     <section aria-labelledby="agent-performance-heading" className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 id="agent-performance-heading" className="text-xl font-semibold">
+        <h1 id="agent-performance-heading" className="page-title">
           Agent performance
         </h1>
         {report?.simulator && <Badge variant="secondary">Simulator data</Badge>}
@@ -148,7 +154,7 @@ export function AgentPerformance({ base }: { base: string }) {
           load(new URLSearchParams({ from, through, team }).toString());
         }}
       >
-        <label className="grid gap-1 text-sm">
+        <label className="grid gap-2 text-sm">
           From
           <Input
             required
@@ -158,7 +164,7 @@ export function AgentPerformance({ base }: { base: string }) {
             onChange={(event) => setFrom(event.target.value)}
           />
         </label>
-        <label className="grid gap-1 text-sm">
+        <label className="grid gap-2 text-sm">
           Through
           <Input
             required
@@ -168,10 +174,10 @@ export function AgentPerformance({ base }: { base: string }) {
             onChange={(event) => setThrough(event.target.value)}
           />
         </label>
-        <label className="grid gap-1 text-sm">
+        <label className="grid gap-2 text-sm">
           Team
           <select
-            className="h-9 rounded-md border bg-background px-3"
+            className="h-10 rounded-md border bg-background px-3 max-md:min-h-11"
             value={team}
             onChange={(event) => setTeam(event.target.value)}
           >
@@ -183,14 +189,19 @@ export function AgentPerformance({ base }: { base: string }) {
             ))}
           </select>
         </label>
-        <Button type="submit">Apply filters</Button>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => load(request.query)}
-        >
-          <RefreshCw size={15} /> Refresh report
-        </Button>
+        <div className="flex w-full flex-wrap gap-2 lg:w-auto">
+          <Button type="submit" disabled={loading}>
+            Apply filters
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={loading}
+            onClick={() => load(request.query)}
+          >
+            <RefreshCw size={15} /> Refresh report
+          </Button>
+        </div>
       </form>
       {teamError && (
         <p role="alert" className="text-sm">
@@ -202,11 +213,9 @@ export function AgentPerformance({ base }: { base: string }) {
           {error}
         </p>
       )}
-      {!report && !error && (
-        <p role="status" className="text-sm">
-          Loading report…
-        </p>
-      )}
+      <p role="status" className="text-sm empty:sr-only">
+        {loading ? (report ? "Refreshing report…" : "Loading report…") : ""}
+      </p>
       {report && (
         <>
           <div className="flex flex-wrap items-end justify-between gap-3">
@@ -220,7 +229,7 @@ export function AgentPerformance({ base }: { base: string }) {
                 without an accepted reply by the end of the selected period.
               </p>
             </div>
-            <label className="grid gap-1 text-sm">
+            <label className="grid gap-2 text-sm">
               Search teammates
               <Input
                 type="search"
@@ -230,11 +239,19 @@ export function AgentPerformance({ base }: { base: string }) {
               />
             </label>
           </div>
+          <p
+            id="metrics-scroll-hint"
+            className="text-sm text-muted-foreground lg:sr-only"
+          >
+            Scroll the table sideways to see more metrics.
+          </p>
           <div
             className="overflow-x-auto rounded-lg border"
             tabIndex={0}
             role="region"
             aria-label="Agent performance metrics"
+            aria-describedby="metrics-scroll-hint"
+            aria-busy={loading}
           >
             <table className="w-full text-sm">
               <thead className="bg-muted/60">

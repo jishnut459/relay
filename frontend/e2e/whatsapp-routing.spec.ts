@@ -104,6 +104,15 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
     .getByRole("button", { name: "User Management", exact: true })
     .click();
   await page.getByRole("button", { name: "Teams", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Teams", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const opener = page.getByRole("button", { name: "Routing for Default team" });
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
   await openRouting();
   const mode = page.getByRole("combobox", { name: "Routing mode" });
   await expect(mode).toHaveText("Disabled");
@@ -116,6 +125,7 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
   await page.screenshot({ path: "test-results/inbound-routing-settings.png" });
   await page.getByRole("button", { name: "Save routing" }).click();
   await expect(page.getByRole("status")).toHaveText("Routing saved");
+  await expect(opener).toBeFocused();
   expect((await api(owner, routeSettings)).mode).toBe("round_robin");
 
   async function inbound(phone: string, id = crypto.randomUUID()) {
