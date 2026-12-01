@@ -1,0 +1,63 @@
+# Relay onboarding UI and UX rulebook
+
+Guide a small-business owner from a new workspace to a delivered WhatsApp reply. At every point, the owner should know what Relay has confirmed, who needs to act next, and how to resume later. The proposed experience opens one task at a time and carries the last step into the actual inbox.
+
+## Current experience
+
+Relay already saves progress by workspace, explains three number paths, and tracks connection, first inbound and delivery independently. Its current screen places those milestones above editable business details, number options and first-conversation instructions. In the 390 px browser capture, all three milestones and the completed business form sit above the first-conversation action. The current copy also uses internal language such as “waiting for evidence” and asks the owner to return from the inbox to check delivery. Give the next action the most space and keep completed details available on demand. [Current onboarding component](../frontend/components/onboarding.tsx) · [Simulator verification record](onboarding-acceptance.md)
+
+## Competitor patterns
+
+These observations come from published product walkthroughs and screenshots. They describe documented behavior. Usability and completion rates for Relay need their own testing.
+
+| Product | Documented pattern | Apply in Relay |
+| --- | --- | --- |
+| Wati | Explains number eligibility, Meta admin access and SMS or call verification before the Meta handoff. The documented path collects business details before Meta. [Connection walkthrough](https://support.wati.io/en/articles/11463151-how-to-connect-your-whatsapp-number-to-wati-via-embedded-signup-cloud-api) | Preview the two things an owner needs in hand, then collect each field where it is used. Keep Relay’s direct Meta billing copy consistent with our own model. |
+| respond.io | Tells the owner to send a test message using a WhatsApp chat link and then reply from the inbox. Recovery for revoked channel access starts with reauthorization. [Quick start](https://respond.io/help/whatsapp/whatsapp-api-quick-start) · [Channel configuration](https://respond.io/help/whatsapp/whatsapp-business-platform-api-channel-configuration) | Make phone-to-inbox testing a guided product step. Open the exact received conversation and keep recovery close to the blocked action. |
+| Chatwoot | Leads with Quick setup with Meta and surfaces manual connection for eligible configurations. Its guide uses a separate phone and an inbox reply to verify the connection. [Quick setup guide](https://app.chatwoot.com/hc/user-guide/articles/1752129193-how-to-use-whatsapp-embedded-signup) | Make the guided route the standard entry. Put supported manual connection in administrator settings. Keep team invitation optional after the first delivered reply. |
+| 360dialog | Asks about the number’s current use before choosing an onboarding route and documents separate account review states. [Number details](https://docs.360dialog.com/docs/hub/embedded-signup/confirm-number-details) · [Account status](https://docs.360dialog.com/docs/resources/wabas/waba-status) | Use everyday descriptions of the owner’s current number and make it easy to correct the choice. Distinguish account review from a connection error. |
+| Manychat | Groups common WhatsApp signup problems by cause, including access and verification issues. [Signup troubleshooting](https://help.manychat.com/en/articles/17742185-common-issues-during-whatsapp-sign-up-and-how-to-fix-them) | Recognize common blockers in the flow. Explain what to do next at the point of failure and put diagnostic details behind a disclosure. |
+| Intercom | Structures first-run guidance around milestones such as connecting with customers, then moves into team and inbox setup. [Getting started](https://www.intercom.com/help/en/articles/9639255-getting-started-with-intercom) | Give Relay one early outcome the owner can recognize. Offer team configuration once they have received and answered a message. |
+
+## Proposed first-run flow
+
+Open **Set up your WhatsApp inbox** after workspace creation for owners and admins who need setup. Keep **Go to inbox** available as a secondary action. After leaving, **Resume setup** in the workspace opens the current task with server-confirmed values. On desktop, use a quiet progress column and one focused task panel. On a phone, use a full-width task with a small step indicator and an expandable progress summary. Reuse the existing product shell and real inbox composer.
+
+| Step | Main view | Primary action |
+| --- | --- | --- |
+| **1. Your business** | Show the workspace name from signup. Ask for the business details the setup needs and suggest a timezone that the owner can change. Display readable city names and offsets in the selector. Keep optional profile fields and team setup in Settings. | **Save and continue** |
+| **2. Connect WhatsApp** | Ask which number the business uses. Offer **A new number**, **A number I use in the WhatsApp Business app**, and **A number connected to another provider** as keyboard-accessible choices. For the supported new-number path, show Meta business admin access and access to receive a verification code. Explain where the popup opens and where the owner will return. | **Continue with Meta** when the guided route is available |
+| **3. Receive a test message** | Show the verified business number, a QR code on desktop, a copyable test link and the instruction to send from a separate WhatsApp phone. On mobile, emphasize copying and sharing the link to the test phone. Update in place when the message arrives. | **Copy test link**, then **Open conversation** when the inbound message arrives |
+| **4. Send your first reply** | Open the exact thread in Team Inbox. A compact setup banner beside the real conversation explains the next action. Delivery status appears here as it changes. Once delivered, offer a quiet completion state and an optional teammate invitation. | The inbox’s **Send** action, then **Go to inbox** after confirmed delivery |
+
+For unsupported number paths, explain availability as soon as the owner selects an option and offer **Choose a different number** or **Finish later**. On return, reopen the saved step and show the number path already selected. In the simulator, substitute **Connect simulator** and **Simulate message** where applicable. Put the **Simulation** label on the setup header, active thread and completion message. The browser contact link and QR require a real, routable display number.
+
+## Interaction and visual rules
+
+1. **Give each screen one job.** Use one heading, a short sentence that explains the outcome, and one primary action per state. Show completed tasks as compact summaries with **Edit** where safe. Show upcoming tasks by name. Use descriptive buttons such as **Open conversation** instead of **Next** for consequential actions. [GOV.UK question pages](https://design-system.service.gov.uk/patterns/question-pages/)
+2. **Save at meaningful boundaries.** Save form changes on **Save and continue**, protect against duplicate submissions and retain values on a failed save. Back and refresh preserve confirmed progress. Keep incoming updates from overwriting fields being edited, and never move the owner to another screen just because an asynchronous state changed. When they return to the Meta step, reconcile any already-completed work before offering another attempt.
+3. **Make the provider handoff explicit.** Before opening Meta, explain that the owner will choose the business and verify the number there. After the popup, show **Checking your connection** while Relay confirms setup. Display **Connected** only after the server confirms the account, number, registration and subscription. An outstanding Meta action gets its own label and next step. Explain that the business owns its account and pays applicable Meta messaging charges directly. [Meta Embedded Signup v4](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/version-4) · [Meta Tech Provider onboarding](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-customers-as-a-tech-provider)
+4. **Keep recovery next to the action.** State what happened, what is saved and the safest next action. Separate issues the owner can fix from an operator-side configuration problem. Prefer explanations such as “Allow pop-ups for Relay, then try again.” A failed status refresh leaves the last confirmed state visible with a clearly marked refresh action. Use a linked error summary when multiple fields fail validation. [GOV.UK error summary](https://design-system.service.gov.uk/components/error-summary/)
+5. **Use hierarchy and spacing for polish.** Build on Relay’s light neutrals, teal primary actions and existing shadcn/ui controls. Use one active surface, a limited reading width and consistent vertical spacing. As starting values, use 28–32 px for the task title, 16 px for body copy, and a 36–42 rem task column at wide widths. Reserve colored status treatments for information the owner needs. Use an inbox preview only if it explains the next action. Generic illustration, repeated cards and decorative badges add visual weight without making the flow easier.
+6. **Design for thumb and keyboard from the start.** Aim for 44 px touch targets on primary controls. Use visible focus, named radio groups, text alongside status icons, sufficient contrast and reduced-motion support. Move focus to the new heading after navigation, restore it when a dialog closes, and announce status changes once without stealing focus. Check responsive layouts at 320 px, 390 px and desktop with zoom and long workspace names. [WCAG 2.2](https://www.w3.org/TR/WCAG22/) · [W3C status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
+
+## Status and recovery copy
+
+| Situation | Visible status | Next action |
+| --- | --- | --- |
+| Browser blocks popup | **Meta couldn’t open** | Explain how to allow popups, then offer **Open Meta again**. |
+| Owner closes or cancels | **Setup paused** | **Resume connection** with saved Relay details. |
+| Provider response is still being checked | **Checking your connection** | Keep progress visible. Offer **Check again** if the wait extends, or **Finish later**. |
+| Meta needs an owner action | **Action needed in WhatsApp Manager** | Explain the specific confirmed requirement and offer **Open WhatsApp Manager**. |
+| Connection confirmed, no inbound | **Waiting for your test message** | Show the number and the separate-phone instruction. Give the owner a way to check the connection if it takes longer than expected. |
+| Reply queued or accepted | **Sending** or **Sent · waiting for delivery** | Keep status in the thread. |
+| Reply fails or delivery is uncertain | **Reply failed** or **Delivery couldn’t be confirmed** | Offer the existing safe retry or delivery reconciliation. Only offer resend when the prior outcome permits it. |
+| Provider reports delivered or read | **Your first reply was delivered** | Show completion in the inbox and offer the optional invitation. |
+
+Tie the conversation milestone to the current workspace and connection. For the first-reply milestone, require a delivered or read **human** reply on that thread. The progress query checks human sender attribution, with regression coverage for an automatic no-agent reply. [Progress query](../backend/internal/support/onboarding.go) · [Onboarding test](../backend/internal/support/onboarding_test.go)
+
+## Review before implementation
+
+Prototype the new owner, returning owner, unsupported number, blocked popup, first inbound, and uncertain delivery states. Use the simulator to try the complete journey on desktop and mobile before wiring Meta. Observe several small-business owners without coaching. Ask them to choose a number, explain what access they need, leave and resume, receive a test message, then say how they know their reply was delivered. Track time to first successful simulator reply, incorrect path selections, recovery success, and any place they ask what to do next. Compare with the current flow before setting rollout targets. Record provider wait time separately when live testing starts.
+
+The simulator design can be checked first. Use the approved handoff and recovery states for Embedded Signup, then repeat the first-use walkthrough with an authorized account and a separate customer phone. [Embedded Signup implementation](https://github.com/jishnut459/whatsapp-saas/issues/110) · [Live acceptance](https://github.com/jishnut459/whatsapp-saas/issues/111)

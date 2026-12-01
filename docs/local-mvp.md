@@ -107,19 +107,22 @@ to loopback. This Compose configuration explicitly selects local simulation mode
 
 ## Demo journey
 
-Owners/admins can open **Finish setting up your inbox** from the sidebar, or
-**Start guided setup** in Workspace settings. Save the business profile and
-timezone, select **A new dedicated number**, then connect simulated WhatsApp.
+Creating a workspace opens **Set up your WhatsApp inbox**. Owners and admins
+can resume from **Finish setting up your inbox** in the sidebar or **Start guided
+setup** in Workspace settings. Save the business profile and timezone, select
+**A new dedicated number**, then connect simulated WhatsApp.
 The Business app and other-provider choices save your selection and explain
 their current availability; they do not perform migration or Coexistence.
 Use **Simulate message** in the walkthrough, then **Open first conversation**
-to reply in the existing inbox. Return to setup to check delivery and optionally
-invite a teammate. Assignment continues through **Manage assignment** in the
+to reply in the existing inbox. Delivery appears in the conversation's setup
+banner, which offers an optional teammate invitation after delivery.
+Assignment continues through **Manage assignment** in the
 conversation after the teammate accepts in a separate browser profile.
 
 The three milestones use independent server evidence. Only `delivered` or
-`read` receipts for an outbound message after the first inbound in that same
-conversation count as a delivered reply. Queued, sending, sent, failed,
+`read` receipts for a human reply after the first inbound in that same
+conversation count as a delivered reply. Automated routing fallback replies,
+queued, sending, sent, failed,
 uncertain and manually confirmed outcomes do not certify delivery. Local
 progress always says **Simulated** and never certifies live Meta acceptance.
 Profile, number-path choice and message evidence survive refresh, sign-out and

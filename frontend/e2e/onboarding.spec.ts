@@ -28,6 +28,13 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
     password: "local-onboarding-password",
   };
   await page.goto("/");
+  const focusedEmail = page.getByLabel("Work email");
+  await expect(focusedEmail).toBeVisible();
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.keyboard.press("Tab");
+  await expect(focusedEmail).toBeFocused();
+  await expect(focusedEmail).toHaveCSS("outline-style", "solid");
+  await page.emulateMedia({ forcedColors: "none" });
   await page
     .getByRole("button", { name: "New to Relay? Create an account" })
     .click();
@@ -40,19 +47,20 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
   await page
     .getByRole("button", { name: "Create workspace", exact: true })
     .click();
-  await page.getByRole("button", { name: "Start guided setup" }).click();
   const setup = page.getByRole("region", { name: "Inbox setup" });
   const milestones = page.getByRole("list", { name: "Setup milestones" });
-  await expect(setup).toContainText("Simulated walkthrough");
+  await expect(setup).toContainText("Simulation · No real messages");
   await expect(
     page.getByRole("button", { name: "Invite a teammate (optional)" }),
   ).toHaveCount(0);
+  await expect(page.getByLabel("Business profile")).toHaveAttribute(
+    "required",
+    "",
+  );
   await page.getByLabel("Business profile").fill("Friendly customer support");
   await page.getByLabel("Business timezone").fill("Asia/Kolkata");
-  await page.getByRole("button", { name: "Save business profile" }).click();
-  await expect(setup.getByRole("status")).toContainText(
-    "Business profile saved",
-  );
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await expect(setup).toContainText("Step 2 of 4");
   await page
     .getByRole("radio", { name: "I use the WhatsApp Business app" })
     .check();
@@ -66,9 +74,11 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
   );
   await page.reload();
   await openSetup(page);
+  await page.getByRole("button", { name: "Edit business details" }).click();
   await expect(page.getByLabel("Business profile")).toHaveValue(
     "Friendly customer support",
   );
+  await page.getByRole("button", { name: "Save and continue" }).click();
   await expect(
     page.getByRole("radio", { name: "I use another API provider" }),
   ).toBeChecked();
@@ -80,12 +90,10 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
   await page
     .getByRole("button", { name: "Connect simulated WhatsApp" })
     .click();
-  await expect(milestones.getByRole("listitem").nth(0)).toContainText(
-    "Simulated evidence received",
-  );
   await expect(milestones.getByRole("listitem").nth(1)).toContainText(
-    "Waiting for evidence",
+    "Complete",
   );
+  await expect(setup).toContainText("Waiting for your simulated message");
   await expect(
     setup.getByRole("link", { name: "Open WhatsApp contact" }),
   ).toHaveCount(0);
@@ -101,6 +109,11 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
     path: "test-results/onboarding-desktop.png",
     fullPage: true,
   });
+  await page.setViewportSize({ width: 390, height: 770 });
+  await expect(
+    page.getByRole("button", { name: "Open first conversation" }),
+  ).toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 720 });
   // Sign out and back in without replaying the simulator or connection action.
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
@@ -115,24 +128,28 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
     .fill("[fail] walkthrough");
   await page.getByRole("button", { name: "Send reply", exact: true }).click();
   await expect(page.getByText("failed", { exact: true })).toBeVisible();
+  const threadSetup = page.getByRole("complementary", {
+    name: "First conversation setup",
+  });
+  await expect(threadSetup).toContainText("Reply failed");
   await openSetup(page);
-  await expect(milestones.getByRole("listitem").nth(2)).toContainText(
-    "Waiting for evidence",
+  await expect(milestones.getByRole("listitem").nth(3)).toHaveAttribute(
+    "aria-current",
+    "step",
   );
-  await expect(setup).toContainText(
-    "Open the conversation to review the failure",
-  );
+  await expect(setup).toContainText("Reply failed");
   await page.getByRole("button", { name: "Open first conversation" }).click();
   await page
     .getByLabel("Reply message", { exact: true })
     .fill("Thanks for getting in touch!");
   await page.getByRole("button", { name: "Send reply", exact: true }).click();
+  await expect(threadSetup).toContainText("Simulated conversation complete");
   await openSetup(page);
   await expect(
     page.getByText("Simulated conversation complete", { exact: true }),
   ).toBeVisible();
-  await expect(milestones.getByRole("listitem").nth(2)).toContainText(
-    "Simulated evidence received",
+  await expect(milestones.getByRole("listitem").nth(3)).toContainText(
+    "Complete",
   );
   // A read error retains saved progress and exposes a usable retry control.
   await page.route("**/api/v1/workspaces/*/onboarding", (route) =>
@@ -189,7 +206,9 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
   await expect(
     page.getByRole("button", { name: "Open first conversation" }),
   ).toHaveCount(0);
-  await expect(milestones.getByRole("listitem").nth(0)).toContainText(
-    "Waiting for evidence",
+  await page.getByText("Step 1 of 4 · Your business", { exact: true }).click();
+  await expect(milestones.getByRole("listitem").nth(0)).toHaveAttribute(
+    "aria-current",
+    "step",
   );
 });

@@ -178,7 +178,7 @@ export function TeamRouting({
           >
             <div className="inbox-dialog-body space-y-4">
               <fieldset disabled={busy} className="space-y-4">
-                <div className="space-y-1.5">
+                <div className="grid justify-items-start gap-2">
                   <label htmlFor="routing-mode" className="text-sm font-medium">
                     Routing mode
                   </label>
@@ -291,7 +291,7 @@ export function TeamRouting({
                     {settings.working_hours.map((window, index) => (
                       <div
                         key={index}
-                        className="grid grid-cols-[1.5fr_1fr_1fr_auto] items-center gap-1"
+                        className="grid grid-cols-2 items-center gap-2 sm:grid-cols-[1.5fr_1fr_1fr_auto]"
                       >
                         <select
                           aria-label={`Day for window ${index + 1}`}

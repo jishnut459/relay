@@ -303,6 +303,14 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
     expect(composer!.y + composer!.height).toBeLessThanOrEqual(900);
     expect(composer!.height).toBeGreaterThan(90);
     expect(composer!.height).toBeLessThanOrEqual(145);
+    if (width <= 720) {
+      await expect(page.locator(".composer-actions")).toHaveCSS("gap", "8px");
+      const assignment = await page
+        .getByRole("button", { name: "Manage assignment", exact: true })
+        .boundingBox();
+      expect(assignment!.width).toBeGreaterThanOrEqual(44);
+      expect(assignment!.height).toBeGreaterThanOrEqual(44);
+    }
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

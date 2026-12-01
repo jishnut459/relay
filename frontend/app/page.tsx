@@ -57,7 +57,7 @@ import {
 } from "@/lib/api";
 import { UserManagement } from "@/components/user-management";
 import { BusinessProfile } from "@/components/business-profile";
-import { Onboarding } from "@/components/onboarding";
+import { Onboarding, OnboardingThread } from "@/components/onboarding";
 import { Inbox } from "@/components/inbox";
 import { AgentPerformance } from "@/components/agent-performance";
 import { WorkspaceHeader } from "@/components/workspace-header";
@@ -193,7 +193,7 @@ export default function Home() {
     const w = await api<{ id: string }>("/workspaces", "POST", { name });
     await loadWorkspaces();
     setWid(w.id);
-    setView("settings");
+    setView("setup");
   };
   const navigate = (nextView: string) => {
     setView(nextView);
@@ -217,7 +217,7 @@ export default function Home() {
     );
   return (
     <div
-      className={`workspace-shell ${view === "inbox" && workspace ? "inbox-active" : ""} ${sidebarExpanded ? "sidebar-expanded" : "sidebar-collapsed"}`}
+      className={`workspace-shell ${view === "inbox" && workspace ? "inbox-active" : ""} ${view === "setup" ? "setup-active" : ""} ${sidebarExpanded ? "sidebar-expanded" : "sidebar-collapsed"}`}
     >
       <WorkspaceHeader
         user={user}
@@ -227,7 +227,7 @@ export default function Home() {
         simulated={connection?.mode === "fake"}
         busy={busy}
         onExpandNavigation={
-          view === "inbox" && !sidebarExpanded
+          (view === "inbox" || view === "setup") && !sidebarExpanded
             ? () => setSidebarExpanded(true)
             : undefined
         }
@@ -333,10 +333,11 @@ export default function Home() {
         <div
           className={`workspace-content ${view === "inbox" && workspace ? "inbox-page" : ""}`}
         >
-          {((view !== "inbox" && view !== "reports") || !workspace) && (
+          {((view !== "inbox" && view !== "reports" && view !== "setup") ||
+            !workspace) && (
             <div className="page-heading">
               <div>
-                <h1 className="text-[22px] font-semibold tracking-tight">
+                <h1 className="page-title">
                   {view === "inbox"
                     ? "Team Inbox"
                     : view === "campaigns"
@@ -349,7 +350,7 @@ export default function Home() {
                             ? "User Management"
                             : "Your workspace"}
                 </h1>
-                <p className="text-xs text-muted-foreground mt-1.5">
+                <p className="mt-2 text-base text-muted-foreground">
                   {view === "inbox"
                     ? "Every conversation. One connected team."
                     : view === "campaigns"
@@ -485,7 +486,13 @@ export default function Home() {
               }}
               onSettings={() => navigate("settings")}
               onTeam={() => navigate("users")}
-              simulator={<FakeMessage base={base} run={run} busy={busy} />}
+              onInbox={() => {
+                setOnboardingConversation("");
+                navigate("inbox");
+              }}
+              simulator={
+                <FakeMessage base={base} run={run} busy={busy} guided />
+              }
               onConversation={(id) => {
                 setOnboardingConversation(id);
                 navigate("inbox");
@@ -540,6 +547,16 @@ export default function Home() {
               <Inbox
                 key={`${wid}:${onboardingConversation}`}
                 initialConversation={onboardingConversation}
+                firstConversationBanner={
+                  onboardingConversation && workspace.role !== "agent" ? (
+                    <OnboardingThread
+                      base={base}
+                      conversation={onboardingConversation}
+                      revision={revision}
+                      onTeam={() => navigate("users")}
+                    />
+                  ) : undefined
+                }
                 canManageReplies={workspace.role !== "agent"}
                 base={base}
                 user={user}
@@ -707,13 +724,13 @@ function Auth({
           <ShieldCheck size={15} /> Built for thoughtful customer support.
         </p>
       </section>
-      <section className="auth-form flex items-center justify-center p-6 bg-white">
+      <section className="auth-form flex items-center justify-center p-(--page-gutter) bg-white">
         <div className="w-full max-w-sm">
           <div className="lg:hidden mb-10 flex gap-2 items-center font-bold text-2xl text-primary">
             <MessageCircle />
             Relay.
           </div>
-          <h2 className="text-3xl font-semibold">
+          <h2 className="page-title">
             {invitation
               ? `Join ${invitation.workspace}`
               : mode === "signup"
@@ -880,10 +897,12 @@ function FakeMessage({
   base,
   run,
   busy,
+  guided = false,
 }: {
   base: string;
   run: Run;
   busy: boolean;
+  guided?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
@@ -898,11 +917,12 @@ function FakeMessage({
       <Tooltip content="Simulate message" side="bottom" disabled={open}>
         <DialogTrigger asChild>
           <Button
-            variant="outline"
-            size="icon-sm"
+            variant={guided ? "default" : "outline"}
+            size={guided ? "default" : "icon-sm"}
             aria-label="Simulate message"
           >
             <Plus size={15} />
+            {guided && "Simulate message"}
           </Button>
         </DialogTrigger>
       </Tooltip>

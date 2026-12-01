@@ -30,6 +30,7 @@
   --card: #fff;
   --primary: #0f766e;
   --radius: 0.625rem;
+  --page-gutter: 32px;
 }
 @layer base {
   * {
@@ -38,15 +39,9 @@
   body {
     @apply bg-background text-foreground;
     margin: 0;
-    font-family: "Inter", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+    font-family:
+      var(--relay-font), "Segoe UI", ui-sans-serif, system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
-  }
-  button,
-  a,
-  input,
-  select,
-  textarea {
-    outline-offset: 3px;
   }
   button,
   a {
@@ -261,7 +256,12 @@
   font-size: 13px;
 }
 .workspace-content {
-  padding: 28px;
+  padding: var(--page-gutter);
+}
+.page-title {
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.25;
 }
 .workspace-content.inbox-page {
   padding: 0;
@@ -571,7 +571,7 @@
 .thread-heading-right {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
 }
 .thread-heading-left {
@@ -579,7 +579,6 @@
 }
 .thread-heading-right {
   flex-shrink: 0;
-  gap: 4px;
 }
 .thread-support-icon {
   width: 31px;
@@ -609,8 +608,8 @@
 .thread-square-action {
   background: #f7f8f7;
   border-radius: 5px;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
 }
 .thread-reply-window {
   display: inline-flex;
@@ -623,7 +622,7 @@
 }
 .thread-header [data-slot="select-trigger"] {
   border-radius: 4px;
-  height: 28px;
+  height: 32px;
   font-size: 12px;
   padding: 3px 7px;
   min-width: 73px;
@@ -696,29 +695,29 @@
 .message-composer {
   background: white;
   flex-shrink: 0;
-  padding: 10px 12px 12px;
+  padding: 12px;
 }
 .message-composer textarea {
   min-height: 52px;
   max-height: 160px;
   resize: none;
   border: 0;
-  border-radius: 0;
-  padding: 0;
+  border-radius: 6px;
+  padding: 8px;
   box-shadow: none;
-  font-size: 13px;
+  font-size: 16px;
 }
 .composer-actions {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
   color: #52615e;
 }
 .composer-actions button {
   padding: 5px;
-  width: 28px;
+  width: 32px;
   border-radius: 0;
-  height: 28px;
+  height: 32px;
   font-size: 11px;
   background: transparent;
 }
@@ -728,8 +727,8 @@
   border-radius: 4px;
 }
 .composer-attach {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -1158,15 +1157,15 @@
     padding-inline: 12px;
   }
   .composer-actions {
-    gap: 2px;
+    gap: 8px;
   }
   .composer-actions button,
   .composer-attach {
-    width: 24px;
+    width: 32px;
     padding: 3px;
   }
   .composer-actions .composer-template-trigger {
-    width: 26px;
+    width: 32px;
     padding-right: 5px;
     margin-right: 0;
   }
@@ -1375,8 +1374,8 @@
   .workspace-shell.sidebar-expanded {
     grid-template-columns: 220px minmax(0, 1fr);
   }
-  .workspace-content {
-    padding: 20px;
+  :root {
+    --page-gutter: 24px;
   }
   .inbox-grid {
     display: flex;
@@ -1473,20 +1472,17 @@
     width: 28px;
     height: 28px;
   }
-  .workspace-content {
-    padding: 16px 12px;
+  :root {
+    --page-gutter: 16px;
+  }
+  .page-title {
+    font-size: 1.75rem;
+    line-height: 2.25rem;
   }
   .page-heading {
     margin-bottom: 16px;
     gap: 8px;
     flex-wrap: wrap;
-  }
-  .page-heading h1 {
-    font-size: 20px;
-  }
-  .page-heading p {
-    font-size: 11px;
-    max-width: 250px;
   }
   .inbox-page .page-heading p {
     display: none;
@@ -1643,7 +1639,7 @@
   color: #115e59;
 }
 .message-meta {
-  font-size: 11px;
+  font-size: 12px;
 }
 .message-composer button[type="submit"] {
   background: var(--primary);
@@ -1666,10 +1662,6 @@
 .inbox-active button:active:not(:disabled),
 .inbox-active [role="button"]:active:not([aria-disabled="true"]) {
   filter: brightness(0.92);
-}
-.inbox-active :focus-visible {
-  outline: 2px solid var(--color-ring);
-  outline-offset: 2px;
 }
 .composer-policy {
   padding: 8px 10px;
@@ -1701,22 +1693,24 @@
 }
 @media (max-width: 720px) {
   .workspace-shell.inbox-active,
-  .workspace-shell.inbox-active.sidebar-expanded {
+  .workspace-shell.inbox-active.sidebar-expanded,
+  .workspace-shell.setup-active {
     grid-template-columns: minmax(0, 1fr);
   }
-  .workspace-shell.inbox-active > main {
+  .workspace-shell:is(.inbox-active, .setup-active) > main {
     grid-column: 1;
   }
-  .workspace-shell.inbox-active.sidebar-collapsed > .sidebar {
+  .workspace-shell:is(.inbox-active, .setup-active).sidebar-collapsed
+    > .sidebar {
     display: none;
   }
   .mobile-inbox-menu {
     display: inline-flex;
   }
-  .inbox-active .app-topbar .brand {
+  .workspace-shell:is(.inbox-active, .setup-active) .app-topbar .brand {
     gap: 6px;
   }
-  .inbox-active .app-topbar .brand-mark {
+  .workspace-shell:is(.inbox-active, .setup-active) .app-topbar .brand-mark {
     display: none;
   }
   .message-composer {
@@ -1727,8 +1721,9 @@
     flex-wrap: wrap;
   }
   .composer-actions {
-    gap: 0;
-    flex-shrink: 0;
+    gap: 8px;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
   }
   .composer-actions button,
   .composer-attach,
@@ -1743,7 +1738,7 @@
   .composer-footer > button {
     min-height: 44px;
     padding-inline: 8px;
-    gap: 4px;
+    gap: 8px;
   }
   .inbox-active .topbar-account [data-slot="button"],
   .inbox-active .mobile-inbox-menu {
@@ -1756,5 +1751,74 @@
   .quick-response-dialog [data-slot="dialog-close"] {
     min-width: 44px;
     min-height: 44px;
+  }
+}
+
+:is(
+  button,
+  a,
+  input,
+  select,
+  summary,
+  textarea,
+  [contenteditable],
+  [tabindex]:not([tabindex="-1"])
+):focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
+[data-slot="dialog-content"]:has(> [data-slot="dialog-close"])
+  > [data-slot="dialog-header"] {
+  padding-inline-end: 48px;
+}
+
+@media (max-width: 767px) {
+  [data-slot="dialog-content"]:has(> [data-slot="dialog-close"])
+    > [data-slot="dialog-header"] {
+    padding-inline-end: 56px;
+  }
+  .thread-header .thread-square-action,
+  .thread-header .thread-back {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 360px) {
+  .composer-footer > button[type="submit"] {
+    width: 44px;
+    padding-inline: 0;
+  }
+  .composer-send-label {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  :is(
+    button,
+    a,
+    input,
+    select,
+    summary,
+    textarea,
+    [contenteditable],
+    [tabindex]:not([tabindex="-1"])
+  ):focus-visible {
+    outline-color: Highlight;
+  }
+  :is([role="menuitem"], [role="option"])[data-highlighted] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="dialog-overlay"],
+  [data-slot="dialog-content"],
+  [data-slot="select-content"] {
+    animation: none;
+    transition: none;
   }
 }

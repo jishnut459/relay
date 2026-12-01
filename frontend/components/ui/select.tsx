@@ -52,7 +52,7 @@ function Select({
           {...props}
           data-slot="select-trigger"
           className={cn(
-            "inline-flex min-w-0 max-w-full items-center justify-between gap-2 rounded-md border border-input bg-white px-3 py-2 text-sm shadow-xs outline-none transition-colors hover:bg-accent/40 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:truncate",
+            "inline-flex h-10 min-w-0 max-w-full items-center justify-between gap-2 rounded-md border border-input bg-white px-3 py-2 text-sm shadow-xs motion-safe:transition-colors hover:bg-accent/40 disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 [&>span]:truncate",
             className,
           )}
         >

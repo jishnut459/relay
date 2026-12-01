@@ -66,6 +66,7 @@ export function Inbox({
   busy,
   toolbarAction,
   initialConversation = "",
+  firstConversationBanner,
 }: {
   base: string;
   user: User;
@@ -77,6 +78,7 @@ export function Inbox({
   busy: boolean;
   toolbarAction?: ReactNode;
   initialConversation?: string;
+  firstConversationBanner?: ReactNode;
 }) {
   const [conversations, setConversations] = useState<Conversation[]>([]),
     [selected, setSelected] = useState(initialConversation),
@@ -719,6 +721,7 @@ export function Inbox({
                 />
               }
             />
+            {selected === initialConversation && firstConversationBanner}
             <p className="px-4 py-1 text-xs text-muted-foreground">
               Active chat time is estimated while this chat is in focus and
               you’ve interacted within the past minute.
@@ -1258,7 +1261,9 @@ export function Inbox({
                     size="sm"
                   >
                     <Send size={13} />
-                    {note ? "Add note" : "Send"}
+                    <span className="composer-send-label">
+                      {note ? "Add note" : "Send"}
+                    </span>
                   </Button>
                 </div>
                 {(!connected ||

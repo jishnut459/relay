@@ -84,6 +84,13 @@ func TestOnboardingEvidencePersistenceAndIsolation(t *testing.T) {
 	if p := progress(); p.ConversationID != conv || p.ConnectionPath != "dedicated" || p.FirstReplyDelivered {
 		t.Fatal(p)
 	}
+	if _, err := pool.Exec(ctx, `INSERT INTO messages(workspace_id,conversation_id,direction,state,body,connection_mode,connection_phone_id)
+		SELECT $1,$2,'outbound','delivered','Automatic fallback',mode,phone_id FROM connections WHERE workspace_id=$1`, wid, conv); err != nil {
+		t.Fatal(err)
+	}
+	if p := progress(); p.FirstReplyDelivered || p.ReplyState != "" {
+		t.Fatal("automated fallback counted as a human reply", p)
+	}
 	send := func(key, body string) {
 		owner.request("POST", base+"/conversations/"+conv+"/messages", map[string]any{"body": body, "client_key": key}, 201)
 	}

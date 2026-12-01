@@ -1,4 +1,5 @@
 "use client";
+
 import {
   useCallback,
   useEffect,
@@ -6,16 +7,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Check, Circle, ExternalLink } from "lucide-react";
+import { Check, ChevronRight, ExternalLink } from "lucide-react";
 import { api, type Workspace } from "@/lib/api";
 import { BusinessProfile } from "@/components/business-profile";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 
 type Progress = {
   local: boolean;
-  mode: string;
   business_saved: boolean;
   connection_path: string;
   account_connected: boolean;
@@ -30,7 +28,117 @@ const paths = [
   ["dedicated", "A new dedicated number"],
   ["business_app", "I use the WhatsApp Business app"],
   ["api_provider", "I use another API provider"],
-];
+] as const;
+
+function useOnboardingProgress(base: string, revision: number) {
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const [error, setError] = useState("");
+  const latest = useRef(0);
+  const load = useCallback(async () => {
+    const request = ++latest.current;
+    try {
+      const next = await api<Progress>(`${base}/onboarding`);
+      if (request === latest.current) {
+        setProgress(next);
+        setError("");
+      }
+    } catch (failure) {
+      if (request === latest.current) {
+        setError(
+          failure instanceof Error
+            ? failure.message
+            : "Setup status is unavailable.",
+        );
+      }
+    }
+  }, [base]);
+  useEffect(() => {
+    void load();
+    const timer = setInterval(() => void load(), 5000);
+    return () => clearInterval(timer);
+  }, [load, revision]);
+  return { progress, error, load };
+}
+
+function deliveryText(progress: Progress) {
+  if (progress.first_reply_delivered) {
+    return progress.local
+      ? "Simulated conversation complete"
+      : "Your first reply was delivered";
+  }
+  switch (progress.reply_state) {
+    case "failed":
+      return "Reply failed. Review the failure in the conversation and send a new reply.";
+    case "uncertain":
+    case "confirmed":
+      return "Delivery couldn’t be confirmed. Review the delivery status in the conversation.";
+    case "queued":
+    case "sending":
+    case "retrying":
+      return "Sending your first reply…";
+    case "sent":
+      return "Sent. Waiting for the delivery receipt.";
+    default:
+      return "Send a reply to this message to finish setting up your inbox.";
+  }
+}
+
+export function OnboardingThread({
+  base,
+  revision,
+  conversation,
+  onTeam,
+}: {
+  base: string;
+  revision: number;
+  conversation: string;
+  onTeam: () => void;
+}) {
+  const { progress, error, load } = useOnboardingProgress(base, revision);
+  if (
+    progress &&
+    (!progress.account_connected || progress.conversation_id !== conversation)
+  ) {
+    return null;
+  }
+  return (
+    <aside
+      aria-label="First conversation setup"
+      className="mx-3 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-accent px-3 py-2 text-sm"
+    >
+      <div className="min-w-0">
+        <p className="font-semibold">
+          {progress?.local
+            ? "Simulation · First conversation"
+            : "First conversation"}
+        </p>
+        <p role="status">
+          {progress
+            ? deliveryText(progress)
+            : error
+              ? "Setup status is unavailable."
+              : "Checking setup progress…"}
+        </p>
+      </div>
+      {error && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void load()}
+        >
+          Refresh setup status
+        </Button>
+      )}
+      {progress?.first_reply_delivered && (
+        <Button type="button" variant="outline" size="sm" onClick={onTeam}>
+          Invite a teammate (optional)
+        </Button>
+      )}
+    </aside>
+  );
+}
+
 export function Onboarding({
   base,
   workspace,
@@ -38,6 +146,7 @@ export function Onboarding({
   refreshWorkspace,
   onSettings,
   onTeam,
+  onInbox,
   onConversation,
   simulator,
 }: {
@@ -47,336 +156,377 @@ export function Onboarding({
   refreshWorkspace: () => Promise<void>;
   onSettings: () => void;
   onTeam: () => void;
+  onInbox: () => void;
   onConversation: (id: string) => void;
   simulator: ReactNode;
 }) {
-  const [progress, setProgress] = useState<Progress | null>(null);
-  const [error, setError] = useState("");
+  const { progress, error, load } = useOnboardingProgress(base, revision);
+  const [editingBusiness, setEditingBusiness] = useState(false);
+  const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [pendingPath, setPendingPath] = useState<string | null>(null);
-  const mounted = useRef(true);
-  const request = useRef(0);
+  const [copied, setCopied] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null);
+  const task = useRef<HTMLDivElement>(null);
+  const focusNextTask = useRef(false);
   useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
+    title.current?.focus({ preventScroll: true });
   }, []);
-  const load = useCallback(async () => {
-    const id = ++request.current;
-    try {
-      const value = await api<Progress>(`${base}/onboarding`);
-      if (mounted.current && id === request.current) {
-        setProgress(value);
-        setError("");
-      }
-    } catch (e) {
-      if (mounted.current && id === request.current)
-        setError((e as Error).message);
-    }
-  }, [base]);
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), 5000);
-    return () => clearInterval(timer);
-  }, [load, revision]);
-  async function change(fn: () => Promise<void>) {
+
+  async function change(action: () => Promise<void>) {
     setBusy(true);
-    setError("");
+    setActionError("");
     try {
-      await fn();
-      if (mounted.current) await load();
-    } catch (e) {
-      if (mounted.current) setError((e as Error).message);
+      await action();
+      await load();
+    } catch (failure) {
+      setActionError(
+        failure instanceof Error
+          ? failure.message
+          : "Could not save your changes. Try again.",
+      );
     } finally {
-      if (mounted.current) setBusy(false);
+      setPendingPath(null);
+      setBusy(false);
     }
   }
-  const ready = !!(
+
+  const stage =
+    !progress?.business_saved || editingBusiness
+      ? 0
+      : !progress.account_connected
+        ? 1
+        : !progress.first_message_received || !progress.first_reply_delivered
+          ? 2
+          : 3;
+  const milestone = [
+    { label: "Your business", done: progress?.business_saved },
+    { label: "Connect WhatsApp", done: progress?.account_connected },
+    { label: "Receive a test message", done: progress?.first_message_received },
+    { label: "Send your first reply", done: progress?.first_reply_delivered },
+  ];
+  const path = pendingPath ?? progress?.connection_path;
+  const complete =
     progress?.account_connected &&
     progress.first_message_received &&
-    progress.first_reply_delivered
+    progress.first_reply_delivered;
+  const currentStep =
+    stage === 2 && progress?.first_message_received ? 3 : stage;
+  useEffect(() => {
+    if (focusNextTask.current) {
+      focusNextTask.current = false;
+      task.current?.focus({ preventScroll: true });
+    }
+  }, [stage, editingBusiness]);
+
+  const stepLabel = complete
+    ? "Setup complete"
+    : `Step ${currentStep + 1} of 4`;
+  const steps = (
+    <ol aria-label="Setup milestones" className="space-y-2">
+      {milestone.map(({ label, done }, index) => (
+        <li
+          key={label}
+          aria-current={index === currentStep && !complete ? "step" : undefined}
+          className={`flex min-w-0 items-center gap-2 text-sm ${index === currentStep ? "font-medium" : ""}`}
+        >
+          {done && (
+            <Check
+              size={16}
+              aria-hidden="true"
+              className="shrink-0 text-primary"
+            />
+          )}
+          <span>{label}</span>
+          {done && <span className="sr-only">Complete</span>}
+        </li>
+      ))}
+    </ol>
   );
+  const editBusiness = progress?.business_saved && !editingBusiness && (
+    <Button
+      variant="link"
+      size="sm"
+      className="px-0"
+      onClick={() => {
+        focusNextTask.current = true;
+        setEditingBusiness(true);
+      }}
+    >
+      Edit business details
+    </Button>
+  );
+
+  async function copyTestLink(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setActionError("");
+    } catch {
+      setActionError(
+        "Could not copy the link. Open the WhatsApp link to share it.",
+      );
+    }
+  }
+
   return (
     <section
       aria-label="Inbox setup"
-      className="max-w-4xl min-w-0 space-y-5 pb-8 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:h-auto [&_button]:min-h-9"
+      className="mx-auto max-w-5xl min-w-0 space-y-6 pb-8"
     >
-      <div className="space-y-2">
-        <h2 className="text-xl font-semibold">Finish setting up your inbox</h2>
-        <p className="text-sm text-muted-foreground">
-          Your saved progress stays with {workspace.name}. Return here whenever
-          you are ready.
-        </p>
-        {progress && (
-          <Badge
-            variant="secondary"
-            className="max-w-full whitespace-normal text-left"
-          >
-            {progress.local
-              ? "Simulated walkthrough — no real messages or live acceptance"
-              : "WhatsApp setup"}
-          </Badge>
-        )}
-      </div>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 space-y-2">
+          <h1 ref={title} tabIndex={-1} className="page-title">
+            Set up your WhatsApp inbox
+          </h1>
+          <p className="break-words text-base text-muted-foreground">
+            Progress is saved for {workspace.name}.
+          </p>
+          {progress?.local && (
+            <p className="text-sm font-medium text-primary">
+              Simulation · No real messages
+            </p>
+          )}
+        </div>
+        <Button variant="outline" onClick={onInbox}>
+          Go to inbox
+        </Button>
+      </header>
       {error && (
         <div
           role="alert"
-          className="rounded-lg border p-4 text-sm text-destructive"
+          className="flex flex-wrap items-center gap-2 rounded-lg border p-4 text-sm text-destructive"
         >
-          {error}{" "}
+          <p>{error}</p>
           <Button variant="outline" onClick={() => void load()}>
             Retry setup status
           </Button>
         </div>
       )}
-      {!progress ? (
-        <p role="status">Loading saved setup…</p>
-      ) : (
-        <>
-          <ol
-            aria-label="Setup milestones"
-            className="grid gap-3 sm:grid-cols-3"
-          >
-            {[
-              ["Account connected", progress.account_connected],
-              ["First message received", progress.first_message_received],
-              ["First reply delivered", progress.first_reply_delivered],
-            ].map(([label, done]) => (
-              <li
-                key={String(label)}
-                className="rounded-lg border p-3 text-sm flex items-center gap-2"
-              >
-                {done ? (
-                  <Check size={18} className="text-primary shrink-0" />
-                ) : (
-                  <Circle size={18} className="shrink-0" />
-                )}
-                <span>
-                  {label}
-                  <span className="block text-xs text-muted-foreground">
-                    {done
-                      ? progress.local
-                        ? "Simulated evidence received"
-                        : "Server evidence received"
-                      : "Waiting for evidence"}
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ol>
-          <BusinessProfile
-            workspace={workspace}
-            base={base}
-            refresh={async () => {
-              await refreshWorkspace();
-              await load();
-            }}
-          />
-          <Card>
-            <CardHeader>
-              <CardTitle>Choose your WhatsApp number path</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <p className="text-sm text-muted-foreground">
-                You own your Meta business account and phone number. You pay
-                Meta messaging charges directly; your SaaS subscription is
-                separate.
-              </p>
-              <fieldset disabled={busy} className="min-w-0">
-                <legend className="text-sm font-medium mb-2">
-                  Which number will your business use?
-                </legend>
-                <div className="space-y-2">
-                  {paths.map(([value, label]) => (
-                    <label
-                      key={value}
-                      className="flex gap-3 items-center rounded-lg border p-3 text-sm cursor-pointer"
-                    >
-                      <input
-                        type="radio"
-                        name="connection-path"
-                        value={value}
-                        checked={
-                          (pendingPath ?? progress.connection_path) === value
-                        }
-                        onChange={() => {
-                          setPendingPath(value);
-                          void change(() =>
-                            api(`${base}/onboarding`, "PUT", {
-                              connection_path: value,
-                            }),
-                          ).finally(() => {
-                            if (mounted.current) setPendingPath(null);
-                          });
-                        }}
-                      />
-                      {label}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              {progress.connection_path === "business_app" && (
-                <p className="text-sm">
-                  Connecting a WhatsApp Business app number through Coexistence
-                  is not available yet. Keep using your app. You can choose a
-                  separate new dedicated number.
-                </p>
-              )}
-              {progress.connection_path === "api_provider" && (
-                <p className="text-sm">
-                  Moving a number from another API provider is not available
-                  yet. Keep your current service. You can choose a separate new
-                  dedicated number.
-                </p>
-              )}
-              {progress.connection_path === "dedicated" && (
-                <div className="space-y-3 text-sm">
-                  <p>
-                    Use a number your business controls and can verify. Guided
-                    Meta signup is coming next.{" "}
-                    {progress.local
-                      ? "Try every inbox step safely with the local simulator."
-                      : "An administrator can use the existing advanced manual connection in Workspace settings."}
-                  </p>
-                  {!progress.account_connected &&
-                    (progress.local ? (
-                      <Button
-                        disabled={busy || !progress.business_saved}
-                        onClick={() =>
-                          void change(async () => {
-                            await api(`${base}/connection`, "PUT", {
-                              mode: "fake",
-                            });
-                            await refreshWorkspace();
-                          })
-                        }
-                      >
-                        Connect simulated WhatsApp
-                      </Button>
-                    ) : (
-                      <Button onClick={onSettings}>
-                        Advanced manual connection
-                      </Button>
-                    ))}
-                  {!progress.business_saved && (
-                    <p>Save your business profile and timezone first.</p>
-                  )}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Your first support conversation</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4 text-sm">
-              {!progress.account_connected ? (
-                <p>Connect WhatsApp above to begin.</p>
-              ) : (
-                <>
-                  {progress.local ? (
-                    <>
+      {!progress && !error && <p role="status">Loading saved setup…</p>}
+      {progress && (
+        <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[14rem_minmax(0,42rem)]">
+          <div className="hidden min-w-0 space-y-2 rounded-xl border bg-card p-4 lg:block">
+            <p className="text-sm font-semibold">{stepLabel}</p>
+            {steps}
+            {editBusiness}
+          </div>
+          <details className="min-w-0 rounded-xl border bg-card px-4 lg:hidden">
+            <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">
+              {stepLabel}
+              {!complete && ` · ${milestone[currentStep].label}`}
+            </summary>
+            <div className="space-y-2 pb-4">
+              {steps}
+              {editBusiness}
+            </div>
+          </details>
+          <div ref={task} tabIndex={-1} className="min-w-0">
+            {stage === 0 ? (
+              <BusinessProfile
+                setup
+                workspace={workspace}
+                base={base}
+                refresh={async () => {
+                  await refreshWorkspace();
+                  focusNextTask.current = true;
+                  await load();
+                  setEditingBusiness(false);
+                }}
+              />
+            ) : (
+              <div className="space-y-4 rounded-xl border bg-card p-4 sm:p-6">
+                {stage === 1 && (
+                  <>
+                    <h2 className="text-xl font-semibold">Connect WhatsApp</h2>
+                    <fieldset disabled={busy} className="min-w-0">
+                      <legend className="mb-2 text-base">
+                        Which number does your business use?
+                      </legend>
+                      <div className="space-y-2">
+                        {paths.map(([value, label]) => (
+                          <label
+                            key={value}
+                            className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border p-3 has-checked:border-primary has-checked:bg-accent"
+                          >
+                            <input
+                              type="radio"
+                              name="connection-path"
+                              value={value}
+                              checked={path === value}
+                              onChange={() => {
+                                setPendingPath(value);
+                                void change(() =>
+                                  api(`${base}/onboarding`, "PUT", {
+                                    connection_path: value,
+                                  }),
+                                );
+                              }}
+                            />
+                            {label}
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                    {path === "business_app" && (
                       <p>
-                        Simulated business number: local demo only. It cannot
-                        receive WhatsApp messages from a real phone. Use{" "}
-                        <strong>Simulate message</strong> below to act as a
-                        customer.
+                        Coexistence is not available yet. You can keep using
+                        your app or choose a different number for Relay.
                       </p>
-                      {!progress.first_message_received && simulator}
-                    </>
-                  ) : (
-                    <>
+                    )}
+                    {path === "api_provider" && (
                       <p>
-                        Business number:{" "}
-                        {progress.business_number ||
-                          "Not available yet. Check your number in WhatsApp Manager; a phone number ID is not a dialable number."}
+                        Moving a number from another API provider is not
+                        available yet. You can keep your current service or
+                        choose a different number for Relay.
                       </p>
-                      {progress.contact_url && (
-                        <a
-                          className="text-primary underline inline-flex items-center gap-2"
-                          href={progress.contact_url}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Open WhatsApp contact <ExternalLink size={14} />
-                        </a>
-                      )}
-                      <p>
-                        Complete any required actions in WhatsApp Manager,
-                        including your Meta payment setup. Send this business a
-                        message from a separate WhatsApp phone.
-                      </p>
-                    </>
-                  )}
-                  {!progress.first_message_received ? (
-                    <p role="status">
-                      Waiting for the first {progress.local ? "simulated " : ""}
-                      customer message… Progress updates automatically.
-                    </p>
-                  ) : (
-                    <>
-                      <p>
-                        Your customer message is here. Open this conversation,
-                        type a reply and press Send. You can return here to
-                        check delivery.
-                      </p>
-                      <Button
-                        onClick={() => onConversation(progress.conversation_id)}
-                      >
-                        Open first conversation
-                      </Button>
-                      {!progress.first_reply_delivered && (
-                        <p role="status">
-                          {["failed", "uncertain", "confirmed"].includes(
-                            progress.reply_state,
-                          )
-                            ? "Delivery is not confirmed by a delivery receipt. Open the conversation to review the failure or resolve uncertainty before trying a new reply."
-                            : progress.reply_state
-                              ? "Waiting for a delivery receipt. A queued or accepted reply does not confirm delivery."
-                              : "Waiting for your first reply."}
+                    )}
+                    {path === "dedicated" && (
+                      <>
+                        <p>
+                          {progress.local
+                            ? "Practice with a simulated number and inbox."
+                            : "Use a number your business controls and can verify. A workspace administrator can connect it in Settings."}
                         </p>
-                      )}
-                    </>
-                  )}
-                </>
-              )}
+                        {progress.local ? (
+                          <Button
+                            disabled={busy}
+                            onClick={() =>
+                              void change(async () => {
+                                await api(`${base}/connection`, "PUT", {
+                                  mode: "fake",
+                                });
+                                focusNextTask.current = true;
+                                await refreshWorkspace();
+                              })
+                            }
+                          >
+                            Connect simulated WhatsApp
+                          </Button>
+                        ) : (
+                          <>
+                            <p className="text-sm text-muted-foreground">
+                              Your business owns the WhatsApp account and pays
+                              Meta messaging charges directly.
+                            </p>
+                            <Button onClick={onSettings}>
+                              Open connection settings
+                            </Button>
+                          </>
+                        )}
+                      </>
+                    )}
+                  </>
+                )}
+                {stage === 2 && (
+                  <>
+                    <h2 className="text-xl font-semibold">
+                      {progress.first_message_received
+                        ? "Send your first reply"
+                        : "Receive a test message"}
+                    </h2>
+                    {progress.first_message_received ? (
+                      <>
+                        <p role="status">{deliveryText(progress)}</p>
+                        <Button
+                          onClick={() =>
+                            onConversation(progress.conversation_id)
+                          }
+                        >
+                          Open first conversation{" "}
+                          <ChevronRight aria-hidden="true" />
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        {progress.local ? (
+                          <>
+                            <p>
+                              Simulate an incoming message to see it in your
+                              inbox.
+                            </p>
+                            {simulator}
+                          </>
+                        ) : (
+                          <>
+                            {progress.business_number && (
+                              <p className="text-lg font-semibold tabular-nums">
+                                {progress.business_number}
+                              </p>
+                            )}
+                            <p>
+                              Send a message to your business from a separate
+                              WhatsApp phone.
+                            </p>
+                            {progress.contact_url && (
+                              <div className="flex flex-wrap gap-2">
+                                <Button
+                                  onClick={() =>
+                                    void copyTestLink(progress.contact_url)
+                                  }
+                                >
+                                  {copied ? "Link copied" : "Copy test link"}
+                                </Button>
+                                <Button variant="outline" asChild>
+                                  <a
+                                    href={progress.contact_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    Open WhatsApp contact{" "}
+                                    <ExternalLink aria-hidden="true" />
+                                  </a>
+                                </Button>
+                              </div>
+                            )}
+                          </>
+                        )}
+                        <p
+                          role="status"
+                          className="text-sm text-muted-foreground"
+                        >
+                          Waiting for your{" "}
+                          {progress.local ? "simulated " : "test "}message…
+                        </p>
+                      </>
+                    )}
+                  </>
+                )}
+                {stage === 3 && (
+                  <>
+                    <h2 className="text-xl font-semibold">
+                      {deliveryText(progress)}
+                    </h2>
+                    <p>
+                      {progress.local
+                        ? "You can keep practicing in the simulated inbox."
+                        : "Your inbox is ready for customer conversations."}
+                    </p>
+                    <Button variant="outline" onClick={onTeam}>
+                      Invite a teammate (optional)
+                    </Button>
+                  </>
+                )}
+                {actionError && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {actionError}
+                  </p>
+                )}
+              </div>
+            )}
+            {stage !== 0 && (
               <Button
-                variant="outline"
+                variant="link"
+                size="sm"
+                className="mt-2 px-0"
                 disabled={busy}
                 onClick={() => void load()}
               >
                 Check progress
               </Button>
-            </CardContent>
-          </Card>
-          {ready && (
-            <Card>
-              <CardHeader>
-                <CardTitle>
-                  {progress.local
-                    ? "Simulated conversation complete"
-                    : "Your first conversation is delivered"}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm">
-                <p>
-                  {progress.local
-                    ? "You completed the local walkthrough. This does not verify a live Meta connection or real delivery. "
-                    : ""}
-                  You can keep supporting customers yourself, or invite a
-                  teammate.
-                </p>
-                <Button onClick={onTeam}>Invite a teammate (optional)</Button>
-                <p>
-                  After they accept, open the first conversation and use Manage
-                  assignment to hand it over. They should sign in using a
-                  separate browser profile.
-                </p>
-              </CardContent>
-            </Card>
-          )}
-        </>
+            )}
+          </div>
+        </div>
       )}
     </section>
   );

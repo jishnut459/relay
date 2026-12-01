@@ -113,7 +113,25 @@ test("agent performance filters and focused activity sampling", async ({
   await page
     .getByRole("combobox", { name: "Team" })
     .selectOption({ label: "Default team" });
+  let finishRefresh: () => void = () => {};
+  const pendingRefresh = new Promise<void>((done) => {
+    finishRefresh = done;
+  });
+  await page.route(
+    /\/reports\/agent-performance\?/,
+    async (route) => {
+      await pendingRefresh;
+      await route.continue();
+    },
+    { times: 1 },
+  );
   await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByText("Refreshing report…")).toBeVisible();
+  await expect(row.getByRole("cell").nth(1)).toHaveText("1");
+  await expect(
+    page.getByRole("searchbox", { name: "Search teammates" }),
+  ).toBeVisible();
+  finishRefresh();
   await expect(row.getByRole("cell").nth(1)).toHaveText("0");
   await expect(row.getByRole("cell").nth(2)).toHaveText("1");
 });
