@@ -92,9 +92,9 @@ export function MetaPreparation({
           </div>
         </div>
         <p className="text-xs text-muted-foreground">
-          An administrator configures the live service. Your business retains
-          ownership of its Meta account. Guided Meta signup is a separate
-          integration step.
+          {setup?.signup_ready
+            ? "Guided signup is configured. Your business retains ownership of its Meta account."
+            : "Guided signup requires the Meta App ID and the Facebook Login for Business configuration ID."}
         </p>
         <a
           href="https://developers.facebook.com/docs/whatsapp/cloud-api/get-started"

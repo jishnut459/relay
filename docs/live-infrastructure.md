@@ -63,6 +63,8 @@ Edit `deploy/.env.live`:
 - Set a unique `LIVE_PROJECT`; keep it stable for that environment.
 - Use `APP_RELEASE` for an immutable release identifier when building an upgrade.
 - Leave `META_GRAPH_VERSION` empty until checking a supported version in Meta docs.
+- Configure `META_APP_ID` and `META_EMBEDDED_SIGNUP_CONFIG_ID` for guided signup
+  after completing the [Meta app prerequisites](meta-setup.md#embedded-signup-v4-prerequisites).
 - Default `SMTP_MODE=capture` and `SMTP_ADDR=mailpit:1025` capture email privately,
   with no outbound delivery. Configure real delivery as described below before
   inviting customers.

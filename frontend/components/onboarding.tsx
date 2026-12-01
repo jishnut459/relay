@@ -10,6 +10,7 @@ import {
 import { Check, ChevronRight, ExternalLink } from "lucide-react";
 import { api, type Workspace } from "@/lib/api";
 import { BusinessProfile } from "@/components/business-profile";
+import { EmbeddedSignup } from "@/components/embedded-signup";
 import { Button } from "@/components/ui/button";
 
 type Progress = {
@@ -386,7 +387,7 @@ export function Onboarding({
                         <p>
                           {progress.local
                             ? "Practice with a simulated number and inbox."
-                            : "Use a number your business controls and can verify. A workspace administrator can connect it in Settings."}
+                            : "Use a new number your business controls and can verify by SMS or voice call."}
                         </p>
                         {progress.local ? (
                           <Button
@@ -409,8 +410,21 @@ export function Onboarding({
                               Your business owns the WhatsApp account and pays
                               Meta messaging charges directly.
                             </p>
-                            <Button onClick={onSettings}>
-                              Open connection settings
+                            <EmbeddedSignup
+                              key={base}
+                              base={base}
+                              onConnected={async () => {
+                                focusNextTask.current = true;
+                                await refreshWorkspace();
+                                await load();
+                              }}
+                            />
+                            <Button
+                              variant="link"
+                              className="px-0"
+                              onClick={onSettings}
+                            >
+                              Advanced connection settings
                             </Button>
                           </>
                         )}
@@ -457,6 +471,19 @@ export function Onboarding({
                             <p>
                               Send a message to your business from a separate
                               WhatsApp phone.
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                              If Meta requires a payment method or account
+                              action, complete it in{" "}
+                              <a
+                                href="https://business.facebook.com/latest/whatsapp_manager/"
+                                target="_blank"
+                                rel="noreferrer"
+                                className="underline"
+                              >
+                                WhatsApp Manager
+                              </a>
+                              .
                             </p>
                             {progress.contact_url && (
                               <div className="flex flex-wrap gap-2">

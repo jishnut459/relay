@@ -6,8 +6,32 @@ WhatsApp Cloud API at `https://graph.facebook.com`; it never automates WhatsApp 
 For a Meta test account, follow Meta's [Cloud API setup](https://developers.facebook.com/docs/whatsapp/cloud-api/get-started)
 and [Embedded Signup](https://developers.facebook.com/docs/whatsapp/embedded-signup/)
 documentation. Meta permissions, app review and business verification depend on the
-account and distribution model. The hosted guided Embedded Signup flow is a remaining
-live-integration acceptance item; this MVP offers credential-based test connection.
+account and distribution model. Owners and admins can start guided signup for a new
+dedicated number. Advanced manual connection is available for a supported number
+that is already registered with Cloud API.
+
+### Embedded Signup v4 prerequisites
+
+Before live acceptance, confirm the operator is an approved Meta Tech Provider or
+Solution Partner and that its app has the necessary review and Advanced Access.
+Create a Facebook Login for Business configuration with the Embedded Signup login
+variation and the Cloud API product. Meta identifies `whatsapp_business_management`
+and `whatsapp_business_messaging` as the required Cloud API permissions. Set the
+app ID and configuration ID in the live environment. Enable Client OAuth Login,
+Web OAuth Login, Enforce HTTPS, Embedded Browser OAuth Login, strict redirect URIs
+and Login with the JavaScript SDK. Configure the exact
+HTTPS hosting domain and valid OAuth redirect URIs in Meta's app settings. Subscribe
+the app to `account_update` as well as the messaging webhook fields and verify the
+HTTPS callback. See Meta's [v4 requirements](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/version-4)
+and [implementation guide](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/implementation).
+
+These are external prerequisites, not evidence of approval or eligibility. After
+the popup, Meta requires server-side code exchange, WABA webhook subscription and
+phone registration using a six-digit two-step verification PIN chosen and retained
+by the customer. See [Meta's onboarding steps](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-customers-as-a-tech-provider).
+Account connection, first inbound message and first delivered reply remain separate
+acceptance milestones. Customer payment obligations to Meta are separate from the
+SaaS subscription.
 
 Create a Meta business app with WhatsApp, provision a test phone and WABA, and use
 a system-user token with the WhatsApp management/messaging permissions required by
@@ -23,6 +47,8 @@ Set the following on the API and every worker using the same values:
 | META_APP_SECRET | Meta app secret for webhook HMAC verification |
 | META_VERIFY_TOKEN | Random webhook challenge verification token |
 | META_GRAPH_VERSION | Explicit supported Graph version, in `vNN.0` form |
+| META_APP_ID | Public ID of the same Meta app that owns the app secret and webhook |
+| META_EMBEDDED_SIGNUP_CONFIG_ID | Public ID of the Cloud API Embedded Signup v4 configuration for that app |
 | SMTP_ADDR | API only: reachable SMTP relay for reset/invitation emails |
 | SMTP_MODE / SMTP_FROM | API only: `starttls` or `tls` and a verified sender |
 | SMTP_USERNAME / SMTP_PASSWORD_FILE | API only: paired SMTP credentials; see [email setup](live-infrastructure.md#configure-email-delivery) |
@@ -38,7 +64,24 @@ version. It never calls Meta or returns secret values. Local mode cannot be read
 for live credentials. A configured Graph version must still be checked for current
 Meta support; the checklist validates its format, not its lifecycle.
 
-The Workspace screen accepts phone number ID, WABA ID and access token in non-local
+In **Inbox setup**, choose **A new dedicated number** and **Connect with Meta**.
+Allow the popup, grant both permissions and click **Finish**. Choose and retain
+your six-digit two-step verification PIN when Relay prompts for it. Relay binds
+the return to your workspace and sign-in session for 30 minutes, exchanges the
+code immediately, verifies the token's new account grant and matches the phone
+against that account. Relay confirms the app subscription and Cloud API phone
+status before saving or replacing a usable connection.
+
+Reload in the same signed-in browser to continue from the last completed step.
+If code exchange was interrupted, start a new signup. After an interrupted
+registration, select **Check registration**. Relay checks Meta before allowing
+another registration. If Meta reports an existing registration after an expired
+attempt, have an authorized operator verify the account, callback and number in
+WhatsApp Manager before using the supported manual path. Use WhatsApp Manager
+to review any account restrictions or required payment method. Relay does not
+verify payment setup as part of connection.
+
+The advanced manual form accepts phone number ID, WABA ID and access token in non-local
 mode once server configuration is ready. The backend checks the selected WABA's
 phone-number list before subscribing it, requires `success: true` from the
 subscription call, encrypts the token using AES-GCM and returns only connection
@@ -110,9 +153,15 @@ collection; real downloads remain live acceptance.
 - Validate credential rotation and recovery; changing CREDENTIAL_KEY without re-encrypting
   credentials makes existing tokens unreadable.
 
-No real outbound message or account verification was performed in local development.
-Meta documentation endpoints returned rate limits during implementation, so the
-current app-review/onboarding requirements must be rechecked during live acceptance.
+Live acceptance for [#110](https://github.com/jishnut459/whatsapp-saas/issues/110)
+is pending. Use an approved app on the isolated HTTPS environment, an authorized
+business account and an eligible dedicated number. Check that the real SDK popup
+delivers both returns to Relay and that an interrupted completion resumes. Record
+the environment, date, app approval/permissions, Graph version, observed connection
+state, and callback and registration verification with IDs and phone numbers
+redacted. Do not attach authorization codes, tokens, PINs, Graph request URLs,
+or raw provider responses. Record the first inbound message and first delivered
+reply separately in [#111](https://github.com/jishnut459/whatsapp-saas/issues/111).
 
 Credential-free contract tests cover success, pagination, wrong-account phones,
 expired tokens/permissions, provider throttling/timeouts, malformed responses and
@@ -120,8 +169,23 @@ failed subscriptions. Disposable PostgreSQL tests verify roles, workspace isolat
 encrypted token persistence, unchanged credentials after failure, and rejection of
 live credentials locally. The endpoint shapes are cross-checked against Meta's
 [official Cloud API collection](https://www.postman.com/meta/whatsapp-business-platform/documentation/wlk6lh4/whatsapp-cloud-api?entity=folder-3880d23a-495c-4c5e-9146-2d9db8afb629).
-These are mocked-provider tests; they do not certify live account eligibility or
-replace Meta Embedded Signup acceptance. Hosted signup is not implemented yet.
+Signup tests use mocked Meta responses and exercise account/phone mismatch,
+interrupted requests, repeated returns, expiry and session/workspace isolation.
+Live account eligibility and delivery need independent acceptance evidence.
+
+### Migration and rollback
+
+Apply migration `000118_embedded_signup` before deploying the API and worker.
+It adds a table for short-lived, session-bound attempts. Pending access tokens
+are encrypted with `CREDENTIAL_KEY`. Completion, cancellation and logout clear
+pending credentials, and a periodic job clears tokens after expiry. The PIN
+and authorization code are never stored. To roll back, stop the new API and all
+workers, remove queued `support_signup_prune` jobs, roll back migration 118
+while it is the latest migration, and start the prior release. This drops
+attempt progress only. Existing connections and conversations are retained.
+Meta-side registrations and subscriptions require separate review in WhatsApp
+Manager. A backup may retain encrypted attempt data until its normal retention
+window ends.
 
 ## Uncertain sends and reconciliation
 

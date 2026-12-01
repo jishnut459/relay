@@ -14,9 +14,10 @@ type setupCheck struct {
 	Ready bool   `json:"ready"`
 }
 type connectionSetup struct {
-	Local  bool         `json:"local"`
-	Ready  bool         `json:"ready"`
-	Checks []setupCheck `json:"checks"`
+	Local       bool         `json:"local"`
+	Ready       bool         `json:"ready"`
+	SignupReady bool         `json:"signup_ready"`
+	Checks      []setupCheck `json:"checks"`
 }
 
 // This describes server configuration, not Meta approval or account eligibility.
@@ -35,7 +36,7 @@ func (s *Server) liveSetup() connectionSetup {
 	for _, c := range checks {
 		ready = ready && c.Ready
 	}
-	return connectionSetup{Local: s.Local, Ready: ready, Checks: checks}
+	return connectionSetup{Local: s.Local, Ready: ready, SignupReady: ready && digits(s.MetaAppID) && digits(s.MetaSignupConfigID), Checks: checks}
 }
 func (s *Server) setup(w http.ResponseWriter, r *http.Request, a actor) {
 	respond(w, 200, s.liveSetup())
@@ -47,6 +48,14 @@ var errIncompleteMeta = errors.New("incomplete Meta response")
 func (s *Server) verifyLiveConnection(ctx context.Context, phone, waba, token string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	display, err := s.verifyPhoneAccount(ctx, phone, waba, token)
+	if err != nil {
+		return "", err
+	}
+	return display, s.subscribeSignupAccount(ctx, waba, token)
+}
+
+func (s *Server) verifyPhoneAccount(ctx context.Context, phone, waba, token string) (string, error) {
 	// Enumerate only the chosen WABA. A token may have access to unrelated phones;
 	// being able to read a phone by ID alone does not establish account membership.
 	path := waba + "/phone_numbers?fields=id,display_phone_number&limit=100"
@@ -94,16 +103,20 @@ func (s *Server) verifyLiveConnection(ctx context.Context, phone, waba, token st
 	if !found {
 		return "", errPhoneAccount
 	}
+	return displayPhone, nil
+}
+
+func (s *Server) subscribeSignupAccount(ctx context.Context, waba, token string) error {
 	var subscribed struct {
 		Success bool `json:"success"`
 	}
 	if err := s.graph(ctx, "POST", waba+"/subscribed_apps", token, []byte(`{}`), "application/json", &subscribed); err != nil {
-		return "", err
+		return err
 	}
 	if !subscribed.Success {
-		return "", errIncompleteMeta
+		return errIncompleteMeta
 	}
-	return displayPhone, nil
+	return nil
 }
 
 func connectionProblem(w http.ResponseWriter, err error) {

@@ -28,6 +28,7 @@ type Server struct {
 	Auth                                               *identity.HTTPHandler
 	Local                                              bool
 	Origin, SMTP, AppSecret, VerifyToken, GraphVersion string
+	MetaAppID, MetaSignupConfigID                      string
 	Key                                                []byte
 	Jobs                                               *river.Client[pgx.Tx]
 	Mailer                                             *identity.Mailer
@@ -109,6 +110,10 @@ func (s *Server) Register(m *http.ServeMux) {
 	s.route(m, "PUT /api/v1/workspaces/{workspace}/onboarding", true, s.saveOnboarding)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/connection", false, s.connection)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/connection/setup", true, s.setup)
+	s.route(m, "GET /api/v1/workspaces/{workspace}/connection/signup", true, s.signupStatus)
+	s.route(m, "POST /api/v1/workspaces/{workspace}/connection/signup", true, s.startSignup)
+	s.route(m, "POST /api/v1/workspaces/{workspace}/connection/signup/{attempt}/return", true, s.signupReturn)
+	s.route(m, "POST /api/v1/workspaces/{workspace}/connection/signup/{attempt}/complete", true, s.completeSignup)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/templates", false, s.templates)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/template-library", true, s.templateLibrary)
 	s.route(m, "POST /api/v1/workspaces/{workspace}/template-drafts", true, s.saveTemplateDraft)

@@ -9,6 +9,8 @@ x-runtime: &runtime
   META_APP_SECRET_FILE: /run/secrets/meta_app_secret
   META_VERIFY_TOKEN_FILE: /run/secrets/meta_verify_token
   META_GRAPH_VERSION: ${META_GRAPH_VERSION:-}
+  META_APP_ID: ${META_APP_ID:-}
+  META_EMBEDDED_SIGNUP_CONFIG_ID: ${META_EMBEDDED_SIGNUP_CONFIG_ID:-}
   SMTP_ADDR: ${SMTP_ADDR:-mailpit:1025}
 
 x-backend: &backend

@@ -53,14 +53,15 @@ func (s *Store) Logout(ctx context.Context, token string) error {
 }
 
 type User struct {
-	ID    string `json:"id"`
-	Email string `json:"email"`
+	SessionID string `json:"-"`
+	ID        string `json:"id"`
+	Email     string `json:"email"`
 }
 
 func (s *Store) Session(ctx context.Context, token string) (User, error) {
 	hash := HashSessionToken(token)
 	var u User
-	err := s.pool.QueryRow(ctx, `SELECT u.id,u.email FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now()`, hash[:]).Scan(&u.ID, &u.Email)
+	err := s.pool.QueryRow(ctx, `SELECT u.id,u.email,s.id FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now()`, hash[:]).Scan(&u.ID, &u.Email, &u.SessionID)
 	return u, err
 }
 
