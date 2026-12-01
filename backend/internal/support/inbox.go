@@ -3,6 +3,7 @@ package support
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -98,7 +99,7 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, a actor) {
 		problem(w, 400, "Invalid cursor")
 		return
 	}
-	s.list(w, r, `SELECT jsonb_build_object('id',id,'position',position,'body',body,'direction',direction,'state',state,'failure',failure,'media_id',media_id,'media_state',media_state,'media_failure',media_failure,'created_at',created_at) FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND ($3='' OR position<(SELECT position FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND id=nullif($3,'')::uuid)) ORDER BY position DESC LIMIT $4`, a.Workspace, r.PathValue("conversation"), b, n)
+	s.list(w, r, `SELECT jsonb_build_object('id',id,'position',position,'body',body,'direction',direction,'state',state,'failure',failure,'media_id',media_id,'media_state',media_state,'media_failure',media_failure,'created_at',created_at,'simulated_template',connection_mode='fake' AND template_name<>'') FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND ($3='' OR position<(SELECT position FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND id=nullif($3,'')::uuid)) ORDER BY position DESC LIMIT $4`, a.Workspace, r.PathValue("conversation"), b, n)
 }
 func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a actor) {
 	if !s.conversationExists(w, r, a) {
@@ -263,13 +264,15 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 		return
 	}
 	var in struct {
-		Body           string   `json:"body"`
-		MediaID        string   `json:"media_id"`
-		Note           bool     `json:"note"`
-		ClientKey      string   `json:"client_key"`
-		Template       string   `json:"template"`
-		Language       string   `json:"language"`
-		TemplateValues []string `json:"template_values"`
+		Body            string            `json:"body"`
+		MediaID         string            `json:"media_id"`
+		Note            bool              `json:"note"`
+		ClientKey       string            `json:"client_key"`
+		Template        string            `json:"template"`
+		Language        string            `json:"language"`
+		TemplateValues  []string          `json:"template_values"`
+		NamedValues     map[string]string `json:"template_named_values"`
+		TemplateVersion string            `json:"template_version"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -306,32 +309,58 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 	if replayErr != pgx.ErrNoRows && fail(w, replayErr) {
 		return
 	}
-	if len(in.TemplateValues) > 20 || (in.Template == "" && len(in.TemplateValues) > 0) {
+	if len(in.TemplateValues)+len(in.NamedValues) > 20 || (in.Template == "" && (len(in.TemplateValues)+len(in.NamedValues) > 0 || in.TemplateVersion != "")) {
 		problem(w, 400, "Template values require a selected template and at most 20 parameters")
 		return
+	}
+	var account templateAccount
+	var version string
+	var savedValues any = in.TemplateValues
+	if in.TemplateValues == nil {
+		savedValues = []string{}
 	}
 	if in.Template != "" {
 		if in.Note || in.MediaID != "" {
 			problem(w, 400, "Templates cannot include notes or attachments")
 			return
 		}
-		templates, err := s.approvedTemplates(r.Context(), a.Workspace)
+		var err error
+		account, err = readTemplateAccount(r.Context(), s.Pool, a.Workspace, false)
+		if errors.Is(err, templateConnection) {
+			problem(w, 409, "Connect WhatsApp before replying")
+			return
+		}
 		if fail(w, err) {
 			return
 		}
-		found := false
+		templates, err := s.approvedTemplates(r.Context(), a.Workspace, account)
+		if err != nil {
+			problem(w, 503, templateCatalogError(err))
+			return
+		}
 		for _, t := range templates {
 			if t.Name == in.Template && t.Language == in.Language {
-				found = true
-				in.Body, err = t.render(in.TemplateValues)
+				if (in.TemplateVersion != "" || t.Format == named) && t.Version != in.TemplateVersion {
+					problem(w, 409, templateChanged.Error())
+					return
+				}
+				values, err := t.orderedValues(in.TemplateValues, in.NamedValues)
+				if err == nil {
+					in.Body, err = t.render(values)
+				}
 				if err != nil {
 					problem(w, 400, err.Error())
 					return
 				}
+				version = t.Version
+				if t.Format == named {
+					savedValues = in.NamedValues
+				}
+				break
 			}
 		}
-		if !found {
-			problem(w, 409, "Choose a currently approved template")
+		if version == "" {
+			problem(w, 409, templateChanged.Error())
 			return
 		}
 	}
@@ -379,7 +408,6 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 		}
 	}
 	if !in.Note {
-		var ok bool
 		var uncertain bool
 		if e = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND direction='outbound' AND state='uncertain')`, a.Workspace, r.PathValue("conversation")).Scan(&uncertain); fail(w, e) {
 			return
@@ -388,12 +416,16 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 			problem(w, 409, "Resolve the earlier uncertain delivery before sending another reply")
 			return
 		}
-		e = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM connections WHERE workspace_id=$1 AND status='connected')`, a.Workspace).Scan(&ok)
-		if fail(w, e) {
+		current, err := readTemplateAccount(r.Context(), tx, a.Workspace, true)
+		if errors.Is(err, templateConnection) {
+			problem(w, 409, "Connect WhatsApp before replying")
 			return
 		}
-		if !ok {
-			problem(w, 409, "Connect WhatsApp before replying")
+		if fail(w, err) {
+			return
+		}
+		if version != "" && !sameTemplateAccount(account, current) {
+			problem(w, 409, templateChanged.Error())
 			return
 		}
 	}
@@ -406,12 +438,8 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 		media = in.MediaID
 	}
 	var id string
-	values := in.TemplateValues
-	if values == nil {
-		values = []string{}
-	}
-	valuesJSON, _ := json.Marshal(values)
-	e = tx.QueryRow(r.Context(), `INSERT INTO messages(workspace_id,conversation_id,direction,body,media_id,client_key,state,template_name,template_language,template_values,connection_mode,connection_phone_id,report_sender_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce((SELECT mode FROM connections WHERE workspace_id=$1),''),coalesce((SELECT phone_id FROM connections WHERE workspace_id=$1),''),CASE WHEN $3='outbound' THEN $11::uuid END) ON CONFLICT(workspace_id,client_key) DO NOTHING RETURNING id`, a.Workspace, r.PathValue("conversation"), direction, in.Body, media, in.ClientKey, state, in.Template, in.Language, valuesJSON, a.ID).Scan(&id)
+	valuesJSON, _ := json.Marshal(savedValues)
+	e = tx.QueryRow(r.Context(), `INSERT INTO messages(workspace_id,conversation_id,direction,body,media_id,client_key,state,template_name,template_language,template_values,connection_mode,connection_phone_id,report_sender_id,template_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce((SELECT mode FROM connections WHERE workspace_id=$1),''),coalesce((SELECT phone_id FROM connections WHERE workspace_id=$1),''),CASE WHEN $3='outbound' THEN $11::uuid END,$12) ON CONFLICT(workspace_id,client_key) DO NOTHING RETURNING id`, a.Workspace, r.PathValue("conversation"), direction, in.Body, media, in.ClientKey, state, in.Template, in.Language, valuesJSON, a.ID, version).Scan(&id)
 	if e == pgx.ErrNoRows {
 		var conv string
 		e = tx.QueryRow(r.Context(), `SELECT id,conversation_id FROM messages WHERE workspace_id=$1 AND client_key=$2`, a.Workspace, in.ClientKey).Scan(&id, &conv)

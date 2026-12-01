@@ -1988,8 +1988,8 @@
     "/api/v1/workspaces/{workspace}/templates": {
       "get": {
         "operationId": "templates",
-        "summary": "List approved body/footer templates with positional text parameters",
-        "description": "Returns the first 100 WABA templates filtered to approved supported definitions. Parameters are contiguous numeric body placeholders, up to 20. Named/richer components remain unsupported.",
+        "summary": "List approved text templates for the inbox",
+        "description": "Reads every page of the connected WABA catalog and returns approved body/footer templates with up to 20 named or positional fields. The version binds the connected account, Meta record, category, and visible definition. Returns an empty array when disconnected, and 503 when the connected catalog is unavailable.",
         "security": [
           {
             "session": []
@@ -2019,6 +2019,302 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace}/template-library": {
+      "get": {
+        "operationId": "templateLibrary",
+        "summary": "Refresh the workspace WhatsApp template library (owner/admin)",
+        "description": "Includes local drafts, submitted templates and external WABA templates across all pages. Reports the Meta status, category and available rejection detail. Returns saved drafts with catalog_error on connection, permissions or provider failures.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateLibrary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace}/template-drafts": {
+      "post": {
+        "operationId": "createTemplateDraft",
+        "summary": "Save a WhatsApp template draft (owner/admin)",
+        "description": "Accepts incomplete definitions. New drafts default to named parameters and are available without a connection.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must exactly match APP_ORIGIN"
+          },
+          {
+            "name": "X-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateDraftInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateDraft"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace}/template-drafts/{draft}": {
+      "put": {
+        "operationId": "editTemplateDraft",
+        "summary": "Replace an editable WhatsApp template draft (owner/admin)",
+        "description": "Requires the current revision. Returns 404 for foreign or missing drafts and 409 for stale or locked drafts.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "draft",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must exactly match APP_ORIGIN"
+          },
+          {
+            "name": "X-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateDraftInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateDraft"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace}/template-drafts/{draft}/submit": {
+      "post": {
+        "operationId": "submitTemplateDraft",
+        "summary": "Submit a saved Utility draft for review (owner/admin)",
+        "description": "Requires a complete definition and a connected WABA. An existing submission can be reconciled without a duplicate POST. Explicit retry after an ambiguous result is allowed only after a new complete catalog check, the retry delay, and confirmation that the exact name and language are absent. 409 indicates a conflict, pending reconciliation or a changed connection/revision. 422 indicates provider validation failure.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "draft",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must exactly match APP_ORIGIN"
+          },
+          {
+            "name": "X-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "retry": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "revision"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success"
           },
           "400": {
             "$ref": "#/components/responses/Problem"
@@ -2841,7 +3137,7 @@
       "post": {
         "operationId": "send",
         "summary": "Persist and queue a reply or private note",
-        "description": "client_key deduplicates per workspace (replay returns 200). Free-form sends require a customer message in the last 24 hours. Outside that window a currently approved supported template and its language are required. Provide every positional text variable in template_values. Approval/content are rechecked before send. 409 means disconnected or ineligible.",
+        "description": "client_key deduplicates per workspace (replay returns 200). Free-form sends require a customer message in the last 24 hours. Outside that window a currently approved supported template and its language are required. Provide every positional variable in template_values, or the exact named values in template_named_values. Pass template_version from the selected catalog entry. The worker rechecks the connected account, approval and reviewed definition before dispatch. 409 means disconnected, stale or ineligible.",
         "security": [
           {
             "session": []
@@ -4369,6 +4665,9 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "simulated_template": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -4381,7 +4680,8 @@
           "media_id",
           "media_state",
           "media_failure",
-          "created_at"
+          "created_at",
+          "simulated_template"
         ]
       },
       "MessageInput": {
@@ -4419,6 +4719,21 @@
               "maxLength": 1024
             },
             "description": "Ordered nonempty single-line text values matching all positional body parameters. Server enforces byte limits and renders the stored body."
+          },
+          "template_named_values": {
+            "type": "object",
+            "maxProperties": 20,
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "description": "Keyed values for the exact names in a named template. Omit for positional templates."
+          },
+          "template_version": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "Version shown in the picker. Required for named templates and recommended for positional templates."
           }
         },
         "required": [
@@ -4494,6 +4809,21 @@
             "items": {
               "type": "string"
             }
+          },
+          "parameter_format": {
+            "enum": [
+              "POSITIONAL",
+              "NAMED"
+            ]
+          },
+          "category": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "simulated": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -4501,7 +4831,232 @@
           "language",
           "body",
           "footer",
-          "parameters"
+          "parameters",
+          "parameter_format",
+          "category",
+          "version",
+          "simulated"
+        ]
+      },
+      "TemplateDraftDefinition": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 16
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "footer": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "parameter_format": {
+            "enum": [
+              "POSITIONAL",
+              "NAMED"
+            ]
+          },
+          "examples": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "maxProperties": 20
+          }
+        },
+        "required": [
+          "name",
+          "language",
+          "body",
+          "footer",
+          "parameter_format",
+          "examples"
+        ]
+      },
+      "TemplateDraftInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 16
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "footer": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "parameter_format": {
+            "enum": [
+              "POSITIONAL",
+              "NAMED"
+            ]
+          },
+          "examples": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "maxProperties": 20
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": []
+      },
+      "TemplateDraft": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "definition": {
+            "$ref": "#/components/schemas/TemplateDraftDefinition"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "definition"
+        ]
+      },
+      "TemplateLibraryEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "footer": {
+            "type": "string"
+          },
+          "parameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "parameter_format": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "simulated": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "draft_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "examples": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "maxProperties": 20
+          },
+          "status": {
+            "type": "string"
+          },
+          "rejection": {
+            "type": "string"
+          },
+          "unsupported": {
+            "type": "string"
+          },
+          "notice": {
+            "type": "string"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "can_retry": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "language",
+          "body",
+          "footer",
+          "parameters",
+          "parameter_format",
+          "category",
+          "version",
+          "simulated",
+          "id",
+          "status",
+          "editable",
+          "can_retry"
+        ]
+      },
+      "TemplateLibrary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemplateLibraryEntry"
+            }
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "simulated": {
+            "type": "boolean"
+          },
+          "catalog_error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entries",
+          "connected",
+          "simulated"
         ]
       },
       "QuickReply": {

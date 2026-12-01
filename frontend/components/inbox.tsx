@@ -33,6 +33,7 @@ import { ActiveChatHeader } from "@/components/active-chat-header";
 import { useAgentChatActivity } from "@/components/use-agent-chat-activity";
 import { QuickReplyInput } from "@/components/quick-reply-input";
 import { InboxDialogContent } from "@/components/inbox-dialog";
+import { WhatsAppTemplatePicker } from "@/components/whatsapp-template-picker";
 import { useInboxScroll } from "@/components/use-inbox-scroll";
 import { replyWindow } from "@/lib/reply-window";
 import { Popover } from "radix-ui";
@@ -50,7 +51,6 @@ import {
   type Member,
   type Conversation,
   type Message,
-  type Template,
   type Team,
 } from "@/lib/api";
 type Run = (f: () => Promise<void>) => Promise<void>;
@@ -102,9 +102,6 @@ export function Inbox({
     [audit, setAudit] = useState<AuditEvent[]>([]),
     [activity, setActivity] = useState<AuditEvent[]>([]),
     [tag, setTag] = useState("");
-  const [templates, setTemplates] = useState<Template[]>([]),
-    [template, setTemplate] = useState<Template | null>(null),
-    [templateValues, setTemplateValues] = useState<string[]>([]);
   const searchInput = useRef<HTMLInputElement>(null);
   const replyInput = useRef<HTMLTextAreaElement>(null);
   const modeDrafts = useRef<
@@ -113,9 +110,6 @@ export function Inbox({
       {
         body: string;
         media: string;
-        template: Template | null;
-        values: string[];
-        showTemplates: boolean;
       }
     >
   >({});
@@ -141,27 +135,6 @@ export function Inbox({
   useEffect(() => {
     if (searchExpanded) searchInput.current?.focus();
   }, [searchExpanded]);
-  const templatePreview = template
-    ? template.body.replace(
-        /\{\{([1-9][0-9]?)\}\}/g,
-        (token, index) => templateValues[Number(index) - 1] || token,
-      ) + (template.footer ? `\n\n${template.footer}` : "")
-    : "";
-  useEffect(() => {
-    let current = true;
-    if (connected)
-      api<Template[]>(`${base}/templates`)
-        .then((value) => {
-          if (current) setTemplates(value);
-        })
-        .catch((e) => {
-          if (current) setLoadError(e.message);
-        });
-    else setTemplates([]);
-    return () => {
-      current = false;
-    };
-  }, [base, connected]);
   const [activeSnapshot, setActiveSnapshot] = useState<Conversation | null>(
     null,
   );
@@ -217,8 +190,6 @@ export function Inbox({
     setBody("");
     modeDrafts.current = {};
     setMedia("");
-    setTemplate(null);
-    setTemplateValues([]);
     setTag("");
     setNote(false);
     setShowTemplates(false);
@@ -380,15 +351,10 @@ export function Inbox({
     modeDrafts.current[note ? "note" : "reply"] = {
       body,
       media,
-      template,
-      values: templateValues,
-      showTemplates,
     };
     const saved = modeDrafts.current[nextNote ? "note" : "reply"];
     setNote(nextNote);
-    setTemplate(saved?.template ?? null);
-    setTemplateValues(saved?.values ?? []);
-    setShowTemplates(saved?.showTemplates ?? false);
+    setShowTemplates(false);
     setBody(saved?.body ?? "");
     setMedia(saved?.media ?? "");
     setEmojiOpen(false);
@@ -929,7 +895,29 @@ export function Inbox({
                                   ? " · Resolve delivery before replying"
                                   : m.state === "retrying"
                                     ? " · Retrying automatically"
-                                    : " · Send a new reply to try again"}
+                                    : m.failure.includes("Choose a template")
+                                      ? ""
+                                      : " · Send a new reply to try again"}
+                              </p>
+                            )}
+                            {m.state === "failed" &&
+                              m.failure.includes("Choose a template") && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="link"
+                                  className="px-0"
+                                  onClick={() => {
+                                    switchComposerMode(false);
+                                    setShowTemplates(true);
+                                  }}
+                                >
+                                  Choose another template
+                                </Button>
+                              )}
+                            {m.simulated_template && (
+                              <p className="mt-1 text-xs text-muted-foreground">
+                                Simulated delivery
                               </p>
                             )}
                             {m.state === "uncertain" && (
@@ -965,8 +953,38 @@ export function Inbox({
                 </Button>
               )}
             </div>
+            <WhatsAppTemplatePicker
+              key={`${base}:${selected}`}
+              base={base}
+              open={showTemplates}
+              onOpenChange={setShowTemplates}
+              connected={connected}
+              blocked={messages.some(
+                (message) => message.state === "uncertain",
+              )}
+              contactName={
+                active?.name && active.name !== active.phone ? active.name : ""
+              }
+              onSend={async (template, values, key) => {
+                await api(`${path}/messages`, "POST", {
+                  template: template.name,
+                  language: template.language,
+                  template_version: template.version,
+                  ...(template.parameter_format === "NAMED"
+                    ? { template_named_values: values }
+                    : {
+                        template_values: template.parameters.map(
+                          (field) => values[field],
+                        ),
+                      }),
+                  client_key: key,
+                });
+                if (currentSelection(base, selected)) timeline.jumpToLatest();
+                void Promise.all([loadMessages(), load(), loadSelected()]);
+              }}
+            />
             <div
-              className={`message-composer p-4 border-t ${note ? "note-mode" : ""} ${template ? "template-mode" : ""}`}
+              className={`message-composer p-4 border-t ${note ? "note-mode" : ""}`}
             >
               {media && (
                 <div className="mb-2 text-xs text-primary">
@@ -979,7 +997,6 @@ export function Inbox({
                   e.preventDefault();
                   if (
                     !note &&
-                    !template &&
                     !replyWindow(active?.last_inbound, Date.now()).open
                   )
                     return;
@@ -988,15 +1005,11 @@ export function Inbox({
                       body,
                       media_id: media,
                       note,
-                      template: template?.name || "",
-                      language: template?.language || "",
-                      template_values: template ? templateValues : [],
                       client_key: crypto.randomUUID(),
                     });
                     if (currentSelection(base, selected)) {
                       setBody("");
                       setMedia("");
-                      setTemplate(null);
                       timeline.jumpToLatest();
                     }
                     await loadMessages();
@@ -1005,81 +1018,16 @@ export function Inbox({
                   });
                 }}
               >
-                {!note && !template && active && !windowOpen && (
+                {!note && active && !windowOpen && (
                   <div className="composer-policy" role="status">
-                    <p>
-                      The reply window has expired. Choose an approved template
-                      to send a message.
-                    </p>
-                    {templates.length ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setShowTemplates(true)}
-                      >
-                        Choose template
-                      </Button>
-                    ) : (
-                      <p>
-                        No approved templates are available for this connection.
-                      </p>
-                    )}
-                  </div>
-                )}
-                {!note && templates.length > 0 && showTemplates && (
-                  <Select
-                    aria-label="Approved template"
-                    className="mb-3 w-full text-xs"
-                    value={
-                      template ? `${template.name}:${template.language}` : ""
-                    }
-                    onValueChange={(value) => {
-                      const t =
-                        templates.find(
-                          (t) => `${t.name}:${t.language}` === value,
-                        ) || null;
-                      setTemplate(t);
-                      setTemplateValues(t?.parameters.map(() => "") || []);
-                      setBody(t?.body || "");
-                      setMedia("");
-                    }}
-                  >
-                    <SelectItem value="">Free-form reply</SelectItem>
-                    {templates.map((t) => (
-                      <SelectItem
-                        key={t.name + t.language}
-                        value={`${t.name}:${t.language}`}
-                      >
-                        {t.name} ({t.language}) · approved template
-                      </SelectItem>
-                    ))}
-                  </Select>
-                )}
-                {template && template.parameters.length > 0 && (
-                  <div
-                    className="grid sm:grid-cols-2 gap-3 mb-3"
-                    aria-label="Template values"
-                  >
-                    {template.parameters.map((parameter, index) => (
-                      <label key={parameter} className="text-xs space-y-1">
-                        <span>Template value {parameter}</span>
-                        <Input
-                          aria-label={`Template value ${parameter}`}
-                          required
-                          maxLength={1024}
-                          disabled={busy}
-                          value={templateValues[index] || ""}
-                          onChange={(e) =>
-                            setTemplateValues((values) =>
-                              values.map((value, i) =>
-                                i === index ? e.target.value : value,
-                              ),
-                            )
-                          }
-                        />
-                      </label>
-                    ))}
+                    <p>The 24-hour reply window has expired.</p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => setShowTemplates(true)}
+                    >
+                      Choose a template
+                    </Button>
                   </div>
                 )}
                 <QuickReplyInput
@@ -1095,11 +1043,10 @@ export function Inbox({
                     phone: active?.phone || "",
                     "operator.first_name": user.email.split("@")[0],
                   }}
-                  readOnly={!!template && !note}
-                  value={template && !note ? templatePreview : body}
+                  readOnly={false}
+                  value={body}
                   onChange={setBody}
                   onInsert={(text, attachment) => {
-                    setTemplate(null);
                     setShowTemplates(false);
                     setBody(text);
                     setMedia(attachment);
@@ -1131,10 +1078,10 @@ export function Inbox({
                         className="composer-template-trigger"
                         aria-label="Message templates"
                         aria-expanded={showTemplates}
-                        disabled={busy || !templates.length}
+                        disabled={busy}
                         onClick={() => {
                           switchComposerMode(false);
-                          setShowTemplates(note || !showTemplates);
+                          setShowTemplates(true);
                         }}
                       >
                         <LayoutTemplate size={17} />
@@ -1178,7 +1125,6 @@ export function Inbox({
                             variant="ghost"
                             size="icon-sm"
                             aria-label="Add emoji"
-                            disabled={!!template}
                           >
                             <Smile size={17} />
                           </Button>
@@ -1256,15 +1202,11 @@ export function Inbox({
                     aria-label={note ? "Add note" : "Send reply"}
                     disabled={
                       busy ||
-                      (!note && !template && !windowOpen) ||
+                      (!note && !windowOpen) ||
                       (!note &&
                         messages.some((m) => m.state === "uncertain")) ||
-                      (!body.trim() && !media && !template) ||
-                      (!connected && !note) ||
-                      (!!template &&
-                        template.parameters.some(
-                          (_, i) => !templateValues[i]?.trim(),
-                        ))
+                      (!body.trim() && !media) ||
+                      (!connected && !note)
                     }
                     size="sm"
                   >
@@ -1276,7 +1218,6 @@ export function Inbox({
                 </div>
                 {(!connected ||
                   note ||
-                  !!template ||
                   messages.some(
                     (message) => message.state === "uncertain",
                   )) && (
@@ -1287,9 +1228,7 @@ export function Inbox({
                         ? "Only your team can see this"
                         : messages.some((m) => m.state === "uncertain")
                           ? "Resolve the earlier uncertain delivery before sending another reply."
-                          : template
-                            ? "Preview your approved template before sending."
-                            : "Free-form replies are available within 24 hours of the last customer message."}
+                          : "Free-form replies are available within 24 hours of the last customer message."}
                   </p>
                 )}
               </form>

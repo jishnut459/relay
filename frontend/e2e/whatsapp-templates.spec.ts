@@ -1,0 +1,269 @@
+﻿import { createHmac, randomUUID } from "node:crypto";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+
+test("owner reviews drafts and an agent sends an approved template after expiry", async ({
+  page,
+  browser,
+  request,
+}) => {
+  const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
+  const headers = { Origin: origin, "X-CSRF": "1" };
+  const stamp = Date.now();
+  const password = "whatsapp-template-test-password";
+  const ownerEmail = `template-owner-${stamp}@example.test`;
+  const agentEmail = `template-agent-${stamp}@example.test`;
+  async function api(
+    client: APIRequestContext,
+    path: string,
+    method = "GET",
+    data?: unknown,
+    expected?: number,
+  ) {
+    const response = await client.fetch(`/api/v1${path}`, {
+      method,
+      data,
+      headers,
+    });
+    if (expected) expect(response.status()).toBe(expected);
+    else
+      expect(
+        response.ok(),
+        `${method} ${path}: ${await response.text()}`,
+      ).toBeTruthy();
+    const text = await response.text();
+    return text ? JSON.parse(text) : undefined;
+  }
+  for (const action of ["signup", "login"]) {
+    await api(page.request, `/auth/${action}`, "POST", {
+      email: ownerEmail,
+      password,
+    });
+  }
+  const { id } = await api(page.request, "/workspaces", "POST", {
+    name: "Template acceptance",
+  });
+  const base = `/workspaces/${id}`;
+  await api(page.request, base, "PATCH", {
+    business: "Support",
+    timezone: "UTC",
+    team_done: true,
+  });
+  await api(page.request, `${base}/connection`, "PUT", { mode: "fake" });
+
+  async function openLibrary() {
+    await page
+      .getByRole("button", { name: "Workspace settings", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "WhatsApp templates", exact: true })
+      .click();
+    await expect(page.getByText("Simulated review and delivery")).toBeVisible();
+  }
+  await page.goto("/");
+  await openLibrary();
+  await page.getByRole("button", { name: "Start from scratch" }).click();
+  const editor = page.getByRole("dialog");
+  await editor.getByLabel("Template name").fill("unfinished_delivery_draft");
+  await editor.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Template draft saved.")).toBeVisible();
+  await page.reload();
+  await openLibrary();
+  await page
+    .getByRole("searchbox", { name: "Search template library" })
+    .fill("unfinished");
+  const unfinished = page
+    .getByRole("listitem")
+    .filter({ hasText: "unfinished_delivery_draft" });
+  await unfinished.getByRole("button", { name: "Edit draft" }).click();
+  await expect(editor.getByLabel("Message body")).toHaveValue("");
+  await editor.getByRole("button", { name: "Close" }).click();
+
+  await page.getByRole("button", { name: "Appointment reminder" }).click();
+  await editor
+    .getByLabel("Template name")
+    .fill("simulate_rejection_appointment");
+  await editor
+    .getByRole("button", { name: "Submit for simulated review" })
+    .click();
+  const rejected = page
+    .getByRole("listitem")
+    .filter({ hasText: "simulate_rejection_appointment" });
+  await expect(
+    rejected.getByText("Simulated rejection for review practice."),
+  ).toBeVisible();
+  await rejected.getByRole("button", { name: "Duplicate as draft" }).click();
+  await expect(editor.getByLabel("Template name")).toHaveValue(
+    "simulate_rejection_appointment_v2",
+  );
+  await expect(
+    editor.getByLabel("Fictional example for Customer name"),
+  ).toHaveValue("Sam Rivera");
+  await editor.getByLabel("Template name").fill("confirmed_appointment_prompt");
+  await editor.getByLabel("Footer (optional)").fill("Relay clinic");
+  await editor
+    .getByRole("button", { name: "Submit for simulated review" })
+    .click();
+  const approved = page
+    .getByRole("listitem")
+    .filter({ hasText: "confirmed_appointment_prompt" });
+  await expect(approved.getByText("Approved", { exact: true })).toBeVisible();
+
+  await api(page.request, `${base}/invitations`, "POST", {
+    email: agentEmail,
+    role: "agent",
+  });
+  const mailpit = process.env.MAILPIT_URL || "http://localhost:8025";
+  const listing = await (
+    await request.get(`${mailpit}/api/v1/messages`)
+  ).json();
+  const email = listing.messages.find((entry: { To: { Address: string }[] }) =>
+    entry.To.some(({ Address }) => Address === agentEmail),
+  );
+  expect(email).toBeTruthy();
+  const mail = await (
+    await request.get(`${mailpit}/api/v1/message/${email.ID}`)
+  ).json();
+  const token = /invite=([A-Za-z0-9_-]+)/.exec(mail.Text)?.[1];
+  expect(token).toBeTruthy();
+  const agentContext = await browser.newContext({ baseURL: origin });
+  try {
+    const agent = await agentContext.newPage();
+    for (const action of ["signup", "login"]) {
+      await api(agent.request, `/auth/${action}`, "POST", {
+        email: agentEmail,
+        password,
+      });
+    }
+    await api(agent.request, "/invitations/accept", "POST", { token });
+    await api(agent.request, `${base}/template-library`, "GET", undefined, 403);
+
+    // Deliver a signed, synthetic inbound event through the local simulator
+    // webhook with an old timestamp so both the browser and server see expiry.
+    const connection = await api(page.request, `${base}/connection`);
+    const phone = "919800002123";
+    const webhook = async (body: string, timestamp: number) => {
+      const data = JSON.stringify({
+        object: "whatsapp_business_account",
+        entry: [
+          {
+            changes: [
+              {
+                value: {
+                  metadata: { phone_number_id: connection.phone_id },
+                  contacts: [{ profile: { name: "Priya Rao" } }],
+                  messages: [
+                    {
+                      id: `fake.template.${randomUUID()}`,
+                      from: phone,
+                      type: "text",
+                      timestamp: String(timestamp),
+                      text: { body },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      });
+      const signature = createHmac("sha256", "local-webhook-test-secret")
+        .update(data)
+        .digest("hex");
+      const apiOrigin = process.env.E2E_API_URL || "http://localhost:8080";
+      const response = await request.post(`${apiOrigin}/webhooks/meta`, {
+        data,
+        headers: {
+          "Content-Type": "application/json",
+          "X-Hub-Signature-256": `sha256=${signature}`,
+        },
+      });
+      expect(response.ok()).toBeTruthy();
+    };
+    const now = () => Math.floor(Date.now() / 1000);
+    await webhook("Please confirm my appointment", now() - 25 * 3600);
+    await expect
+      .poll(
+        async () => (await api(agent.request, `${base}/conversations`)).length,
+      )
+      .toBe(1);
+    const [conversation] = await api(agent.request, `${base}/conversations`);
+    await api(
+      agent.request,
+      `${base}/conversations/${conversation.id}/messages`,
+      "POST",
+      {
+        body: "Free-form message outside the window",
+        client_key: randomUUID(),
+      },
+      409,
+    );
+
+    await agent.goto("/");
+    await agent.getByRole("button", { name: /Priya Rao/ }).click();
+    await agent
+      .getByLabel("Reply message")
+      .fill("My unfinished free-form reply");
+    await agent.getByRole("button", { name: "Choose a template" }).click();
+    const picker = agent.getByRole("dialog", { name: "Choose a template" });
+    const search = picker.getByRole("searchbox", {
+      name: "Search approved templates",
+    });
+    await search.fill("order update");
+    await expect(
+      picker.getByRole("button", { name: /order_update.*en_US/ }),
+    ).toBeVisible();
+    await expect(
+      picker.getByRole("button", { name: /order_update.*en_GB/ }),
+    ).toBeVisible();
+    await search.fill("need to reschedule");
+    await expect(
+      picker.getByRole("button", { name: /confirmed_appointment_prompt/ }),
+    ).toBeVisible();
+    await search.press("ArrowDown");
+    await agent.keyboard.press("Enter");
+    await expect(
+      picker.getByRole("heading", { name: "confirmed_appointment_prompt" }),
+    ).toBeFocused();
+    const send = picker.getByRole("button", { name: "Send template" });
+    await expect(send).toBeDisabled();
+    await picker.getByRole("button", { name: "Use contact name" }).click();
+    await expect(picker.getByLabel("Customer name")).toHaveValue("Priya Rao");
+    await picker.getByLabel("Customer name").fill("Priya");
+    await picker.getByLabel("Appointment date").fill("Friday at noon");
+    await expect(picker.getByLabel("Message preview")).toContainText(
+      "Hi Priya, this is a reminder about your appointment on Friday at noon.",
+    );
+    await expect(picker.getByLabel("Message preview")).toContainText(
+      "Relay clinic",
+    );
+    await expect(picker.getByText("Sam Rivera")).toHaveCount(0);
+    await agent.keyboard.press("Escape");
+    await expect(agent.getByLabel("Reply message")).toHaveValue(
+      "My unfinished free-form reply",
+    );
+    await agent.setViewportSize({ width: 390, height: 700 });
+    await agent.getByRole("button", { name: "Choose a template" }).click();
+    await expect(picker.getByLabel("Appointment date")).toHaveValue(
+      "Friday at noon",
+    );
+    await expect(picker.getByText("Simulated delivery")).toBeVisible();
+    await expect(send).toBeInViewport();
+    await send.click();
+    const message = agent
+      .locator(".bubble")
+      .filter({ hasText: "Friday at noon" });
+    await expect(message.getByText("read", { exact: true })).toBeVisible();
+    await expect(
+      agent.getByRole("button", { name: "Send reply", exact: true }),
+    ).toBeDisabled();
+    await webhook("Thanks for confirming", now());
+    await expect(
+      agent.getByRole("button", { name: "Send reply", exact: true }),
+    ).toBeEnabled();
+    await expect(agent.getByLabel("Reply message")).toHaveValue(
+      "My unfinished free-form reply",
+    );
+  } finally {
+    await agentContext.close();
+  }
+});

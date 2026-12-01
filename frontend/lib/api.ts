@@ -96,6 +96,7 @@ export type Message = {
   media_id: string | null;
   media_state: "" | "pending" | "ready" | "failed" | "unsupported";
   media_failure: string;
+  simulated_template?: boolean;
   created_at: string;
 };
 export type Template = {
@@ -104,4 +105,8 @@ export type Template = {
   body: string;
   footer: string;
   parameters: string[];
+  parameter_format: "NAMED" | "POSITIONAL";
+  category: string;
+  version: string;
+  simulated: boolean;
 };

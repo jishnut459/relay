@@ -197,11 +197,9 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
     .getByRole("button", { name: "Message templates", exact: true })
     .click();
   await expect(
-    page.getByRole("combobox", { name: "Approved template", exact: true }),
+    page.getByRole("searchbox", { name: "Search approved templates" }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Message templates", exact: true })
-    .click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await expect(page.locator(".composer-hint")).toHaveCount(0);
   await expect(page.locator(".composer-actions svg")).toHaveCount(5);
   await expect(

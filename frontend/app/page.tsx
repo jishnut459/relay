@@ -63,6 +63,7 @@ import { AgentPerformance } from "@/components/agent-performance";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { MetaPreparation } from "@/components/meta-preparation";
 import { InboxDialogContent } from "@/components/inbox-dialog";
+import { WhatsAppTemplateLibrary } from "@/components/whatsapp-template-library";
 
 type Run = (fn: () => Promise<void>) => Promise<void>;
 function notifySessionChange() {
@@ -319,9 +320,11 @@ export default function Home() {
           <Tooltip content="Workspace settings" side="right">
             <Button
               variant="ghost"
-              className={`nav-item ${view === "settings" ? "active" : ""}`}
+              className={`nav-item ${view === "settings" || view === "templates" ? "active" : ""}`}
               aria-label="Workspace settings"
-              aria-current={view === "settings" ? "page" : undefined}
+              aria-current={
+                view === "settings" || view === "templates" ? "page" : undefined
+              }
               onClick={() => navigate("settings")}
             >
               <Settings size={17} /> <span>Workspace settings</span>
@@ -348,19 +351,23 @@ export default function Home() {
                           ? "Automations"
                           : view === "users"
                             ? "User Management"
-                            : "Your workspace"}
+                            : view === "templates"
+                              ? "WhatsApp templates"
+                              : "Your workspace"}
                 </h1>
-                <p className="mt-2 text-base text-muted-foreground">
-                  {view === "inbox"
-                    ? "Every conversation. One connected team."
-                    : view === "campaigns"
-                      ? "Reach your customers with messages that matter."
-                      : view === "contacts"
-                        ? "A home for your customer relationships."
-                        : view === "automation"
-                          ? "Automated replies and workflow tools are planned for a future release."
-                          : "Set up your business, invite teammates and connect WhatsApp."}
-                </p>
+                {view !== "templates" && (
+                  <p className="mt-2 text-base text-muted-foreground">
+                    {view === "inbox"
+                      ? "Every conversation. One connected team."
+                      : view === "campaigns"
+                        ? "Reach your customers with messages that matter."
+                        : view === "contacts"
+                          ? "A home for your customer relationships."
+                          : view === "automation"
+                            ? "Automated replies and workflow tools are planned for a future release."
+                            : "Set up your business, invite teammates and connect WhatsApp."}
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -512,7 +519,13 @@ export default function Home() {
                 await loadWorkspaces();
               }}
             />
-          ) : view === "settings" ? (
+          ) : view === "templates" && workspace.role !== "agent" ? (
+            <WhatsAppTemplateLibrary
+              key={wid}
+              base={base}
+              onBack={() => navigate("settings")}
+            />
+          ) : view === "settings" || view === "templates" ? (
             <>
               {workspace.role !== "agent" && (
                 <Button className="mb-5" onClick={() => navigate("setup")}>
@@ -522,6 +535,7 @@ export default function Home() {
               <WorkspaceSettings
                 key={wid}
                 onUsers={() => setView("users")}
+                onTemplates={() => navigate("templates")}
                 userId={user.id}
                 workspace={workspace}
                 connection={connection}
@@ -1030,6 +1044,7 @@ function FakeMessage({
 
 function WorkspaceSettings({
   onUsers,
+  onTemplates,
   workspace,
   connection,
   members,
@@ -1040,6 +1055,7 @@ function WorkspaceSettings({
   userId,
 }: {
   onUsers: () => void;
+  onTemplates: () => void;
   userId: string;
   workspace: Workspace;
   connection: Connection | null;
@@ -1070,6 +1086,21 @@ function WorkspaceSettings({
   return (
     <div className="workspace-settings grid xl:grid-cols-2 gap-6 max-w-6xl">
       <BusinessProfile workspace={workspace} base={base} refresh={refresh} />
+      {admin && (
+        <Card>
+          <CardHeader>
+            <CardTitle>WhatsApp templates</CardTitle>
+            <CardDescription>
+              Create drafts, submit them to Meta and track review.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button variant="outline" onClick={onTemplates}>
+              WhatsApp templates
+            </Button>
+          </CardContent>
+        </Card>
+      )}
       <Card>
         <CardHeader>
           <div className="flex gap-3 items-center">
