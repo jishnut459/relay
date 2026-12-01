@@ -79,6 +79,19 @@ Missing/unknown variables produce an error; edit the saved response before using
 The separate **Message templates** icon opens Meta-approved templates, which remain
 required outside the 24-hour customer-service window. Quick replies use the existing
 send path and cannot bypass connection, window or uncertain-delivery restrictions.
+After the window expires, **Choose a template** opens the searchable inbox picker.
+Search by template name or message text, choose a language variant, provide the
+required values, and review the whole message before sending. **Use contact name**
+fills a matching named field with a saved contact name that the agent can edit.
+Closing the picker preserves its inputs and the free-form draft separately for
+the current conversation. A new customer message reopens free-form replies.
+
+Owners and admins manage templates under **Workspace settings → WhatsApp templates**.
+Choose a starter or start from scratch, save an incomplete draft, and fill in
+fictional examples before submitting. The simulator labels review and delivery
+and approves drafts immediately. Use a name beginning with
+`simulate_rejection_` to practice correcting a rejection with **Duplicate as draft**.
+See [WhatsApp template API, acceptance and rollback](whatsapp-templates.md).
 The moon icon switches between reply and note;
 private-note mode stays yellow and shows a team-only reminder.
 The selected chat has a soft full-row highlight. Unread chats show a green

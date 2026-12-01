@@ -151,3 +151,7 @@ confirmation has its own `confirmed` state and never fabricates a Meta receipt.
 Resolution does not send anything. If the teammate is mistaken, a later new reply
 can still duplicate the original. Matching delayed callbacks may reconcile the
 original after manual resolution. Inspect both records before further action.
+
+## WhatsApp template management acceptance
+
+The follow-on WhatsApp template work is tracked in [#123](https://github.com/jishnut459/whatsapp-saas/issues/123), after live onboarding acceptance in [#111](https://github.com/jishnut459/whatsapp-saas/issues/111). The connected Meta account needs `whatsapp_business_management` and access to manage templates on the selected WABA. Continue using `whatsapp_business_messaging` for delivery. Use the isolated live environment and an authorized test recipient for the [template acceptance walkthrough](whatsapp-templates.md#live-meta-acceptance).

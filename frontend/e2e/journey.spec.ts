@@ -368,12 +368,14 @@ test("order update template values preview and delivery", async ({ page }) => {
   await page
     .getByRole("button", { name: "Message templates", exact: true })
     .click();
-  await page.getByRole("combobox", { name: "Approved template" }).click();
-  await page.getByRole("option", { name: /^order_update \(en_US\)/ }).click();
-  await expect(page.getByRole("button", { name: "Send reply" })).toBeDisabled();
+  const picker = page.getByRole("dialog", { name: "Choose a template" });
+  await picker.getByRole("button", { name: /order_update.*en_US/ }).click();
+  await expect(
+    picker.getByRole("button", { name: "Send template" }),
+  ).toBeDisabled();
   await page.getByLabel("Template value 1").fill("Aarav");
   await page.getByLabel("Template value 2").fill("ORD-1001");
-  await expect(page.getByLabel("Reply message")).toHaveValue(
+  await expect(picker.getByLabel("Message preview")).toContainText(
     "Hi Aarav, your order ORD-1001 is on its way.",
   );
   await page.screenshot({
@@ -394,7 +396,7 @@ test("order update template values preview and delivery", async ({ page }) => {
     fullPage: true,
     animations: "disabled",
   });
-  await page.getByRole("button", { name: "Send reply" }).click();
+  await picker.getByRole("button", { name: "Send template" }).click();
   const bubble = page
     .locator(".bubble")
     .filter({ hasText: "Hi Aarav, your order ORD-1001 is on its way." });

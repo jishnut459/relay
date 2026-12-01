@@ -538,12 +538,15 @@ func envelop(v any) []byte {
 	return b
 }
 
-type providerError struct{ status int }
+type providerError struct{ status, code int }
 type sendPolicyError string
 
 func (e sendPolicyError) Error() string { return string(e) }
 
 func (e providerError) Error() string { return fmt.Sprintf("Meta returned HTTP %d", e.status) }
+func (e providerError) permissions() bool {
+	return e.status == 401 || e.status == 403 || e.code == 10 || e.code == 190 || e.code >= 200 && e.code <= 299
+}
 func (s *Server) graph(ctx context.Context, method, path, token string, body []byte, ct string, out any) error {
 	if s.Local {
 		return sendPolicyError("Meta requests are disabled in local simulation mode")
@@ -571,8 +574,9 @@ func (s *Server) graph(ctx context.Context, method, path, token string, body []b
 	}
 	defer res.Body.Close()
 	if res.StatusCode >= 300 {
-		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<20))
-		return providerError{res.StatusCode}
+		var detail struct{ Error struct{ Code int } }
+		_ = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&detail)
+		return providerError{status: res.StatusCode, code: detail.Error.Code}
 	}
 	return json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(out)
 }
@@ -581,10 +585,10 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 	var body, phoneID, recipient, mode, status, conversation, state string
 	var secret []byte
 	var mediaID *string
-	var template, language string
+	var template, language, version, waba, queuedMode, queuedPhone string
 	var valuesJSON []byte
 	var last *time.Time
-	e := s.Pool.QueryRow(ctx, `SELECT m.body,m.media_id,m.state,m.conversation_id,c.phone_id,c.mode,c.secret,c.status,p.phone,m.template_name,m.template_language,cv.last_inbound,m.template_values FROM messages m JOIN conversations cv ON cv.workspace_id=m.workspace_id AND cv.id=m.conversation_id JOIN contacts p ON p.workspace_id=cv.workspace_id AND p.id=cv.contact_id JOIN connections c ON c.workspace_id=m.workspace_id WHERE m.workspace_id=$1 AND m.id=$2`, j.Args.Workspace, j.Args.Message).Scan(&body, &mediaID, &state, &conversation, &phoneID, &mode, &secret, &status, &recipient, &template, &language, &last, &valuesJSON)
+	e := s.Pool.QueryRow(ctx, `SELECT m.body,m.media_id,m.state,m.conversation_id,c.phone_id,c.mode,c.secret,c.status,p.phone,m.template_name,m.template_language,cv.last_inbound,m.template_values,c.waba_id,m.template_version,m.connection_mode,m.connection_phone_id FROM messages m JOIN conversations cv ON cv.workspace_id=m.workspace_id AND cv.id=m.conversation_id JOIN contacts p ON p.workspace_id=cv.workspace_id AND p.id=cv.contact_id JOIN connections c ON c.workspace_id=m.workspace_id WHERE m.workspace_id=$1 AND m.id=$2`, j.Args.Workspace, j.Args.Message).Scan(&body, &mediaID, &state, &conversation, &phoneID, &mode, &secret, &status, &recipient, &template, &language, &last, &valuesJSON, &waba, &version, &queuedMode, &queuedPhone)
 	if e != nil {
 		return e
 	}
@@ -603,34 +607,23 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 	}
 	var providerID string
 	var values []string
-	if template != "" && status == "connected" {
-		if json.Unmarshal(valuesJSON, &values) != nil {
-			e = sendPolicyError("Saved template values are invalid. Send a new reply.")
+	var definition Template
+	if template != "" {
+		if status != "connected" || (queuedMode != "" && queuedMode != mode) || (queuedPhone != "" && queuedPhone != phoneID) {
+			e = templateChanged
 		} else {
-			var templates []Template
-			templates, e = s.approvedTemplates(ctx, j.Args.Workspace)
-			if e == nil {
-				valid := false
-				for _, t := range templates {
-					if t.Name == template && t.Language == language {
-						rendered, err := t.render(values)
-						valid = err == nil && rendered == body
-					}
-				}
-				if !valid {
-					e = sendPolicyError("Template changed or is no longer approved. Refresh templates and send a new reply.")
-				}
-			}
+			account := templateAccount{Mode: mode, WABA: waba, Phone: phoneID, Secret: secret}
+			definition, values, e = s.validateQueuedTemplate(ctx, j.Args.Workspace, account, template, language, version, body, valuesJSON)
 		}
 	}
 	if e != nil {
 		// Preserve validation errors for the common terminal/retry path below.
 	} else if status != "connected" || (template == "" && (last == nil || time.Since(*last) > 24*time.Hour)) {
-		e = providerError{409}
+		e = providerError{status: 409}
 	} else if mode == "fake" && s.Local {
 		if strings.Contains(body, "[uncertain]") {
 			var started bool
-			started, e = s.beginSend(ctx, j.Args, conversation, phoneID, secret)
+			started, e = s.beginSend(ctx, j.Args, conversation, phoneID, waba, secret)
 			if e == nil && !started {
 				return nil
 			}
@@ -638,10 +631,17 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 				e = uncertainSendError{}
 			}
 		} else if strings.Contains(body, "[fail]") {
-			e = providerError{400}
+			e = providerError{status: 400}
 		} else if strings.Contains(body, "[retry]") && j.Attempt == 1 {
-			e = providerError{503}
+			e = providerError{status: 503}
 		} else {
+			if template != "" {
+				var started bool
+				started, e = s.beginSend(ctx, j.Args, conversation, phoneID, waba, secret)
+				if e == nil && !started {
+					return nil
+				}
+			}
 			providerID = "fake.out." + j.Args.Message
 		}
 	} else if mode == "live" {
@@ -650,7 +650,7 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 		if e == nil {
 			payload := map[string]any{"messaging_product": "whatsapp", "to": recipient, "type": "text", "text": map[string]string{"body": body}}
 			if template != "" {
-				payload = map[string]any{"messaging_product": "whatsapp", "to": recipient, "type": "template", "template": templatePayload(template, language, values)}
+				payload = map[string]any{"messaging_product": "whatsapp", "to": recipient, "type": "template", "template": definition.payload(values)}
 			}
 			if mediaID != nil {
 				var ct string
@@ -687,7 +687,7 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 					} `json:"messages"`
 				}
 				var started bool
-				started, e = s.beginSend(ctx, j.Args, conversation, phoneID, secret)
+				started, e = s.beginSend(ctx, j.Args, conversation, phoneID, waba, secret)
 				if e == nil && !started {
 					return nil
 				}
@@ -710,7 +710,7 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 			}
 		}
 	} else {
-		e = providerError{400}
+		e = providerError{status: 400}
 	}
 	if e != nil {
 		var unknown uncertainSendError

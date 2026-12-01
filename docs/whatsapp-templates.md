@@ -1,0 +1,45 @@
+# WhatsApp message templates
+
+[Issue #123](https://github.com/jishnut459/whatsapp-saas/issues/123) tracks this follow-on to [live onboarding acceptance #111](https://github.com/jishnut459/whatsapp-saas/issues/111).
+
+Owners and administrators can save incomplete drafts from **Workspace settings → WhatsApp templates**. Submission currently creates Utility templates with a text body, optional text footer and fictional examples for any variables. The library shows Meta’s assigned category, review status and available rejection reason. Existing approved text templates from WhatsApp Manager are available in the inbox, including the previously supported positional definitions. The library explains which other formats the inbox cannot send.
+
+## API
+
+All routes below are scoped to `/api/v1/workspaces/{workspace}`. The full contract is in [OpenAPI](openapi.yaml).
+
+| Method and path | Behavior |
+| --- | --- |
+| `GET /template-library` | Owner/admin refresh. Reads the connected WABA catalog through all pages. Includes saved drafts even when the catalog is unavailable. Check `catalog_error` and `connected` before interpreting an empty result. |
+| `POST /template-drafts` | Owner/admin creates an incomplete draft and receives its ID and revision. |
+| `PUT /template-drafts/{draft}` | Owner/admin replaces an editable draft with its current revision. A stale revision or an active submission returns 409. |
+| `POST /template-drafts/{draft}/submit` | Owner/admin validates and submits a saved revision. A 204 means Meta acknowledged the submission or it was reconciled. Read the library for the actual review outcome. |
+| `GET /templates` | Workspace members receive approved, sendable definitions and their versions. Examples remain in the management library. |
+| `POST /conversations/{conversation}/messages` | Queue the chosen name, language and `template_version`, with `template_named_values` keyed by name or ordered `template_values` for positional fields. Existing positional callers can omit the version. The server renders the body and checks conversation access and the selected definition. |
+
+The outbox checks the current account, approval and definition before dispatch. A changed or revoked template leaves a failed message in the timeline and prompts the agent to reopen the picker. A provider send with an uncertain outcome uses the existing delivery reconciliation workflow.
+
+A submission intent is stored before the external POST. An interrupted attempt is reconciled using the original WABA, name, language and complete definition, including examples. An occupied name and language with a different definition requires review in WhatsApp Manager. When the catalog is successfully read and the name and language are absent after two minutes, the owner can explicitly check again and retry. You can continue editing local drafts during a connection or permission failure.
+
+No new environment variables are required. The connected token needs `whatsapp_business_management` for the catalog and template submission, and `whatsapp_business_messaging` for sends. [Meta Message Templates API](https://developers.facebook.com/documentation/business-messaging/whatsapp/reference/whatsapp-business-account/message-template-api)
+
+## Migration and rollback
+
+Migration `000117_whatsapp_templates` adds workspace-owned draft and submission-attempt tables plus a message version column. Existing queued positional rows retain their array values and are checked against their rendered body at dispatch. New named sends use a JSON object keyed by parameter name.
+
+Before rollback, stop all API processes and workers and back up PostgreSQL. The down migration marks queued and retrying named sends as failed so agents can see what needs a new reply. Leave sending and uncertain messages in the existing reconciliation workflow and verify delivery before sending a replacement. The down migration removes local drafts, attempts, and template version fingerprints. Meta retains templates already submitted to its account. Roll back the migration, deploy the previous application, and restart the API and workers.
+
+## Simulator acceptance
+
+Use [the local simulator](local-mvp.md) and run `npm run test:e2e -- e2e/whatsapp-templates.spec.ts` against its Compose stack. The journey creates and reloads an incomplete draft, duplicates a simulated rejection and approves the corrected draft. A separate agent then previews and sends the approved template after an actual synthetic 25-hour-old inbound event. The next inbound event reopens the free-form composer. The browser journey checks keyboard selection, mobile send, saved contact name, and independent reply drafts. Use `E2E_URL`, `E2E_API_URL`, and `MAILPIT_URL` when the local ports differ from the Compose defaults.
+
+## Live Meta acceptance
+
+Status is pending. Use a build from #123 only after the #111 live onboarding evidence and with an authorized Meta business account and test recipient.
+
+1. Save and reload an incomplete Utility draft. Add a complete definition and fictional examples, submit, and record the resulting Meta status and category. Verify an approved result and the rejection reason for a rejected fixture if available.
+2. Create a second text template directly in the same WABA’s WhatsApp Manager. Refresh Relay’s library and verify that the external template and its language appear when approved.
+3. Open an existing test conversation whose last inbound message is more than 24 hours old. Confirm the free-form send is blocked, choose the approved template, preview the exact text and send it.
+4. Verify the message on the separate test phone and a corresponding delivery event in Relay. Record date, build, API version, outcomes and blockers with credentials, recipient IDs and customer content removed.
+
+Record live evidence independently from simulator results and leave #123 open while required acceptance remains pending.

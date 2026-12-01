@@ -311,21 +311,24 @@ test("expired replies guide template use and mobile actions remain accessible", 
   await expect(page.getByRole("status")).toContainText(
     "reply window has expired",
   );
-  await page.getByRole("button", { name: "Choose template" }).click();
-  await page.getByRole("combobox", { name: "Approved template" }).click();
-  await page.getByRole("option", { name: /order_update/ }).click();
-  await page.getByLabel("Template value 1", { exact: true }).fill("Customer");
-  await page.getByLabel("Template value 2", { exact: true }).fill("Order 123");
+  await page.getByRole("button", { name: "Choose a template" }).click();
+  const picker = page.getByRole("dialog", { name: "Choose a template" });
+  await picker.getByRole("button", { name: /order_update.*en_US/ }).click();
+  await picker.getByLabel("Template value 1", { exact: true }).fill("Customer");
+  await picker
+    .getByLabel("Template value 2", { exact: true })
+    .fill("Order 123");
   await expect(
-    page.getByRole("button", { name: "Send reply", exact: true }),
+    picker.getByRole("button", { name: "Send template" }),
   ).toBeEnabled();
+  await picker.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByLabel("Reply message", { exact: true })).toHaveValue(
+    "Free-form draft",
+  );
   const templates = page.getByRole("button", {
     name: "Message templates",
     exact: true,
   });
-  await templates.click();
-  const picker = page.getByRole("combobox", { name: "Approved template" });
-  await expect(picker).toHaveCount(0);
   await page.getByRole("button", { name: "Private note", exact: true }).click();
   await page
     .getByLabel("Private note", { exact: true })
@@ -334,15 +337,17 @@ test("expired replies guide template use and mobile actions remain accessible", 
     page.getByRole("button", { name: "Add note", exact: true }),
   ).toBeEnabled();
   await templates.click();
-  await expect(picker).toBeVisible();
   await expect(
-    page.getByLabel("Template value 1", { exact: true }),
+    picker.getByLabel("Template value 1", { exact: true }),
   ).toHaveValue("Customer");
+  await picker.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Private note", exact: true }).click();
   await expect(page.getByLabel("Private note", { exact: true })).toHaveValue(
     "Team-only update",
   );
   await templates.click();
+  await expect(picker).toBeVisible();
+  await picker.getByRole("button", { name: "Close" }).click();
   for (const [width, height] of [
     [844, 390],
     [390, 844],

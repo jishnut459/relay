@@ -140,7 +140,7 @@ func TestUncertainSendRecovery(t *testing.T) {
 		current := queue("recovery-" + testCase)
 		before := posts
 		if testCase == "crash" {
-			if started, err := s.beginSend(ctx, current.Args, conversation, "123", secret); err != nil || !started {
+			if started, err := s.beginSend(ctx, current.Args, conversation, "123", "", secret); err != nil || !started {
 				t.Fatal(err)
 			}
 		}

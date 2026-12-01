@@ -16,7 +16,7 @@ func (uncertainSendError) Error() string {
 
 // Commit intent before the external message POST. A reclaimed job that finds
 // sending must reconcile instead of repeating a potentially accepted request.
-func (s *Server) beginSend(ctx context.Context, args SendArgs, conversation, phone string, secret []byte) (bool, error) {
+func (s *Server) beginSend(ctx context.Context, args SendArgs, conversation, phone, waba string, secret []byte) (bool, error) {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return false, err
@@ -29,7 +29,7 @@ func (s *Server) beginSend(ctx context.Context, args SendArgs, conversation, pho
 		return false, err
 	}
 	var valid bool
-	if err = tx.QueryRow(ctx, `SELECT status='connected' AND phone_id=$2 AND secret=$3 FROM connections WHERE workspace_id=$1 FOR SHARE`, args.Workspace, phone, secret).Scan(&valid); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT status='connected' AND phone_id=$2 AND waba_id=$3 AND secret=$4 FROM connections WHERE workspace_id=$1 FOR SHARE`, args.Workspace, phone, waba, secret).Scan(&valid); err != nil {
 		return false, err
 	}
 	if !valid {
