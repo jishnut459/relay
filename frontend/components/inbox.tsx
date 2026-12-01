@@ -374,6 +374,27 @@ export function Inbox({
       }
       await Promise.all([load(), loadSelected(), loadMessages()]);
     });
+  function switchComposerMode(nextNote: boolean) {
+    if (nextNote === note) return;
+
+    modeDrafts.current[note ? "note" : "reply"] = {
+      body,
+      media,
+      template,
+      values: templateValues,
+      showTemplates,
+    };
+    const saved = modeDrafts.current[nextNote ? "note" : "reply"];
+    setNote(nextNote);
+    setTemplate(saved?.template ?? null);
+    setTemplateValues(saved?.values ?? []);
+    setShowTemplates(saved?.showTemplates ?? false);
+    setBody(saved?.body ?? "");
+    setMedia(saved?.media ?? "");
+    setEmojiOpen(false);
+    setQuickRepliesOpen(false);
+  }
+
   const tagEditor = (
     <form
       className="tag-editor flex gap-2 mt-4"
@@ -1093,8 +1114,11 @@ export function Inbox({
                         size="icon-sm"
                         aria-label="Quick replies"
                         aria-expanded={quickRepliesOpen}
-                        disabled={note}
-                        onClick={() => setQuickRepliesOpen(true)}
+                        disabled={busy}
+                        onClick={() => {
+                          switchComposerMode(false);
+                          setQuickRepliesOpen(true);
+                        }}
                       >
                         <Zap size={17} />
                       </Button>
@@ -1107,8 +1131,11 @@ export function Inbox({
                         className="composer-template-trigger"
                         aria-label="Message templates"
                         aria-expanded={showTemplates}
-                        disabled={note || !templates.length}
-                        onClick={() => setShowTemplates((visible) => !visible)}
+                        disabled={busy || !templates.length}
+                        onClick={() => {
+                          switchComposerMode(false);
+                          setShowTemplates(note || !showTemplates);
+                        }}
                       >
                         <LayoutTemplate size={17} />
                       </Button>
@@ -1218,25 +1245,7 @@ export function Inbox({
                         aria-label={note ? "Reply" : "Private note"}
                         aria-pressed={note}
                         disabled={busy}
-                        onClick={() => {
-                          modeDrafts.current[note ? "note" : "reply"] = {
-                            body,
-                            media,
-                            template,
-                            values: templateValues,
-                            showTemplates,
-                          };
-                          const saved =
-                            modeDrafts.current[note ? "reply" : "note"];
-                          setNote(!note);
-                          setTemplate(saved?.template || null);
-                          setTemplateValues(saved?.values || []);
-                          setShowTemplates(saved?.showTemplates || false);
-                          setBody(saved?.body || "");
-                          setMedia(saved?.media || "");
-                          setEmojiOpen(false);
-                          setQuickRepliesOpen(false);
-                        }}
+                        onClick={() => switchComposerMode(!note)}
                       >
                         <StickyNote size={17} aria-hidden="true" />
                       </Button>

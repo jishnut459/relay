@@ -202,7 +202,11 @@ test("inbox dialogs fit short screens, keep actions visible and retain drafts", 
   await page
     .getByLabel("Private note", { exact: true })
     .fill("My separate private note");
-  await page.getByRole("button", { name: "Reply", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Quick replies", exact: true })
+    .click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(reply).toHaveValue("My unsent customer reply");
   await page.getByRole("button", { name: "Private note", exact: true }).click();
   await expect(page.getByLabel("Private note", { exact: true })).toHaveValue(
@@ -315,6 +319,13 @@ test("expired replies guide template use and mobile actions remain accessible", 
   await expect(
     page.getByRole("button", { name: "Send reply", exact: true }),
   ).toBeEnabled();
+  const templates = page.getByRole("button", {
+    name: "Message templates",
+    exact: true,
+  });
+  await templates.click();
+  const picker = page.getByRole("combobox", { name: "Approved template" });
+  await expect(picker).toHaveCount(0);
   await page.getByRole("button", { name: "Private note", exact: true }).click();
   await page
     .getByLabel("Private note", { exact: true })
@@ -322,10 +333,16 @@ test("expired replies guide template use and mobile actions remain accessible", 
   await expect(
     page.getByRole("button", { name: "Add note", exact: true }),
   ).toBeEnabled();
-  await page.getByRole("button", { name: "Reply", exact: true }).click();
+  await templates.click();
+  await expect(picker).toBeVisible();
   await expect(
     page.getByLabel("Template value 1", { exact: true }),
   ).toHaveValue("Customer");
+  await page.getByRole("button", { name: "Private note", exact: true }).click();
+  await expect(page.getByLabel("Private note", { exact: true })).toHaveValue(
+    "Team-only update",
+  );
+  await templates.click();
   for (const [width, height] of [
     [844, 390],
     [390, 844],
