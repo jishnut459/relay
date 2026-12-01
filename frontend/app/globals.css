@@ -1759,6 +1759,7 @@
   a,
   input,
   select,
+  summary,
   textarea,
   [contenteditable],
   [tabindex]:not([tabindex="-1"])
@@ -1800,6 +1801,7 @@
     a,
     input,
     select,
+    summary,
     textarea,
     [contenteditable],
     [tabindex]:not([tabindex="-1"])
