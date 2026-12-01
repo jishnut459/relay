@@ -15,6 +15,7 @@ for (const order of ["code first", "assets first"] as const) {
     let code = false;
     let assets = false;
     let failedRegistration = false;
+    let registrationPending = true;
     let connected = false;
 
     await context.route("https://connect.facebook.net/en_US/sdk.js", (route) =>
@@ -141,6 +142,14 @@ for (const order of ["code first", "assets first"] as const) {
           });
         }
         expect(route.request().postDataJSON()).toEqual({ pin: "" });
+        if (registrationPending) {
+          registrationPending = false;
+          attempt.state = "retry_registration";
+          return route.fulfill({
+            status: 409,
+            json: { detail: "Meta still reports the phone as unregistered." },
+          });
+        }
         attempt.state = "connected";
         connected = true;
         return route.fulfill({ json: attempt });
@@ -232,6 +241,12 @@ for (const order of ["code first", "assets first"] as const) {
     ).toContainText("Meta has not confirmed setup");
     await page.reload();
     await openSetup();
+    await page
+      .getByRole("button", { name: "Check registration", exact: true })
+      .click();
+    await expect(
+      page.getByLabel("Six-digit WhatsApp verification PIN"),
+    ).toBeVisible();
     await page
       .getByRole("button", { name: "Check registration", exact: true })
       .click();

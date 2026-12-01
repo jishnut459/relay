@@ -4813,6 +4813,7 @@
               "exchanging",
               "pending",
               "registering",
+              "retry_registration",
               "registered",
               "connected",
               "cancelled",

@@ -88,7 +88,7 @@ func (s *Server) startSignup(w http.ResponseWriter, r *http.Request, a actor) {
 		SET id=gen_random_uuid(),created_at=now(),expires_at=now()+interval '30 minutes',
 		    state='waiting',waba_id='',phone_id='',secret=NULL
 		WHERE embedded_signup_attempts.expires_at <= now()
-		   OR embedded_signup_attempts.state NOT IN ('registering','registered')
+		   OR embedded_signup_attempts.state NOT IN ('registering','retry_registration','registered')
 		RETURNING `+signupColumns, a.Workspace, a.ID, a.SessionID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		problem(w, 409, "Check the previous phone registration before starting again.")
@@ -188,7 +188,7 @@ func (s *Server) signupReturn(w http.ResponseWriter, r *http.Request, a actor) {
 		return
 	}
 	switch attempt.State {
-	case "connected", "registered", "registering", "cancelled", "restart":
+	case "connected", "registered", "registering", "retry_registration", "cancelled", "restart":
 		respond(w, 200, attempt.public())
 		return
 	case "exchanging":
@@ -309,7 +309,7 @@ func (s *Server) completeSignup(w http.ResponseWriter, r *http.Request, a actor)
 	case "connected":
 		respond(w, 200, attempt.public())
 		return
-	case "pending", "registering", "registered":
+	case "pending", "registering", "retry_registration", "registered":
 		if attempt.phone == "" {
 			problem(w, 409, "Meta did not return the account and phone. Finish the popup or start again.")
 			return

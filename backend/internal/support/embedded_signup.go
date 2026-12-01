@@ -220,13 +220,17 @@ func (s *Server) finishSignupProvider(w http.ResponseWriter, ctx context.Context
 		if a.State == "registering" {
 			// A negative status may reflect propagation delay. Require an
 			// explicit new PIN submission after this read, never a blind replay.
-			if pin == "" && fail(w, setSignupState(ctx, db, a, "pending")) {
+			if pin == "" && fail(w, setSignupState(ctx, db, a, "retry_registration")) {
 				return false
 			}
 			problem(w, 409, "Meta has not confirmed the previous registration. Check WhatsApp Manager, then re-enter your PIN to retry if the number is still unregistered.")
 			return false
 		}
 		if pin == "" {
+			if a.State == "retry_registration" {
+				problem(w, 409, "Meta still reports the phone as unregistered. Check WhatsApp Manager before re-entering your PIN.")
+				return false
+			}
 			problem(w, 400, "Enter your six-digit PIN to register the phone.")
 			return false
 		}
@@ -239,13 +243,14 @@ func (s *Server) finishSignupProvider(w http.ResponseWriter, ctx context.Context
 		return false
 	}
 	if status != "CONNECTED" {
+		previous := a.State
 		if fail(w, setSignupState(ctx, db, a, "registering")) {
 			return false
 		}
 		if err = s.registerSignupPhone(ctx, a.phone, token, pin); err != nil {
 			var rejection providerError
 			if errors.As(err, &rejection) && rejection.status >= 400 && rejection.status < 500 && rejection.status != 408 && rejection.code != 133016 && !rejection.permissions() {
-				if !fail(w, setSignupState(ctx, db, a, "pending")) {
+				if !fail(w, setSignupState(ctx, db, a, previous)) {
 					problem(w, 422, "Meta declined registration. Check your PIN and number in WhatsApp Manager, then try again.")
 				}
 			} else {

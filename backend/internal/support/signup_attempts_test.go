@@ -27,6 +27,7 @@ func TestEmbeddedSignupAttemptsAndRecovery(t *testing.T) {
 	var mu sync.Mutex
 	exchanges, subscriptions, registrations := 0, 0, 0
 	subscribed, registered := false, false
+	firstRegistrationCheck := true
 	s.HTTPClient = &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -62,7 +63,11 @@ func TestEmbeddedSignupAttemptsAndRecovery(t *testing.T) {
 		case "GET /v24.0/301":
 			reply = `{"id":"301","status":"PENDING","platform_type":"NOT_APPLICABLE"}`
 			if registered {
-				reply = `{"id":"301","status":"CONNECTED","platform_type":"CLOUD_API"}`
+				if firstRegistrationCheck {
+					firstRegistrationCheck = false
+				} else {
+					reply = `{"id":"301","status":"CONNECTED","platform_type":"CLOUD_API"}`
+				}
 			}
 		case "GET /v24.0/201/subscribed_apps":
 			reply = `{"data":[{"whatsapp_business_api_data":{"id":"999"}}]}`
@@ -194,6 +199,10 @@ func TestEmbeddedSignupAttemptsAndRecovery(t *testing.T) {
 		}
 	}
 	var complete sync.WaitGroup
+	owner.request("POST", path+"/complete", map[string]string{}, 409)
+	if out := owner.request("GET", base, nil, 200); !strings.Contains(string(out), "retry_registration") {
+		t.Fatal("uncertain registration was lost after a pending provider response")
+	}
 	for range 2 {
 		complete.Go(func() {
 			if a := read(owner.request("POST", path+"/complete", map[string]string{}, 200)); a.State != "connected" {

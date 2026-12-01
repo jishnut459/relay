@@ -18,6 +18,7 @@ type Attempt = {
     | "exchanging"
     | "pending"
     | "registering"
+    | "retry_registration"
     | "registered"
     | "connected"
     | "cancelled"
@@ -355,7 +356,11 @@ export function EmbeddedSignup({
     event.preventDefault();
     if (busy || !attempt) return;
     const form = event.currentTarget;
-    const pin = new FormData(form).get("pin") ?? "";
+    const data = new FormData(
+      form,
+      (event.nativeEvent as SubmitEvent).submitter,
+    );
+    const pin = data.has("check") ? "" : (data.get("pin") ?? "");
     form.reset();
     const version = scope.current;
     setBusy(true);
@@ -378,7 +383,8 @@ export function EmbeddedSignup({
     }
   }
 
-  const needsPIN = attempt?.state === "pending";
+  const needsPIN =
+    attempt?.state === "pending" || attempt?.state === "retry_registration";
   const checkRegistration =
     attempt?.state === "registering" || attempt?.state === "registered";
   return (
@@ -445,9 +451,28 @@ export function EmbeddedSignup({
               {checkRegistration && (
                 <p>Check whether Meta completed the previous registration.</p>
               )}
+              {attempt?.state === "retry_registration" && (
+                <p>
+                  Check WhatsApp Manager before re-entering your PIN. If
+                  registration has completed, you can check again without
+                  submitting a PIN.
+                </p>
+              )}
               <Button disabled={busy}>
                 {needsPIN ? "Register and connect" : "Check registration"}
               </Button>
+              {attempt?.state === "retry_registration" && (
+                <Button
+                  type="submit"
+                  formNoValidate
+                  name="check"
+                  value="1"
+                  variant="outline"
+                  disabled={busy}
+                >
+                  Check registration
+                </Button>
+              )}
             </form>
           ) : (
             (replacing || attempt?.state !== "connected") && (
