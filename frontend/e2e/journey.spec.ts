@@ -1,4 +1,5 @@
 import { assignAgent, conversationStatus } from "./chat-controls";
+import { verifyEmailPreview } from "./email-preview";
 import { test, expect, type Page } from "@playwright/test";
 const password = "correct-horse-battery-staple";
 async function signup(page: Page, email: string) {
@@ -469,7 +470,11 @@ test("password reset through local email revokes sessions and changes login", as
   ).json();
   const token = /reset=([A-Za-z0-9_-]+)/.exec(mail.Text)?.[1];
   expect(token).toBeTruthy();
-  await reset.goto(`/?reset=${token}`);
+  expect(mail.Subject).toBe("Reset your Relay password");
+  const resetURL = new URL(`/?reset=${token}`, reset.url()).href;
+  expect(mail.Text).toContain(resetURL);
+  await verifyEmailPreview(browser, mail.HTML, "Reset password", resetURL);
+  await reset.goto(resetURL);
   await reset.getByLabel("Password", { exact: true }).fill(replacement);
   const submitReset = async () => {
     const response = reset.waitForResponse(

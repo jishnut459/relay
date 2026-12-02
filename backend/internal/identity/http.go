@@ -179,7 +179,8 @@ func (h *HTTPHandler) passwordReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if token != "" {
-		if h.sendMail(r.Context(), NormalizeEmail(in.Email), "Reset your password", h.Origin+"/?reset="+token) != nil {
+		email, err := passwordResetEmail(h.Origin, token)
+		if err != nil || SendEmail(r.Context(), h.Mailer, h.Local, h.SMTP, NormalizeEmail(in.Email), email) != nil {
 			Problem(w, 503, "Email delivery unavailable")
 			return
 		}

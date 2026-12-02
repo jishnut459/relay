@@ -7,9 +7,13 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"mime"
+	"mime/multipart"
+	"mime/quotedprintable"
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"strings"
 	"time"
 )
@@ -66,7 +70,7 @@ func (m *Mailer) validate() error {
 	return nil
 }
 
-func (m *Mailer) Send(ctx context.Context, to, subject, body string) error {
+func (m *Mailer) Send(ctx context.Context, to string, email Email) error {
 	if err := m.validate(); err != nil {
 		return err
 	}
@@ -74,7 +78,7 @@ func (m *Mailer) Send(ctx context.Context, to, subject, body string) error {
 		return fmt.Errorf("Email delivery is not configured")
 	}
 	recipient, err := mail.ParseAddress(to)
-	if err != nil || recipient.Address != to || strings.ContainsAny(to+subject, "\r\n\x00") {
+	if err != nil || recipient.Address != to || strings.ContainsAny(to+email.Subject, "\r\n\x00") {
 		return fmt.Errorf("Invalid email recipient or subject")
 	}
 	from, _ := mail.ParseAddress(m.From)
@@ -138,13 +142,16 @@ func (m *Mailer) Send(ctx context.Context, to, subject, body string) error {
 		return fmt.Errorf("Email preparation failed")
 	}
 	domain := from.Address[strings.LastIndex(from.Address, "@")+1:]
-	header := "From: " + from.String() + "\r\nTo: " + to + "\r\nSubject: " + subject + "\r\nDate: " + time.Now().UTC().Format(time.RFC1123Z) + "\r\nMessage-ID: <" + hex.EncodeToString(id[:]) + "@" + domain + ">\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n"
+	body, contentType, err := alternativeBody(email)
+	if err != nil {
+		return fmt.Errorf("Email preparation failed")
+	}
+	header := "From: " + from.String() + "\r\nTo: " + to + "\r\nSubject: " + mime.QEncoding.Encode("UTF-8", email.Subject) + "\r\nDate: " + time.Now().UTC().Format(time.RFC1123Z) + "\r\nMessage-ID: <" + hex.EncodeToString(id[:]) + "@" + domain + ">\r\nMIME-Version: 1.0\r\nContent-Type: " + contentType + "\r\n\r\n"
 	writer, err := client.Data()
 	if err != nil {
 		return fmt.Errorf("SMTP message was not accepted")
 	}
-	message := header + strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", "\r\n") + "\r\n"
-	if _, err = io.WriteString(writer, message); err != nil {
+	if _, err = io.WriteString(writer, header+body); err != nil {
 		return fmt.Errorf("SMTP message transfer failed")
 	}
 	if err = writer.Close(); err != nil {
@@ -156,17 +163,42 @@ func (m *Mailer) Send(ctx context.Context, to, subject, body string) error {
 	return nil
 }
 
-// Compatibility for local in-process fixtures. Live runtime always installs a
-// validated Mailer and never takes this unencrypted path.
-func SendMail(addr, to, subject, body string) error {
-	return (&Mailer{Addr: addr, From: "support@example.test", Mode: "none", Local: true}).Send(context.Background(), to, subject, body)
-}
-func (h *HTTPHandler) sendMail(ctx context.Context, to, subject, body string) error {
-	if h.Mailer != nil {
-		return h.Mailer.Send(ctx, to, subject, body)
+func alternativeBody(email Email) (string, string, error) {
+	var body strings.Builder
+	multipartWriter := multipart.NewWriter(&body)
+	for _, part := range []struct{ mediaType, content string }{
+		{"text/plain", email.Text},
+		{"text/html", email.HTML},
+	} {
+		header := textproto.MIMEHeader{}
+		header.Set("Content-Type", part.mediaType+"; charset=UTF-8")
+		header.Set("Content-Transfer-Encoding", "quoted-printable")
+		writer, err := multipartWriter.CreatePart(header)
+		if err != nil {
+			return "", "", err
+		}
+		encoder := quotedprintable.NewWriter(writer)
+		if _, err := io.WriteString(encoder, part.content); err != nil {
+			return "", "", err
+		}
+		if err := encoder.Close(); err != nil {
+			return "", "", err
+		}
 	}
-	if !h.Local {
+	if err := multipartWriter.Close(); err != nil {
+		return "", "", err
+	}
+	contentType := mime.FormatMediaType("multipart/alternative", map[string]string{"boundary": multipartWriter.Boundary()})
+	return body.String(), contentType, nil
+}
+
+// SendEmail supports local in-process fixtures that lack a configured Mailer.
+func SendEmail(ctx context.Context, mailer *Mailer, local bool, addr, to string, email Email) error {
+	if mailer != nil {
+		return mailer.Send(ctx, to, email)
+	}
+	if !local {
 		return fmt.Errorf("Email delivery is not configured")
 	}
-	return SendMail(h.SMTP, to, subject, body)
+	return (&Mailer{Addr: addr, From: "support@example.test", Mode: "none", Local: true}).Send(ctx, to, email)
 }

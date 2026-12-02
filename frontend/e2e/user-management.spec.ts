@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { verifyEmailPreview } from "./email-preview";
 
 test("admin invites an agent into a team, manages access and revokes invitations", async ({
   page,
@@ -57,7 +58,7 @@ test("admin invites an agent into a team, manages access and revokes invitations
     animations: "disabled",
   });
   const mailpit = process.env.MAILPIT_URL || "http://localhost:8025";
-  async function invitationToken() {
+  async function invitationURL() {
     const listing = await (
       await request.get(`${mailpit}/api/v1/messages`)
     ).json();
@@ -70,12 +71,16 @@ test("admin invites an agent into a team, manages access and revokes invitations
     ).json();
     const token = /invite=([A-Za-z0-9_-]+)/.exec(mail.Text)?.[1];
     expect(token).toBeTruthy();
-    return token!;
+    expect(mail.Subject).toBe("You’re invited to join a workspace on Relay");
+    const url = `${origin}/?invite=${token}`;
+    expect(mail.Text).toContain(url);
+    await verifyEmailPreview(browser, mail.HTML, "Accept invitation", url);
+    return url;
   }
-  const token = await invitationToken();
+  const inviteURL = await invitationURL();
   const second = await browser.newContext({ baseURL: origin });
   const agent = await second.newPage();
-  await agent.goto(`/?invite=${token}`);
+  await agent.goto(inviteURL);
   await expect(
     agent.getByRole("heading", { name: "Join Acme user management" }),
   ).toBeVisible();

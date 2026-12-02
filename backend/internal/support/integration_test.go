@@ -13,9 +13,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jishnut459/whatsapp-saas/backend/internal/identity"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/mail"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -132,6 +135,32 @@ func smtpCapture(t *testing.T) (string, chan string) {
 	return l.Addr().String(), out
 }
 
+func capturedPlainText(t *testing.T, raw string) string {
+	t.Helper()
+	message, err := mail.ReadMessage(strings.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kind, params, err := mime.ParseMediaType(message.Header.Get("Content-Type"))
+	if err != nil || kind != "multipart/alternative" {
+		t.Fatalf("unexpected message content type %q: %v", kind, err)
+	}
+	part, err := multipart.NewReader(message.Body, params["boundary"]).NextPart()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer part.Close()
+	kind, _, err = mime.ParseMediaType(part.Header.Get("Content-Type"))
+	if err != nil || kind != "text/plain" {
+		t.Fatalf("unexpected first part content type %q: %v", kind, err)
+	}
+	body, err := io.ReadAll(part)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(body)
+}
+
 type testClient struct {
 	t      *testing.T
 	url    string
@@ -230,7 +259,7 @@ func TestLocalJourney(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("invitation not mailed")
 	}
-	match := regexp.MustCompile(`invite=([A-Za-z0-9_-]+)`).FindStringSubmatch(mail)
+	match := regexp.MustCompile(`invite=([A-Za-z0-9_-]+)`).FindStringSubmatch(capturedPlainText(t, mail))
 	if len(match) != 2 {
 		t.Fatal(mail)
 	}
@@ -367,7 +396,7 @@ func TestLocalJourney(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("reset not mailed")
 	}
-	match = regexp.MustCompile(`reset=([A-Za-z0-9_-]+)`).FindStringSubmatch(mail)
+	match = regexp.MustCompile(`reset=([A-Za-z0-9_-]+)`).FindStringSubmatch(capturedPlainText(t, mail))
 	if len(match) != 2 {
 		t.Fatal(mail)
 	}
