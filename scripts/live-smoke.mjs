@@ -178,9 +178,9 @@ assert.equal(
   202,
 );
 const resetMail = await capturedMail(email, "Reset your Relay password");
-assert.ok(resetMail.text.startsWith(origin + "/?reset="));
 const token = /reset=([A-Za-z0-9_-]+)/.exec(resetMail.text)?.[1];
 assert.ok(token);
+assert.ok(resetMail.text.split(/\r?\n/).includes(origin + "/?reset=" + token));
 assert.equal(
   (
     await request("/api/v1/auth/password-reset/confirm", "POST", {
