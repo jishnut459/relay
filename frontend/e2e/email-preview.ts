@@ -21,7 +21,9 @@ export async function verifyEmailPreview(
       });
       await expect(fallback).toBeVisible();
       await expect(fallback).toHaveAttribute("href", actionURL);
-      const bodyWidth = await preview.locator("body").evaluate((body) => body.scrollWidth);
+      const bodyWidth = await preview
+        .locator("body")
+        .evaluate((body) => body.scrollWidth);
       expect(bodyWidth).toBeLessThanOrEqual(width);
     }
   } finally {
