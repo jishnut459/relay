@@ -117,7 +117,7 @@ assert.equal(
   ).status,
   201,
 );
-const invitationMail = await capturedMail(invited, "Join your support team");
+const invitationMail = await capturedMail(invited, "You’re invited to join a workspace on Relay");
 const inviteToken = /invite=([A-Za-z0-9_-]+)/.exec(invitationMail.text)?.[1];
 assert.ok(inviteToken);
 assert.ok(invitationMail.text.includes(origin + "/?invite=" + inviteToken));
@@ -177,10 +177,10 @@ assert.equal(
   (await request("/api/v1/auth/password-reset", "POST", { email })).status,
   202,
 );
-const resetMail = await capturedMail(email, "Reset your password");
-assert.ok(resetMail.text.startsWith(origin + "/?reset="));
+const resetMail = await capturedMail(email, "Reset your Relay password");
 const token = /reset=([A-Za-z0-9_-]+)/.exec(resetMail.text)?.[1];
 assert.ok(token);
+assert.ok(resetMail.text.split(/\r?\n/).includes(origin + "/?reset=" + token));
 assert.equal(
   (
     await request("/api/v1/auth/password-reset/confirm", "POST", {

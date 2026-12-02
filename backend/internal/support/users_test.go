@@ -76,7 +76,7 @@ func TestUserManagementInvitationLifecycleAndIsolation(t *testing.T) {
 		t.Helper()
 		select {
 		case mail := <-mails:
-			m := regexp.MustCompile(`invite=([A-Za-z0-9_-]+)`).FindStringSubmatch(mail)
+			m := regexp.MustCompile(`invite=([A-Za-z0-9_-]+)`).FindStringSubmatch(capturedPlainText(t, mail))
 			if len(m) != 2 {
 				t.Fatalf("missing invitation link: %s", mail)
 			}

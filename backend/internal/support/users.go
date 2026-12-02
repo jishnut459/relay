@@ -149,14 +149,11 @@ func (s *Server) invitationEmail(ctx context.Context, tx pgx.Tx, workspace, emai
 	if err := tx.QueryRow(ctx, `SELECT name FROM workspaces WHERE id=$1`, workspace).Scan(&business); err != nil {
 		return err
 	}
-	body := fmt.Sprintf("Hello %s,\n\nYou have been invited to join %s on Relay.\n\nOpen this link to create your account or sign in with %s, then accept the invitation:\n%s/?invite=%s\n\nThis invitation expires in 48 hours and can be used once. You do not need to create a workspace or connect a WhatsApp number.\n", name, business, email, s.Origin, token)
-	if s.Mailer != nil {
-		return s.Mailer.Send(ctx, email, "Join your support team", body)
+	message, err := identity.InvitationEmail(s.Origin, token, name, business, email)
+	if err != nil {
+		return err
 	}
-	if s.Local {
-		return identity.SendMail(s.SMTP, email, "Join your support team", body)
-	}
-	return errors.New("Email delivery is not configured")
+	return identity.SendEmail(ctx, s.Mailer, s.Local, s.SMTP, email, message)
 }
 
 func (s *Server) invitations(w http.ResponseWriter, r *http.Request, a actor) {
