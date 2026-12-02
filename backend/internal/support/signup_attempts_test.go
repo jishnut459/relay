@@ -1,15 +1,21 @@
 package support
 
 import (
+	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jishnut459/whatsapp-saas/backend/internal/identity"
 )
@@ -26,6 +32,8 @@ func TestEmbeddedSignupAttemptsAndRecovery(t *testing.T) {
 
 	var mu sync.Mutex
 	exchanges, subscriptions, registrations := 0, 0, 0
+	var sentMessages int
+	var callbackData string
 	subscribed, registered := false, false
 	firstRegistrationCheck := true
 	s.HTTPClient = &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
@@ -86,6 +94,21 @@ func TestEmbeddedSignupAttemptsAndRecovery(t *testing.T) {
 			}
 			registered = true
 			return nil, errors.New("interrupted registration after provider accepted it")
+		case "POST /v24.0/301/messages":
+			var send struct {
+				Product string `json:"messaging_product"`
+				To      string `json:"to"`
+				Type    string `json:"type"`
+				Opaque  string `json:"biz_opaque_callback_data"`
+				Text    struct{ Body string }
+			}
+			if err := json.NewDecoder(r.Body).Decode(&send); err != nil || send.Product != "whatsapp" ||
+				send.To != "12025550123" || send.Type != "text" || send.Text.Body != "First reply" {
+				t.Errorf("unexpected first reply request: %+v (%v)", send, err)
+			}
+			sentMessages++
+			callbackData = send.Opaque
+			reply = `{"messaging_product":"whatsapp","contacts":[{"input":"12025550123","wa_id":"12025550123"}],"messages":[{"id":"wamid.first-reply"}]}`
 		default:
 			t.Errorf("unexpected provider operation: %s %s", r.Method, r.URL.Path)
 			status, reply = 500, `{}`
@@ -96,6 +119,16 @@ func TestEmbeddedSignupAttemptsAndRecovery(t *testing.T) {
 		}
 		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(reply)), Header: make(http.Header)}, nil
 	})}
+	if err := s.Queue(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		stop, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		if err := s.Jobs.Stop(stop); err != nil {
+			t.Error(err)
+		}
+	})
 
 	mux := http.NewServeMux()
 	auth.Register(mux)
@@ -236,6 +269,101 @@ func TestEmbeddedSignupAttemptsAndRecovery(t *testing.T) {
 	if err = pool.QueryRow(ctx, `SELECT secret FROM embedded_signup_attempts WHERE id=$1`, conflicting).Scan(&pending); err != nil || pending != nil {
 		t.Fatal("expired attempt retained its token", err)
 	}
+
+	workspacePath := "/api/v1/workspaces/" + workspace
+	progress := func() onboardingProgress {
+		var out onboardingProgress
+		if err := json.Unmarshal(owner.request("GET", workspacePath+"/onboarding", nil, 200), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if got := progress(); got.Local || !got.AccountConnected || got.FirstMessageReceived || got.FirstReplyDelivered {
+		t.Fatal("connection advanced the wrong milestones", got)
+	}
+	var defaultTeam string
+	if err := pool.QueryRow(ctx, `SELECT id FROM teams WHERE workspace_id=$1 AND is_default`, workspace).Scan(&defaultTeam); err != nil {
+		t.Fatal(err)
+	}
+	owner.request("PUT", workspacePath+"/teams/"+defaultTeam+"/routing", map[string]string{"mode": routingQueue}, 200)
+	challenge := "/webhooks/meta?hub.mode=subscribe&hub.challenge=42&hub.verify_token="
+	if got := string(anonymous.request("GET", challenge+s.VerifyToken, nil, 200)); got != "42" {
+		t.Fatalf("incorrect webhook challenge response: %q", got)
+	}
+	postWebhook := func(body []byte, signature string, wantStatus int) {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPost, server.URL+"/webhooks/meta", bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Hub-Signature-256", signature)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != wantStatus {
+			t.Fatalf("webhook status %d, want %d", res.StatusCode, wantStatus)
+		}
+	}
+	sign := func(body []byte) string {
+		mac := hmac.New(sha256.New, []byte(s.AppSecret))
+		mac.Write(body)
+		return "sha256=" + hex.EncodeToString(mac.Sum(nil))
+	}
+	metadata := map[string]string{"phone_number_id": "301", "display_phone_number": "12025550199"}
+	inbound := envelop(map[string]any{
+		"messaging_product": "whatsapp", "metadata": metadata,
+		"messages": []any{map[string]any{
+			"id": "wamid.first-inbound", "from": "12025550123", "type": "text",
+			"timestamp": strconv.FormatInt(time.Now().Unix(), 10), "text": map[string]string{"body": "First inbound"},
+		}},
+	})
+	postWebhook(inbound, "sha256=invalid", 401)
+	for range 2 {
+		postWebhook(inbound, sign(inbound), 200)
+	}
+	eventually(t, func() bool { return progress().FirstMessageReceived })
+	inbox := progress()
+	if inbox.FirstReplyDelivered || inbox.ConversationID == "" {
+		t.Fatal("inbound advanced the wrong milestones", inbox)
+	}
+	conversation := "/conversations/" + inbox.ConversationID
+	messages := workspacePath + conversation + "/messages"
+	if got := owner.request("GET", messages, nil, 200); strings.Count(string(got), "First inbound") != 1 {
+		t.Fatalf("expected one inbound after webhook replay: %s", got)
+	}
+	if got := owner.request("GET", workspacePath+conversation+"/audit", nil, 200); strings.Count(string(got), "team queue") != 1 {
+		t.Fatalf("expected one routing decision after webhook replay: %s", got)
+	}
+	owner.request("GET", "/api/v1/workspaces/"+otherWorkspace+conversation+"/messages", nil, 404)
+
+	var reply struct{ ID string }
+	if err := json.Unmarshal(owner.request("POST", messages, map[string]string{"body": "First reply", "client_key": "first-reply-key"}, 201), &reply); err != nil || !uuid(reply.ID) {
+		t.Fatal("missing queued reply ID", err)
+	}
+	eventually(t, func() bool { return progress().ReplyState == "sent" })
+	if progress().FirstReplyDelivered {
+		t.Fatal("Graph send acceptance counted as delivery")
+	}
+	mu.Lock()
+	posts, opaque := sentMessages, callbackData
+	mu.Unlock()
+	if posts != 1 || opaque != "support:"+reply.ID {
+		t.Fatalf("expected one correlated Graph reply, got %d posts with %q", posts, opaque)
+	}
+	delivery := envelop(map[string]any{
+		"messaging_product": "whatsapp", "metadata": metadata,
+		"statuses": []any{map[string]string{
+			"id": "wamid.first-reply", "recipient_id": "12025550123", "status": "delivered", "biz_opaque_callback_data": opaque,
+		}},
+	})
+	postWebhook(delivery, sign(delivery), 200)
+	eventually(t, func() bool {
+		got := progress()
+		return got.FirstReplyDelivered && got.ReplyState == "delivered" && got.ConversationID == inbox.ConversationID
+	})
 	owner.request("DELETE", "/api/v1/workspaces/"+workspace+"/connection", nil, 204)
 	owner.request("POST", path+"/complete", map[string]string{}, 404)
 }

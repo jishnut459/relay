@@ -147,8 +147,10 @@ Real connections show a WhatsApp contact link only when Meta supplies a
 routable display number. A phone number ID is never used as a contact number.
 Previously connected accounts without this display number can check their
 number in WhatsApp Manager or reconnect through the existing advanced manual
-setup. Guided Embedded Signup remains issue #110; real-account acceptance is
-issue #111. Administrator configuration remains in the settings diagnostics.
+setup. Administrator configuration remains in the settings diagnostics. Use the
+[live WhatsApp walkthrough](meta-setup.md#live-acceptance-still-required) for
+staging and see the [recorded live results](meta-setup.md#live-acceptance-results)
+for issue #111.
 
 Migration **000012_onboarding** adds `connections.display_phone` and message
 connection-mode/phone attribution, plus an index for the first-message query.
