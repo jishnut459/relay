@@ -1,34 +1,51 @@
-﻿/* The preview inherits Relay's workspace grid and responsive breakpoints. */
+@font-face {
+  font-family: "Relay Preview Geist";
+  src: url("./Geist-Variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/* The preview inherits Relay's workspace grid and responsive breakpoints. */
 body:has(.relay-preview) {
-  --background: #f8f9fa;
-  --foreground: #17191d;
+  --background: #fafafa;
+  --foreground: #171717;
   --card: #fff;
-  --primary: #0f766e;
-  --color-border: #e2e5e8;
-  --color-input: #d6dadd;
-  --color-muted: #f1f2f4;
-  --color-muted-foreground: #565d65;
-  --color-accent: #eef2f2;
-  --color-accent-foreground: #17191d;
-  --color-secondary: #e8f4ef;
-  --color-secondary-foreground: #165c51;
+  --color-ring: #404040;
+  --preview-heading-font:
+    "ABC Favorit", "Favorit", "Relay Preview Geist", var(--relay-font),
+    sans-serif;
+  --color-border: #e5e5e5;
+  --color-input: #d4d4d4;
+  --color-muted: #f5f5f5;
+  --color-muted-foreground: #595959;
+  --color-accent: #f0f0f0;
+  --color-accent-foreground: #171717;
+  --color-secondary: #ededed;
+  --color-secondary-foreground: #171717;
+}
+body:has(.relay-preview),
+.workspace-shell.inbox-active.relay-preview,
+body:has(.relay-preview)
+  :is(.inbox-dialog, .quick-response-dialog, .thread-dropdown) {
+  --primary: var(--foreground);
 }
 html:has(.relay-preview) nextjs-portal {
   display: none;
 }
 .relay-preview .app-topbar {
-  background: linear-gradient(105deg, #f5f6f7, #fff 75%);
+  background: linear-gradient(105deg, #f7f7f7, #fff 75%);
   box-shadow: none;
 }
 .relay-preview :is(.sidebar, .inbox-views, .contact-panel, .list-summary) {
-  background: #f9fafb;
+  background: #fafafa;
 }
 .relay-preview
   :is(.thread-header, .list-toolbar, .message-composer, .contact-card) {
   background: #fff;
 }
 .relay-preview .message-timeline {
-  background: #f8f9fa;
+  background: #fafafa;
 }
 .relay-preview-label {
   margin-inline-start: 8px;
@@ -39,9 +56,11 @@ html:has(.relay-preview) nextjs-portal {
   vertical-align: middle;
 }
 .relay-preview
-  :is(.inbox-views-title, .thread-identity h2, .conversation-name) {
-  font-weight: 650;
-  letter-spacing: -0.015em;
+  :is(h1, h2, .inbox-views-title, .conversation-name, .contact-identity h3),
+body:has(.relay-preview) [data-slot="dialog-title"] {
+  font-family: var(--preview-heading-font);
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 .relay-preview
   :is(
@@ -62,7 +81,7 @@ html:has(.relay-preview) nextjs-portal {
     .conversation-row.active
   ) {
   color: var(--color-secondary-foreground);
-  background: #e8f4ef;
+  background: var(--color-secondary);
 }
 .relay-preview .conversation-row.active {
   box-shadow: inset 3px 0 var(--primary);
@@ -75,20 +94,20 @@ html:has(.relay-preview) nextjs-portal {
   .inbox-status-tabs
   [data-slot="tabs-trigger"][data-state="active"],
 .relay-preview .message-composer button[type="submit"] {
-  background: #1e2125;
-  border-color: #1e2125;
+  background: #171717;
+  border-color: #171717;
   color: white;
 }
 .relay-preview .message-composer button[type="submit"]:hover:not(:disabled) {
-  background: #353a40;
+  background: #383838;
 }
 .relay-preview .bubble-inbound {
   background: #fff;
   border-color: var(--color-border);
 }
 .relay-preview .bubble-outbound {
-  background: #e6f4ee;
-  border-color: #cbe5d9;
+  background: #f0f0f0;
+  border-color: #e1e1e1;
 }
 .relay-preview .bubble-note {
   background: #fff5dc;
@@ -96,7 +115,54 @@ html:has(.relay-preview) nextjs-portal {
 }
 body:has(.relay-preview) :is(.inbox-dialog, .thread-dropdown) {
   border-color: var(--color-border);
-  box-shadow: 0 10px 35px #17191d1a;
+  box-shadow: 0 10px 35px #0000001a;
+}
+.relay-preview .brand-mark {
+  box-shadow: none;
+}
+.relay-preview .inbox-view:not(.active):hover {
+  background: var(--color-accent);
+}
+.relay-preview .nav-item.active {
+  border-color: var(--color-border);
+}
+.relay-preview .conversation-row .customer-avatar,
+.relay-preview .customer-avatar,
+.relay-preview
+  :is(.conversation-status, .conversation-status.closed, .composer-policy) {
+  background: var(--color-muted);
+  color: var(--foreground);
+  border-color: var(--color-border);
+}
+.relay-preview
+  :is(
+    .topbar-account,
+    .nav-item:not(.active),
+    .conversation-agent,
+    .conversation-row-footer,
+    .contact-card-heading,
+    .thread-support-icon,
+    .message-meta .text-primary
+  ),
+.relay-preview .conversation-row.unread .conversation-preview {
+  color: var(--color-muted-foreground);
+}
+.relay-preview :is(.account-status, .connection-summary i) {
+  background: #737373;
+}
+.relay-preview .connection-summary i {
+  background: var(--primary);
+}
+.relay-preview .sidebar-backdrop {
+  background: #00000040;
+}
+body:has(.relay-preview)
+  :is(
+    .quick-response-insert,
+    .quick-response-card-actions button,
+    .quick-response-variables
+  ) {
+  color: var(--foreground);
 }
 @media (max-width: 360px) {
   .relay-preview-label {

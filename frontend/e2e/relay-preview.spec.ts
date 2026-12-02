@@ -39,7 +39,31 @@ test("desktop uses Relay's workspace and inbox controls with local data", async 
   await expect(
     page.getByText("That would be great, thank you!", { exact: true }).first(),
   ).toBeVisible();
-  await capture(page, "relay-desktop");
+  await expect(page.locator(".brand-mark")).toHaveCSS(
+    "background-color",
+    "rgb(23, 23, 23)",
+  );
+  await expect(page.locator(".conversation-row.active")).toHaveCSS(
+    "background-color",
+    "rgb(237, 237, 237)",
+  );
+  await expect(page.locator(".bubble-outbound")).toHaveCSS(
+    "background-color",
+    "rgb(240, 240, 240)",
+  );
+  await expect(page.locator(".thread-identity h2")).toHaveCSS(
+    "font-family",
+    /Favorit.*Relay Preview Geist/,
+  );
+  await page.evaluate(() =>
+    document.fonts.load('600 14px "Relay Preview Geist"'),
+  );
+  expect(
+    await page.evaluate(() =>
+      document.fonts.check('600 14px "Relay Preview Geist"'),
+    ),
+  ).toBe(true);
+  await capture(page, "relay-light-desktop");
 
   const expand = page
     .getByRole("complementary", { name: "Business sidebar" })
@@ -110,7 +134,7 @@ test("mobile uses Relay's drawer, queue, thread and customer details", async ({
   await page.goto("/preview/inbox");
   const maya = page.getByRole("button", { name: /Maya Patel/ });
   await expect(maya).toBeVisible();
-  await capture(page, "relay-mobile-queue");
+  await capture(page, "relay-light-mobile-queue");
   await page
     .getByRole("banner")
     .getByRole("button", { name: "Expand navigation" })
@@ -118,7 +142,7 @@ test("mobile uses Relay's drawer, queue, thread and customer details", async ({
   await expect(
     page.getByRole("button", { name: "Collapse navigation" }),
   ).toBeVisible();
-  await capture(page, "relay-mobile-drawer");
+  await capture(page, "relay-light-mobile-drawer");
   await page.getByRole("button", { name: "Collapse navigation" }).click();
   await maya.click();
   await expect(
@@ -130,7 +154,7 @@ test("mobile uses Relay's drawer, queue, thread and customer details", async ({
       .getByText("That would be great, thank you!"),
   ).toBeVisible();
   await expect(maya).toBeHidden();
-  await capture(page, "relay-mobile-thread");
+  await capture(page, "relay-light-mobile-thread");
 
   const overview = page.getByRole("button", {
     name: "Contact details",
