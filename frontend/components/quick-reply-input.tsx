@@ -54,6 +54,7 @@ const empty: Draft = {
 
 export function QuickReplyInput({
   base,
+  request = api,
   value,
   onChange,
   onInsert,
@@ -66,6 +67,7 @@ export function QuickReplyInput({
   variables,
 }: {
   base: string;
+  request?: typeof api;
   value: string;
   onChange: (value: string) => void;
   onInsert: (text: string, media: string) => void;
@@ -102,7 +104,7 @@ export function QuickReplyInput({
   useEffect(() => {
     let current = true;
     setLoading(true);
-    api<QuickReply[]>(`${base}/quick-replies`)
+    request<QuickReply[]>(`${base}/quick-replies`)
       .then((rows) => {
         if (current) {
           setReplies(rows);
@@ -118,7 +120,7 @@ export function QuickReplyInput({
     return () => {
       current = false;
     };
-  }, [base, refresh, libraryOpen]);
+  }, [base, refresh, libraryOpen, request]);
   const suggestions = matchingReplies(replies, range?.query || "");
   const visible = !!range && !note && !readOnly && !libraryOpen;
   const highlighted = Math.min(active, Math.max(0, suggestions.length - 1));
@@ -198,7 +200,9 @@ export function QuickReplyInput({
       ),
     );
     // Usage counts measure insertions, never external delivery. Do not block a draft on analytics.
-    void api(`${base}/quick-replies/${reply.id}/use`, "POST").catch(() => {});
+    void request(`${base}/quick-replies/${reply.id}/use`, "POST").catch(
+      () => {},
+    );
     requestAnimationFrame(() => {
       if (alive.current) {
         inputRef.current?.focus();
@@ -211,7 +215,7 @@ export function QuickReplyInput({
     setSaving(true);
     setError("");
     try {
-      await api(
+      await request(
         `${base}/quick-replies${draft.id ? `/${draft.id}` : ""}`,
         draft.id ? "PUT" : "POST",
         { name: draft.name, body: draft.body, media_id: draft.media_id },
@@ -232,7 +236,7 @@ export function QuickReplyInput({
     setSaving(true);
     setError("");
     try {
-      await api(`${base}/quick-replies/${deleting.id}`, "DELETE");
+      await request(`${base}/quick-replies/${deleting.id}`, "DELETE");
       if (alive.current) {
         forgetDraft(deleting.id);
         setDeleting(null);

@@ -8,21 +8,16 @@ import {
 } from "react";
 import {
   MessageCircle,
-  Inbox as InboxIcon,
+  ContactRound,
+  Megaphone,
   Workflow,
-  Settings,
   Plus,
   Radio,
-  Check,
   Users,
   Building2,
   ChevronRight,
   ShieldCheck,
   Sparkles,
-  Megaphone,
-  ContactRound,
-  PanelLeftOpen,
-  ChartNoAxesColumn,
 } from "lucide-react";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -61,6 +56,7 @@ import { Onboarding, OnboardingThread } from "@/components/onboarding";
 import { Inbox } from "@/components/inbox";
 import { AgentPerformance } from "@/components/agent-performance";
 import { WorkspaceHeader } from "@/components/workspace-header";
+import { WorkspaceSidebar } from "@/components/workspace-sidebar";
 import { MetaPreparation } from "@/components/meta-preparation";
 import { EmbeddedSignup } from "@/components/embedded-signup";
 import { InboxDialogContent } from "@/components/inbox-dialog";
@@ -246,93 +242,13 @@ export default function Home() {
           })
         }
       />
-      {sidebarExpanded && (
-        <button
-          className="sidebar-backdrop"
-          aria-label="Close navigation"
-          onClick={() => setSidebarExpanded(false)}
-        />
-      )}
-      <aside
-        id="business-sidebar"
-        className="sidebar flex flex-col"
-        aria-label="Business sidebar"
-      >
-        <div className="sidebar-heading">
-          <Tooltip
-            content={
-              sidebarExpanded ? "Collapse navigation" : "Expand navigation"
-            }
-            side="right"
-          >
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className={`sidebar-toggle ${sidebarExpanded ? "expanded" : ""}`}
-              aria-label={
-                sidebarExpanded ? "Collapse navigation" : "Expand navigation"
-              }
-              aria-expanded={sidebarExpanded}
-              aria-controls="business-sidebar"
-              onClick={() => setSidebarExpanded((expanded) => !expanded)}
-            >
-              <PanelLeftOpen size={16} />
-            </Button>
-          </Tooltip>
-        </div>
-        <nav className="space-y-2" aria-label="Main navigation">
-          {[
-            ["inbox", "Team Inbox", InboxIcon],
-            ["campaigns", "Campaigns", Megaphone],
-            ["contacts", "Contacts", ContactRound],
-            ["automation", "Automations", Workflow],
-            ...(workspace && workspace.role !== "agent"
-              ? [["reports", "Reports", ChartNoAxesColumn]]
-              : []),
-          ].map(([id, label, Icon]) => (
-            <Tooltip key={id as string} content={label as string} side="right">
-              <Button
-                variant={view === id ? "secondary" : "ghost"}
-                className={`nav-item ${view === id ? "active" : ""}`}
-                aria-current={view === id ? "page" : undefined}
-                aria-label={label as string}
-                onClick={() => navigate(id as string)}
-              >
-                {typeof Icon !== "string" && <Icon size={17} />}
-                <span>{label as string}</span>
-              </Button>
-            </Tooltip>
-          ))}
-        </nav>
-        <div className="sidebar-bottom mt-auto space-y-4">
-          {workspace && workspace.role !== "agent" && (
-            <Tooltip content="Finish setting up your inbox" side="right">
-              <Button
-                variant="ghost"
-                className="nav-item"
-                aria-label="Finish setting up your inbox"
-                onClick={() => navigate("setup")}
-              >
-                <Check size={17} />
-                <span>Finish setting up your inbox</span>
-              </Button>
-            </Tooltip>
-          )}
-          <Tooltip content="Workspace settings" side="right">
-            <Button
-              variant="ghost"
-              className={`nav-item ${view === "settings" || view === "templates" ? "active" : ""}`}
-              aria-label="Workspace settings"
-              aria-current={
-                view === "settings" || view === "templates" ? "page" : undefined
-              }
-              onClick={() => navigate("settings")}
-            >
-              <Settings size={17} /> <span>Workspace settings</span>
-            </Button>
-          </Tooltip>
-        </div>
-      </aside>
+      <WorkspaceSidebar
+        view={view}
+        sidebarExpanded={sidebarExpanded}
+        setSidebarExpanded={setSidebarExpanded}
+        navigate={navigate}
+        canManageWorkspace={!!workspace && workspace.role !== "agent"}
+      />
       <main className="min-w-0">
         <div
           className={`workspace-content ${view === "inbox" && workspace ? "inbox-page" : ""}`}

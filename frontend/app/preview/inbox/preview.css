@@ -1,0 +1,105 @@
+﻿/* The preview inherits Relay's workspace grid and responsive breakpoints. */
+body:has(.relay-preview) {
+  --background: #f8f9fa;
+  --foreground: #17191d;
+  --card: #fff;
+  --primary: #0f766e;
+  --color-border: #e2e5e8;
+  --color-input: #d6dadd;
+  --color-muted: #f1f2f4;
+  --color-muted-foreground: #565d65;
+  --color-accent: #eef2f2;
+  --color-accent-foreground: #17191d;
+  --color-secondary: #e8f4ef;
+  --color-secondary-foreground: #165c51;
+}
+html:has(.relay-preview) nextjs-portal {
+  display: none;
+}
+.relay-preview .app-topbar {
+  background: linear-gradient(105deg, #f5f6f7, #fff 75%);
+  box-shadow: none;
+}
+.relay-preview :is(.sidebar, .inbox-views, .contact-panel, .list-summary) {
+  background: #f9fafb;
+}
+.relay-preview
+  :is(.thread-header, .list-toolbar, .message-composer, .contact-card) {
+  background: #fff;
+}
+.relay-preview .message-timeline {
+  background: #f8f9fa;
+}
+.relay-preview-label {
+  margin-inline-start: 8px;
+  color: var(--color-muted-foreground);
+  font-size: 10px;
+  font-weight: 550;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+.relay-preview
+  :is(.inbox-views-title, .thread-identity h2, .conversation-name) {
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.relay-preview
+  :is(
+    .inbox-view,
+    .conversation-preview,
+    .conversation-time,
+    .inbox-list-count,
+    .inbox-views-caption,
+    .thread-reply-window
+  ) {
+  color: var(--color-muted-foreground);
+}
+.relay-preview
+  :is(
+    .nav-item.active,
+    .inbox-channel,
+    .inbox-view.active,
+    .conversation-row.active
+  ) {
+  color: var(--color-secondary-foreground);
+  background: #e8f4ef;
+}
+.relay-preview .conversation-row.active {
+  box-shadow: inset 3px 0 var(--primary);
+}
+.relay-preview .inbox-status-tabs [data-slot="tabs-trigger"] {
+  border-color: var(--color-border);
+  border-radius: 5px;
+}
+.relay-preview
+  .inbox-status-tabs
+  [data-slot="tabs-trigger"][data-state="active"],
+.relay-preview .message-composer button[type="submit"] {
+  background: #1e2125;
+  border-color: #1e2125;
+  color: white;
+}
+.relay-preview .message-composer button[type="submit"]:hover:not(:disabled) {
+  background: #353a40;
+}
+.relay-preview .bubble-inbound {
+  background: #fff;
+  border-color: var(--color-border);
+}
+.relay-preview .bubble-outbound {
+  background: #e6f4ee;
+  border-color: #cbe5d9;
+}
+.relay-preview .bubble-note {
+  background: #fff5dc;
+  border-color: #efdfbd;
+}
+body:has(.relay-preview) :is(.inbox-dialog, .thread-dropdown) {
+  border-color: var(--color-border);
+  box-shadow: 0 10px 35px #17191d1a;
+}
+@media (max-width: 360px) {
+  .relay-preview-label {
+    display: none;
+  }
+}

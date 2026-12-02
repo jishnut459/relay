@@ -1,145 +1,170 @@
-﻿type Message = {
-  author: "customer" | "agent" | "note";
-  text: string;
-  time: string;
-};
+import type {
+  api,
+  Conversation as InboxConversation,
+  Member,
+  Message as InboxMessage,
+  Team,
+} from "@/lib/api";
 
-type Conversation = {
-  id: number;
-  name: string;
-  initials: string;
-  color: string;
-  subject: string;
-  time: string;
-  unread: boolean;
-  assigned: boolean;
-  messages: Message[];
-};
+const samples = [
+  ["Maya Patel", "That would be great, thank you!", false, true],
+  ["Leo Chen", "Is the larger size still available?", true, false],
+  ["Amara Okafor", "Could you leave it at the front desk?", true, true],
+  ["Noah Williams", "Do you have the tote in olive?", true, false],
+  ["Isabel Rivera", "Can I add a gift note to my order?", false, true],
+  ["Sofia Rossi", "I've sent the updated address. Thanks!", false, false],
+  ["Ethan Brooks", "Just checking if my return arrived.", false, true],
+  ["Zara Khan", "Please let me know when it's back.", false, false],
+] as const;
 
-export const conversations: Conversation[] = [
-  {
-    id: 1,
-    name: "Maya Patel",
-    initials: "MP",
-    color: "violet",
-    subject: "Order #1042",
-    time: "10:48 AM",
-    unread: false,
-    assigned: true,
-    messages: [
-      {
-        author: "customer",
-        text: "Hi! I ordered the Field Tote last week. Could you check when order #1042 is expected to arrive?",
-        time: "10:42 AM",
-      },
-      {
-        author: "agent",
-        text: "Hi Maya! I found your order. It shipped yesterday and should arrive on Friday. I can send you the tracking link here.",
-        time: "10:45 AM",
-      },
-      {
-        author: "customer",
-        text: "That would be great, thank you!",
-        time: "10:48 AM",
-      },
-    ],
-  },
-  ...(
-    [
-      [
-        "Leo Chen",
-        "LC",
-        "blue",
-        "Exchange request",
-        "10:36 AM",
-        "Is the larger size still available?",
-        true,
-        false,
-      ],
-      [
-        "Amara Okafor",
-        "AO",
-        "amber",
-        "Delivery instructions",
-        "10:22 AM",
-        "Could you leave it at the front desk?",
-        true,
-        true,
-      ],
-      [
-        "Noah Williams",
-        "NW",
-        "green",
-        "Product question",
-        "9:58 AM",
-        "Do you have the tote in olive?",
-        true,
-        false,
-      ],
-      [
-        "Isabel Rivera",
-        "IR",
-        "rose",
-        "Gift order",
-        "9:41 AM",
-        "Can I add a gift note to my order?",
-        false,
-        true,
-      ],
-      [
-        "Sofia Rossi",
-        "SR",
-        "violet",
-        "Shipping address",
-        "9:15 AM",
-        "I've sent the updated address. Thanks!",
-        false,
-        false,
-      ],
-      [
-        "Ethan Brooks",
-        "EB",
-        "blue",
-        "Return status",
-        "Yesterday",
-        "Just checking if my return arrived.",
-        false,
-        true,
-      ],
-      [
-        "Zara Khan",
-        "ZK",
-        "amber",
-        "Stock availability",
-        "Yesterday",
-        "Please let me know when it's back.",
-        false,
-        false,
-      ],
-    ] satisfies [
-      string,
-      string,
-      string,
-      string,
-      string,
-      string,
-      boolean,
-      boolean,
-    ][]
-  ).map<Conversation>(
-    (
-      [name, initials, color, subject, time, message, unread, assigned],
-      index,
-    ) => ({
-      id: index + 2,
-      name,
-      initials,
-      color,
-      subject,
-      time,
-      unread,
-      assigned,
-      messages: [{ author: "customer", text: message, time }],
-    }),
-  ),
+const mayaHistory = [
+  [
+    "inbound",
+    "Hi! I ordered the Field Tote last week. Could you check when order #1042 is expected to arrive?",
+  ],
+  [
+    "outbound",
+    "Hi Maya! I found your order. It shipped yesterday and should arrive on Friday. I can send you the tracking link here.",
+  ],
+] as const;
+
+export const user = { id: "sam", email: "sam@northstar.example" };
+export const members: Member[] = [
+  { ...user, name: "Sam Reed", role: "owner", available: true },
 ];
+const teams: Team[] = [
+  { id: "support", name: "Support", is_default: true, user_ids: [user.id] },
+];
+
+function message(
+  position: number,
+  direction: string,
+  body: string,
+  created_at: string,
+): InboxMessage {
+  return {
+    position,
+    id: String(position),
+    direction,
+    body,
+    created_at,
+    state: direction === "outbound" ? "delivered" : "",
+    failure: "",
+    media_id: null,
+    media_state: "",
+    media_failure: "",
+  };
+}
+
+export function createPreviewRequest(): typeof api {
+  const now = Date.now();
+  let position = 0;
+  const rows = new Map<string, InboxConversation>();
+  const threads = new Map<string, InboxMessage[]>();
+  for (const [index, [name, preview, unread, assigned]] of samples.entries()) {
+    const id = String(index + 1);
+    const latest = now - (index < 6 ? (index + 1) * 900_000 : 22 * 3_600_000);
+    const earlier = index === 0 ? mayaHistory : [];
+    const history = [...earlier, ["inbound", preview]]
+      .map(([direction, body], index, list) =>
+        message(
+          ++position,
+          direction,
+          body,
+          new Date(latest - (list.length - 1 - index) * 180_000).toISOString(),
+        ),
+      )
+      .reverse();
+    const last = history[0];
+    threads.set(id, history);
+    rows.set(id, {
+      id,
+      name,
+      phone: "120255501" + String(11 + index),
+      status: index === 7 ? "closed" : "open",
+      assigned_to: assigned ? user.id : null,
+      team_id: "support",
+      unread: unread ? 1 : 0,
+      tags: index === 0 ? ["Shipping"] : [],
+      last_inbound: last.created_at,
+      updated_at: last.created_at,
+      last_message_at: last.created_at,
+      last_message_direction: "inbound",
+      last_message_state: null,
+      preview: last.body,
+    });
+  }
+
+  function respond(path: string, method: string, body: unknown): unknown {
+    const url = new URL(path, "http://preview.local");
+    const route = url.pathname.slice("/workspaces/preview/".length);
+    if (route === "teams") return teams;
+    if (route === "quick-replies" || route === "templates") return [];
+    if (route === "conversations") {
+      const status = url.searchParams.get("status");
+      const assigned = url.searchParams.get("assigned");
+      return [...rows.values()]
+        .filter(
+          (row) =>
+            (!status || row.status === status) &&
+            (assigned !== "me" || row.assigned_to === user.id) &&
+            (assigned !== "unassigned" || row.assigned_to === null),
+        )
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    }
+
+    const [resource, id, action] = route.split("/");
+    const row = rows.get(id);
+    const history = threads.get(id);
+    if (resource !== "conversations" || !row || !history) {
+      throw Error("This action is unavailable in the preview.");
+    }
+    if (action === "audit") return [];
+    if (action === "messages") {
+      if (method === "GET") return history.slice();
+      if (method === "POST") {
+        const { body: text, note } = body as { body: string; note?: boolean };
+        const posted = message(
+          ++position,
+          note ? "note" : "outbound",
+          text,
+          new Date().toISOString(),
+        );
+        history.unshift(posted);
+        if (!note) {
+          rows.set(id, {
+            ...row,
+            preview: text,
+            updated_at: posted.created_at,
+            last_message_at: posted.created_at,
+            last_message_direction: "outbound",
+            last_message_state: "delivered",
+          });
+        }
+        return;
+      }
+    }
+    if (!action && method === "PATCH") {
+      const { read, status, assigned_to, team_id, tags, auto } =
+        body as Partial<InboxConversation> & { read?: boolean; auto?: boolean };
+      rows.set(id, {
+        ...row,
+        unread: read ? 0 : row.unread,
+        status: status ?? row.status,
+        team_id: team_id ?? row.team_id,
+        tags: tags ?? row.tags,
+        assigned_to: auto
+          ? user.id
+          : assigned_to === undefined
+            ? row.assigned_to
+            : assigned_to || null,
+      });
+      return;
+    }
+    if (!action && method === "GET") return row;
+    throw Error("This action is unavailable in the preview.");
+  }
+
+  return async <T>(path: string, method = "GET", body?: unknown) =>
+    respond(path, method, body) as T;
+}

@@ -35,6 +35,7 @@ export function WorkspaceHeader({
   onInbox,
   onSignOut,
   onExpandNavigation,
+  preview = false,
 }: {
   user: User;
   role?: string;
@@ -46,6 +47,7 @@ export function WorkspaceHeader({
   onInbox: () => void;
   onSignOut: () => void;
   onExpandNavigation?: () => void;
+  preview?: boolean;
 }) {
   const [updatesOpen, setUpdatesOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -69,6 +71,7 @@ export function WorkspaceHeader({
         </span>
         <span className="font-bold text-xl tracking-tight">
           Relay<span className="text-primary">.</span>
+          {preview && <span className="relay-preview-label">Preview</span>}
         </span>
       </div>
       <div className="topbar-account">
@@ -83,6 +86,7 @@ export function WorkspaceHeader({
           <button
             className="connection-summary"
             aria-label="Manage WhatsApp connection"
+            disabled={preview}
             onClick={onSettings}
           >
             <WhatsAppIcon size={17} />
@@ -113,9 +117,11 @@ export function WorkspaceHeader({
             <DialogHeader>
               <DialogTitle>Workspace updates</DialogTitle>
               <DialogDescription>
-                {live
-                  ? "Live updates are connected."
-                  : "Reconnecting to live updates…"}
+                {preview
+                  ? "You are viewing a sample inbox."
+                  : live
+                    ? "Live updates are connected."
+                    : "Reconnecting to live updates…"}
               </DialogDescription>
             </DialogHeader>
             <p className="inbox-dialog-body text-sm text-muted-foreground">
@@ -163,6 +169,7 @@ export function WorkspaceHeader({
             variant="ghost"
             size="icon"
             aria-label="Open workspace settings"
+            disabled={preview}
             onClick={onSettings}
           >
             <Settings size={19} />
@@ -197,7 +204,7 @@ export function WorkspaceHeader({
               </DropdownMenu.Label>
               <DropdownMenu.Separator className="my-1 h-px bg-border" />
               <DropdownMenu.Item
-                disabled={busy}
+                disabled={busy || preview}
                 onSelect={onSignOut}
                 className="flex cursor-default items-center gap-2 rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-accent data-[disabled]:opacity-50"
               >

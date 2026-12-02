@@ -66,6 +66,7 @@ export function Inbox({
   toolbarAction,
   initialConversation = "",
   firstConversationBanner,
+  request: inboxRequest = api,
 }: {
   base: string;
   user: User;
@@ -78,6 +79,7 @@ export function Inbox({
   toolbarAction?: ReactNode;
   initialConversation?: string;
   firstConversationBanner?: ReactNode;
+  request?: typeof api;
 }) {
   const [conversations, setConversations] = useState<Conversation[]>([]),
     [selected, setSelected] = useState(initialConversation),
@@ -116,7 +118,7 @@ export function Inbox({
   const [teams, setTeams] = useState<Team[]>([]);
   useEffect(() => {
     let current = true;
-    api<Team[]>(`${base}/teams`)
+    inboxRequest<Team[]>(`${base}/teams`)
       .then((value) => {
         if (current) setTeams(value);
       })
@@ -126,7 +128,7 @@ export function Inbox({
     return () => {
       current = false;
     };
-  }, [base, revision]);
+  }, [base, revision, inboxRequest]);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -206,7 +208,9 @@ export function Inbox({
       (activeSnapshot?.id === selected ? activeSnapshot : undefined) ||
       conversations.find((c) => c.id === selected),
     path = `${base}/conversations/${selected}`;
-  const activityThread = useAgentChatActivity(active ? path : undefined);
+  const activityThread = useAgentChatActivity(
+    active && inboxRequest === api ? path : undefined,
+  );
   const latestMessage = messages[0]?.id;
   const latestActivity = activity[0]?.id;
   const timeline = useInboxScroll(
@@ -216,16 +220,16 @@ export function Inbox({
   const windowOpen = replyWindow(active?.last_inbound, now).open;
   useEffect(() => {
     if (selected && latestMessage)
-      api(path, "PATCH", { read: true }).catch((e) => {
+      inboxRequest(path, "PATCH", { read: true }).catch((e) => {
         if (currentSelection(base, selected)) setLoadError(e.message);
       });
-  }, [selected, latestMessage, path, base, currentSelection]);
+  }, [selected, latestMessage, path, base, currentSelection, inboxRequest]);
   const load = useCallback(async () => {
     if (!currentList(base, filter, assigned)) return;
     const request = ++listRequest.current;
     try {
       setLoadError("");
-      const cs = await api<Conversation[]>(
+      const cs = await inboxRequest<Conversation[]>(
         `${base}/conversations?status=${filter}&assigned=${assigned}&limit=50`,
       );
       if (
@@ -248,12 +252,12 @@ export function Inbox({
       )
         setLoading(false);
     }
-  }, [base, filter, assigned, currentList]);
+  }, [base, filter, assigned, currentList, inboxRequest]);
   const loadSelected = useCallback(async () => {
     if (!selected || !currentSelection(base, selected)) return;
     const request = ++detailRequest.current;
     try {
-      const conversation = await api<Conversation>(
+      const conversation = await inboxRequest<Conversation>(
         `${base}/conversations/${selected}`,
       );
       if (request === detailRequest.current && currentSelection(base, selected))
@@ -272,14 +276,16 @@ export function Inbox({
         } else setLoadError((e as Error).message);
       }
     }
-  }, [base, selected, currentSelection]);
+  }, [base, selected, currentSelection, inboxRequest]);
   const loadMessages = useCallback(async () => {
     if (!selected || !currentSelection(base, selected)) return;
     const request = ++messageRequest.current;
     try {
       const [ms, history] = await Promise.all([
-        api<Message[]>(`${base}/conversations/${selected}/messages?limit=50`),
-        api<AuditEvent[]>(
+        inboxRequest<Message[]>(
+          `${base}/conversations/${selected}/messages?limit=50`,
+        ),
+        inboxRequest<AuditEvent[]>(
           `${base}/conversations/${selected}/audit?activity=true`,
         ),
       ]);
@@ -308,7 +314,7 @@ export function Inbox({
       )
         setLoadingMessages(false);
     }
-  }, [selected, base, currentSelection]);
+  }, [selected, base, currentSelection, inboxRequest]);
   useEffect(() => {
     load();
   }, [load, revision]);
@@ -326,7 +332,7 @@ export function Inbox({
     run(async () => {
       listRequest.current++;
       detailRequest.current++;
-      await api(path, "PATCH", data);
+      await inboxRequest(path, "PATCH", data);
       if (currentList(base, filter, assigned)) listRequest.current++;
       if (currentSelection(base, selected)) {
         detailRequest.current++;
@@ -368,7 +374,7 @@ export function Inbox({
         e.preventDefault();
         if (tag.trim())
           run(async () => {
-            await api(path, "PATCH", {
+            await inboxRequest(path, "PATCH", {
               tags: [...new Set([...(active?.tags || []), tag.trim()])],
             });
             if (currentSelection(base, selected)) setTag("");
@@ -632,7 +638,7 @@ export function Inbox({
               onClick={() =>
                 run(async () => {
                   const request = listRequest.current;
-                  const more = await api<Conversation[]>(
+                  const more = await inboxRequest<Conversation[]>(
                     `${base}/conversations?status=${filter}&assigned=${assigned}&limit=50&before=${conversations.at(-1)?.id}`,
                   );
                   if (
@@ -687,7 +693,9 @@ export function Inbox({
               onToggleDetails={() => setDetailsVisible((visible) => !visible)}
               onLoadHistory={() =>
                 run(async () => {
-                  const history = await api<AuditEvent[]>(`${path}/audit`);
+                  const history = await inboxRequest<AuditEvent[]>(
+                    `${path}/audit`,
+                  );
                   if (currentSelection(base, selected)) setAudit(history);
                 })
               }
@@ -709,8 +717,9 @@ export function Inbox({
             />
             {selected === initialConversation && firstConversationBanner}
             <p className="px-4 py-1 text-xs text-muted-foreground">
-              Active chat time is estimated while this chat is in focus and
-              you’ve interacted within the past minute.
+              {inboxRequest === api
+                ? "Active chat time is estimated while this chat is in focus and you’ve interacted within the past minute."
+                : "Preview messages are simulated."}
             </p>
             <div className="timeline-shell relative flex-1 min-h-0">
               <div
@@ -729,7 +738,7 @@ export function Inbox({
                       onClick={() =>
                         run(async () => {
                           const request = messageRequest.current;
-                          const older = await api<Message[]>(
+                          const older = await inboxRequest<Message[]>(
                             `${path}/messages?limit=50&before=${messages.at(-1)?.id}`,
                           );
                           if (
@@ -837,7 +846,7 @@ export function Inbox({
                                     disabled={busy || !connected}
                                     onClick={() =>
                                       run(async () => {
-                                        await api(
+                                        await inboxRequest(
                                           `${path}/messages/${m.id}/media/retry`,
                                           "POST",
                                         );
@@ -925,7 +934,7 @@ export function Inbox({
                                 busy={busy}
                                 onResolve={(outcome) =>
                                   run(async () => {
-                                    await api(
+                                    await inboxRequest(
                                       `${path}/messages/${m.id}/resolve`,
                                       "POST",
                                       { outcome, confirmed: true },
@@ -954,6 +963,7 @@ export function Inbox({
               )}
             </div>
             <WhatsAppTemplatePicker
+              request={inboxRequest}
               key={`${base}:${selected}`}
               base={base}
               open={showTemplates}
@@ -966,7 +976,7 @@ export function Inbox({
                 active?.name && active.name !== active.phone ? active.name : ""
               }
               onSend={async (template, values, key) => {
-                await api(`${path}/messages`, "POST", {
+                await inboxRequest(`${path}/messages`, "POST", {
                   template: template.name,
                   language: template.language,
                   template_version: template.version,
@@ -1001,7 +1011,7 @@ export function Inbox({
                   )
                     return;
                   run(async () => {
-                    await api(`${path}/messages`, "POST", {
+                    await inboxRequest(`${path}/messages`, "POST", {
                       body,
                       media_id: media,
                       note,
@@ -1031,6 +1041,7 @@ export function Inbox({
                   </div>
                 )}
                 <QuickReplyInput
+                  request={inboxRequest}
                   key={`${base}:${selected}`}
                   base={base}
                   inputRef={replyInput}
@@ -1095,7 +1106,7 @@ export function Inbox({
                         type="file"
                         className="sr-only"
                         accept="image/png,image/jpeg,application/pdf"
-                        disabled={busy}
+                        disabled={busy || inboxRequest !== api}
                         onChange={(e) => {
                           const f = e.target.files?.[0];
                           if (f)
