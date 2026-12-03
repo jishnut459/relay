@@ -1,0 +1,111 @@
+name: Deploy staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Staging operation
+        type: choice
+        options: [Deploy, Roll back]
+        default: Deploy
+      delivery:
+        description: Use Manual SSH if protected environments are unavailable
+        type: choice
+        options: [GitHub Actions SSH, Manual SSH]
+        default: GitHub Actions SSH
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-deploy
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && inputs.action == 'Deploy'
+    uses: ./.github/workflows/verify.yml
+    with:
+      staging_release: true
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Verify backup and cutover failures
+        run: |
+          node --test scripts/live-backup.test.mjs
+          bash scripts/staging-deploy.test.sh
+      - name: Build release images
+        run: bash scripts/staging-images.sh build
+      - name: Compare frontend image sizes
+        run: bash scripts/staging-images.sh size
+      - name: Initialize disposable HTTPS stack
+        run: |
+          node scripts/live.mjs init
+          sed -i 's/APP_DOMAIN=support.example.com/APP_DOMAIN=localhost/; s/LIVE_PROJECT=whatsapp-live/LIVE_PROJECT=whatsapp-live-smoke/' deploy/.env.live
+          bash scripts/staging-images.sh config
+      - name: Verify exact images with HTTPS and encrypted restore
+        run: bash scripts/staging-images.sh smoke
+      - name: Inspect stack on failure
+        if: failure()
+        run: bash scripts/staging-images.sh logs
+      - name: Stop smoke stack
+        if: always()
+        run: |
+          if test -f deploy/.env.live; then bash scripts/staging-images.sh down; fi
+      - name: Authenticate to private GHCR packages
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Publish the tested images
+        run: bash scripts/staging-images.sh publish
+      - uses: actions/upload-artifact@v4
+        with:
+          name: staging-${{ github.sha }}
+          path: ${{ github.sha }}.digests
+          if-no-files-found: error
+
+  cutover:
+    needs: publish
+    if: >-
+      always() && !cancelled() && github.ref == 'refs/heads/main' &&
+      inputs.delivery == 'GitHub Actions SSH' &&
+      (inputs.action == 'Roll back' || needs.publish.result == 'success')
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/download-artifact@v4
+        if: inputs.action == 'Deploy'
+        with:
+          name: staging-${{ github.sha }}
+      - name: Run restricted staging command
+        env:
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          STAGING_KNOWN_HOSTS: ${{ vars.STAGING_KNOWN_HOSTS }}
+          STAGING_SSH_TARGET: ${{ vars.STAGING_SSH_TARGET }}
+          STAGING_ACTION: ${{ inputs.action }}
+        run: |
+          set -euo pipefail
+          : "${STAGING_SSH_KEY:?}" "${STAGING_KNOWN_HOSTS:?}" "${STAGING_SSH_TARGET:?}"
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$STAGING_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$STAGING_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          ssh_options=(-o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+            -o "UserKnownHostsFile=$ssh_dir/known_hosts" -o GlobalKnownHostsFile=/dev/null
+            -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4
+            -i "$ssh_dir/key" -T)
+          if [[ "$STAGING_ACTION" == Deploy ]]; then
+            ssh "${ssh_options[@]}" -- "$STAGING_SSH_TARGET" "deploy $GITHUB_SHA" < "$GITHUB_SHA.digests"
+          else
+            ssh "${ssh_options[@]}" -- "$STAGING_SSH_TARGET" rollback < /dev/null
+          fi

@@ -1,0 +1,14 @@
+# Compose v2.24.4+ is required for the smoke port override.
+services:
+  api:
+    build: !reset null
+    image: ${BACKEND_IMAGE:?Set BACKEND_IMAGE}
+  worker:
+    image: ${BACKEND_IMAGE:?Set BACKEND_IMAGE}
+    pull_policy: missing
+  frontend:
+    build: !reset null
+    image: ${FRONTEND_IMAGE:?Set FRONTEND_IMAGE}
+  migrate:
+    image: ${MIGRATOR_IMAGE:?Set MIGRATOR_IMAGE}
+    volumes: !reset []
