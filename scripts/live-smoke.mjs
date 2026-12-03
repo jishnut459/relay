@@ -42,7 +42,11 @@ function request(path, method = "GET", body, csrf = true) {
 }
 
 assert.equal((await request("/healthz")).status, 200);
-assert.equal((await request("/")).status, 200);
+const frontend = await request("/");
+assert.equal(frontend.status, 200);
+const asset = frontend.text.match(/"(\/_next\/static\/[^"]+\.(?:css|js))"/)?.[1];
+assert.ok(asset, "The frontend HTML must reference a static asset");
+assert.equal((await request(asset)).status, 200);
 const email = `live-smoke-${randomBytes(8).toString("hex")}@example.test`;
 const password = randomBytes(24).toString("hex");
 assert.equal(
@@ -85,6 +89,7 @@ async function capturedMail(to, subject) {
       "deploy/.env.live",
       "-f",
       "deploy/compose.live.yaml",
+      ...(process.env.LIVE_IMAGES === "1" ? ["-f", "deploy/compose.images.yaml"] : []),
       "-f",
       "deploy/compose.smoke.yaml",
       "exec",

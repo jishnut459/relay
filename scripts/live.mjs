@@ -25,6 +25,8 @@ const compose = [
   "-f",
   "deploy/compose.live.yaml",
 ];
+if (process.env.LIVE_IMAGES === "1")
+  compose.push("-f", "deploy/compose.images.yaml");
 // The smoke override binds loopback and uses Caddy's internal CA, never public ACME.
 if (process.env.LIVE_SMOKE === "1")
   compose.push("-f", "deploy/compose.smoke.yaml");
@@ -129,14 +131,15 @@ async function backup() {
     "Copy this archive off-host and escrow backup_key and credential_key separately.",
   );
 }
-async function restoreDrill(archive) {
+async function restore(archive, keep = false) {
   if (!archive)
     throw new Error(
-      "Usage: node scripts/live.mjs restore-drill <archive.dump.enc>",
+      "Usage: node scripts/live.mjs restore-drill|restore-recovery <archive.dump.enc>",
     );
-  const target = `restore_drill_${randomBytes(12).toString("hex")}`;
+  const target = `restore_${keep ? "recovery" : "drill"}_${randomBytes(12).toString("hex")}`;
   const plain = path.join(state, `${target}.dump`);
   let created = false;
+  let verified = false;
   try {
     await decryptBackup(path.resolve(archive), plain, await backupKey());
     await run(["exec", "-T", "postgres", "createdb", "-U", "whatsapp", target]);
@@ -176,14 +179,17 @@ async function restoreDrill(archive) {
       "-v",
       "ON_ERROR_STOP=1",
       "-c",
-      "SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM conversations) AS conversations, (SELECT count(*) FROM river_job) AS jobs, (SELECT version FROM schema_migrations) AS schema_version",
+      keep
+        ? "SELECT current_database(), to_regclass('public.schema_migrations') AS migrations"
+        : "SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM conversations) AS conversations, (SELECT count(*) FROM river_job) AS jobs, (SELECT version FROM schema_migrations) AS schema_version",
     ]);
-    console.log(
-      "Restore drill passed in a disposable database. Application database was unchanged.",
-    );
+    verified = true;
+    console.log(keep
+      ? `Restored ${target} for operator validation and queue review.`
+      : "Restore drill passed in a disposable database. Application database was unchanged.");
   } finally {
     await rm(plain, { force: true });
-    if (created)
+    if (created && !(keep && verified))
       await run(["exec", "-T", "postgres", "dropdb", "-U", "whatsapp", target]);
   }
 }
@@ -210,6 +216,10 @@ try {
     case "up":
       await run(["up", "--build", "-d", "--wait", "--wait-timeout", "180"]);
       break;
+    case "up-images":
+      if (process.env.LIVE_IMAGES !== "1") throw new Error("Set LIVE_IMAGES=1");
+      await run(["up", "--no-build", "--pull", "never", "-d", "--wait", "--wait-timeout", "180"]);
+      break;
     case "status":
       await run(["ps", "--all"]);
       break;
@@ -223,11 +233,14 @@ try {
       await backup();
       break;
     case "restore-drill":
-      await restoreDrill(arg);
+      await restore(arg);
+      break;
+    case "restore-recovery":
+      await restore(arg, true);
       break;
     default:
       throw new Error(
-        "Usage: node scripts/live.mjs init|prepare-mail|config|up|status|logs [service]|down|backup|restore-drill <archive>",
+        "Usage: node scripts/live.mjs init|prepare-mail|config|up|up-images|status|logs [service]|down|backup|restore-drill <archive>|restore-recovery <archive>",
       );
   }
 } catch (error) {

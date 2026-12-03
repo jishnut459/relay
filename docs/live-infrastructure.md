@@ -219,6 +219,9 @@ is not equivalent to reverting an application image.
 
 ## Upgrade, health and recovery
 
+For staging, use the [pull-only deployment and rollback runbook](staging-deploy.md).
+The build-based commands below apply to installations using local image builds.
+
 Before an upgrade, take an encrypted backup, run a restore drill and record the
 current commit, release identifier and schema version. Build the next release from
 a reviewed commit. For this single-host deployment, stop services with `down`
