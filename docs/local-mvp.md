@@ -19,20 +19,22 @@ The top-right controls show WhatsApp connection status, workspace updates, inbox
 help, settings and your avatar. Open the avatar menu to **Sign out**.
 The top bar spans the page with the Relay logo on the left. Workspace switching
 and creation are available in **Workspace settings**.
-Dropdowns and navigation tooltips use the shared Radix UI components with the
-same light teal theme, including keyboard navigation and visible focus states.
+Dropdowns and navigation tooltips use Relay?s shared Base UI components,
+with neutral light surfaces, keyboard navigation and visible focus.
 Team Inbox fills the area below the header with a WATI-inspired layout. Wide
 screens have a WhatsApp-only filter panel, a compact chat list, the conversation
 and collapsible contact-info, attributes, tags and private-note sections. Use
 **Search chats** to open search, and the **All**, **Open**, **Unread** and **Closed**
 pills to change the view. Assignment filters remain available on smaller screens,
 where **Contact details** opens the customer sections. Lists and history scroll
-independently. Outgoing messages use a soft lavender tint; private notes stay yellow.
+independently. Customer messages appear on the left and team replies appear on the right with
+delivery status. Inset amber cards identify private notes in the same timeline.
 Chats are ordered by the latest inbound or outbound message, including replies
 and historical bot messages. Opening a chat, assignment, tags, status changes, private notes
 and delivery receipts do not move it. Row previews and timestamps use the same
 latest message. Pagination follows that message order and stays tenant scoped.
-The compact reply box keeps templates behind **Message templates** in its toolbar.
+Choose **Reply** or **Private note** above the editor. Each mode keeps its own
+text and attachment draft. Open **Message templates** from the composer toolbar.
 On phones, Team Inbox uses the full page width. **Expand navigation** in the
 header opens the business sidebar as an overlay; choosing a destination closes it.
 Inbox dialogs keep their heading, close button and primary actions visible on

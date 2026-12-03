@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useRef, useState } from "react";
 import { InboxDialogContent } from "@/components/inbox-dialog";
@@ -52,6 +52,7 @@ export function WhatsAppTemplatePreview({
 
 export function WhatsAppTemplatePicker({
   base,
+  request = api,
   open,
   onOpenChange,
   contactName,
@@ -60,6 +61,7 @@ export function WhatsAppTemplatePicker({
   onSend,
 }: {
   base: string;
+  request?: typeof api;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   contactName: string;
@@ -82,16 +84,25 @@ export function WhatsAppTemplatePicker({
   const [catalogError, setCatalogError] = useState("");
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const dialogTitle = useRef<HTMLHeadingElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLUListElement>(null);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() => {
+      (selection ? reviewHeading.current : searchInput.current)?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, selection]);
 
   useEffect(() => {
     if (!open || !connected) return;
     let current = true;
     setLoading(true);
     setCatalogError("");
-    api<Template[]>(`${base}/templates`)
+    request<Template[]>(`${base}/templates`)
       .then((catalog) => {
         if (!current) return;
         setTemplates(catalog);
@@ -118,7 +129,7 @@ export function WhatsAppTemplatePicker({
     };
     // Opening the picker and explicit refresh both check the catalog.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [base, open, connected, refresh]);
+  }, [base, open, connected, refresh, request]);
 
   const matches = templates.filter((item) => templateMatches(item, search));
   const draft = selection ? drafts[selection.version] : undefined;
@@ -150,9 +161,9 @@ export function WhatsAppTemplatePicker({
             [template.version]: { key, values: {} },
           },
     );
+    dialogTitle.current?.focus();
     setSelection(template);
     setError("");
-    requestAnimationFrame(() => reviewHeading.current?.focus());
   }
 
   function changeValue(field: string, value: string) {
@@ -205,7 +216,9 @@ export function WhatsAppTemplatePicker({
     >
       <InboxDialogContent>
         <DialogHeader>
-          <DialogTitle>Choose a template</DialogTitle>
+          <DialogTitle ref={dialogTitle} tabIndex={-1}>
+            Choose a template
+          </DialogTitle>
           <DialogDescription>
             Review an approved WhatsApp message for this conversation.
           </DialogDescription>
@@ -299,9 +312,9 @@ export function WhatsAppTemplatePicker({
                 variant="outline"
                 disabled={sending}
                 onClick={() => {
+                  dialogTitle.current?.focus();
                   setSelection(null);
                   setError("");
-                  requestAnimationFrame(() => searchInput.current?.focus());
                 }}
               >
                 Back to templates

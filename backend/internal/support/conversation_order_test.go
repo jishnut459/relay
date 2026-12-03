@@ -99,6 +99,13 @@ func TestConversationsFollowMessageOrder(t *testing.T) {
 	if got := list("")[1].Preview; got != "Second inbound" {
 		t.Fatalf("private note became preview: %q", got)
 	}
+	var sends int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind = 'support_send'`).Scan(&sends); err != nil {
+		t.Fatal(err)
+	}
+	if sends != 1 {
+		t.Fatalf("expected one WhatsApp send for the reply only, got %d", sends)
+	}
 	if _, err := pool.Exec(ctx, `UPDATE messages SET state='read' WHERE workspace_id=$1 AND conversation_id=$2 AND direction='outbound'`, wid, first); err != nil {
 		t.Fatal(err)
 	}

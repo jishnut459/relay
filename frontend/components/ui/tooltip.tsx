@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { Tooltip as TooltipPrimitive } from "radix-ui";
+import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 
 function TooltipProvider({ children }: { children: React.ReactNode }) {
   return (
-    <TooltipPrimitive.Provider delayDuration={200}>
+    <TooltipPrimitive.Provider delay={200}>
       {children}
     </TooltipPrimitive.Provider>
   );
@@ -22,22 +22,27 @@ function Tooltip({
   side?: "top" | "right" | "bottom" | "left";
   disabled?: boolean;
 }) {
-  const [open, setOpen] = React.useState(false);
-  React.useEffect(() => {
-    if (disabled) setOpen(false);
-  }, [disabled]);
+  const descriptionId = React.useId();
   return (
-    <TooltipPrimitive.Root open={!disabled && open} onOpenChange={setOpen}>
-      <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
+    <TooltipPrimitive.Root disabled={disabled}>
+      <TooltipPrimitive.Trigger
+        render={children}
+        aria-describedby={disabled ? undefined : descriptionId}
+      />
       <TooltipPrimitive.Portal>
-        <TooltipPrimitive.Content
+        <TooltipPrimitive.Positioner
           side={side}
           sideOffset={8}
-          className="z-70 max-w-[calc(100vw-2rem)] rounded-md bg-foreground px-3 py-1.5 text-xs text-white shadow-md break-words data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95"
+          className="z-70"
         >
-          {content}
-          <TooltipPrimitive.Arrow className="fill-foreground" />
-        </TooltipPrimitive.Content>
+          <TooltipPrimitive.Popup
+            id={descriptionId}
+            role="tooltip"
+            className="z-70 max-w-[calc(100vw-2rem)] rounded-md bg-foreground px-3 py-1.5 text-xs text-white shadow-md break-words"
+          >
+            {content}
+          </TooltipPrimitive.Popup>
+        </TooltipPrimitive.Positioner>
       </TooltipPrimitive.Portal>
     </TooltipPrimitive.Root>
   );

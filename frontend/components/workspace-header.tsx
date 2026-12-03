@@ -21,7 +21,7 @@ import {
   DialogTrigger,
   DialogClose,
 } from "@/components/ui/dialog";
-import { DropdownMenu } from "radix-ui";
+import { DropdownMenu } from "@/components/ui/overlays";
 import type { User } from "@/lib/api";
 
 export function WorkspaceHeader({
@@ -99,15 +99,17 @@ export function WorkspaceHeader({
             side="bottom"
             disabled={updatesOpen}
           >
-            <DialogTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Workspace updates"
-              >
-                <Bell size={19} />
-              </Button>
-            </DialogTrigger>
+            <DialogTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Workspace updates"
+                >
+                  <Bell size={19} />
+                </Button>
+              }
+            />
           </Tooltip>
           <InboxDialogContent>
             <DialogHeader>
@@ -122,18 +124,20 @@ export function WorkspaceHeader({
               New messages, assignments and conversation changes appear in your
               inbox automatically.
             </p>
-            <DialogClose asChild>
-              <Button onClick={onInbox}>Open Team Inbox</Button>
-            </DialogClose>
+            <DialogClose
+              render={<Button onClick={onInbox}>Open Team Inbox</Button>}
+            />
           </InboxDialogContent>
         </Dialog>
         <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
           <Tooltip content="Inbox help" side="bottom" disabled={helpOpen}>
-            <DialogTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label="Inbox help">
-                <Headset size={19} />
-              </Button>
-            </DialogTrigger>
+            <DialogTrigger
+              render={
+                <Button variant="ghost" size="icon" aria-label="Inbox help">
+                  <Headset size={19} />
+                </Button>
+              }
+            />
           </Tooltip>
           <InboxDialogContent>
             <DialogHeader>
@@ -169,36 +173,45 @@ export function WorkspaceHeader({
           </Button>
         </Tooltip>
         <DropdownMenu.Root>
-          <DropdownMenu.Trigger asChild>
-            <button className="account-menu-trigger" aria-label="Account menu">
-              <span
-                className="account-avatar"
-                role="img"
-                aria-label={`Signed in as ${user.email}`}
+          <DropdownMenu.Trigger
+            render={
+              <button
+                className="account-menu-trigger"
+                aria-label="Account menu"
               >
-                {user.email.slice(0, 2).toUpperCase()}
-              </span>
-              <i
-                className={`account-status ${live ? "bg-emerald-500" : "bg-amber-400"}`}
-              />
-            </button>
-          </DropdownMenu.Trigger>
+                <span
+                  className="account-avatar"
+                  role="img"
+                  aria-label={`Signed in as ${user.email}`}
+                >
+                  {user.email.slice(0, 2).toUpperCase()}
+                </span>
+                <i
+                  className={`account-status ${live ? "bg-emerald-500" : "bg-amber-400"}`}
+                />
+              </button>
+            }
+          />
           <DropdownMenu.Portal>
             <DropdownMenu.Content
               sideOffset={10}
               align="end"
               className="z-60 w-64 max-w-[calc(100vw-2rem)] rounded-xl border bg-white p-1.5 shadow-lg"
             >
-              <DropdownMenu.Label className="p-3">
-                <p className="text-xs font-semibold break-all">{user.email}</p>
-                <p className="mt-1 text-xs text-muted-foreground capitalize">
-                  {role || "Your account"}
-                </p>
-              </DropdownMenu.Label>
+              <DropdownMenu.Group>
+                <DropdownMenu.Label className="p-3">
+                  <p className="text-xs font-semibold break-all">
+                    {user.email}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground capitalize">
+                    {role || "Your account"}
+                  </p>
+                </DropdownMenu.Label>
+              </DropdownMenu.Group>
               <DropdownMenu.Separator className="my-1 h-px bg-border" />
               <DropdownMenu.Item
                 disabled={busy}
-                onSelect={onSignOut}
+                onClick={onSignOut}
                 className="flex cursor-default items-center gap-2 rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-accent data-[disabled]:opacity-50"
               >
                 <LogOut size={15} />

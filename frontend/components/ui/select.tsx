@@ -1,13 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { Select as SelectPrimitive } from "radix-ui";
+import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-// Radix reserves an empty value for clearing. Prefix every option so an explicit
-// empty choice (for example, Unassigned) remains selectable without collisions.
-const encode = (value: string) => `option:${value}`;
 
 type SelectProps = {
   value?: string;
@@ -34,18 +30,29 @@ function Select({
 }: SelectProps) {
   const [localValue, setLocalValue] = React.useState(defaultValue);
   const selected = value ?? localValue;
+  const items =
+    React.Children.map(children, (child) =>
+      React.isValidElement<{ value: string; children: React.ReactNode }>(
+        child,
+      ) && child.type === SelectItem
+        ? { value: child.props.value, label: child.props.children }
+        : null,
+    ) ?? [];
   return (
     <>
       {name && (
         <input type="hidden" name={name} value={selected} disabled={disabled} />
       )}
       <SelectPrimitive.Root
-        value={encode(selected)}
+        value={selected}
+        items={items}
+        modal={false}
         disabled={disabled}
         onValueChange={(next) => {
-          const decoded = next.slice("option:".length);
-          setLocalValue(decoded);
-          onValueChange?.(decoded);
+          if (next !== null) {
+            setLocalValue(next);
+            onValueChange?.(next);
+          }
         }}
       >
         <SelectPrimitive.Trigger
@@ -57,25 +64,29 @@ function Select({
           )}
         >
           <SelectPrimitive.Value />
-          <SelectPrimitive.Icon asChild>
+          <SelectPrimitive.Icon>
             <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
           </SelectPrimitive.Icon>
         </SelectPrimitive.Trigger>
         <SelectPrimitive.Portal>
-          <SelectPrimitive.Content
-            data-slot="select-content"
-            position="popper"
+          <SelectPrimitive.Positioner
             sideOffset={6}
-            className="z-60 min-w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-2rem)] max-h-[var(--radix-select-content-available-height)] overflow-hidden rounded-lg border bg-white p-1 text-foreground shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
+            alignItemWithTrigger={false}
+            className="z-60"
           >
-            <SelectPrimitive.ScrollUpButton className="flex justify-center py-1">
-              <ChevronUp className="size-4" />
-            </SelectPrimitive.ScrollUpButton>
-            <SelectPrimitive.Viewport>{children}</SelectPrimitive.Viewport>
-            <SelectPrimitive.ScrollDownButton className="flex justify-center py-1">
-              <ChevronDown className="size-4" />
-            </SelectPrimitive.ScrollDownButton>
-          </SelectPrimitive.Content>
+            <SelectPrimitive.Popup
+              data-slot="select-content"
+              className="z-60 min-w-[var(--anchor-width)] max-w-[calc(100vw-2rem)] max-h-[var(--available-height)] overflow-y-auto rounded-lg border bg-white p-1 text-foreground shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
+            >
+              <SelectPrimitive.ScrollUpArrow className="flex justify-center py-1">
+                <ChevronUp className="size-4" />
+              </SelectPrimitive.ScrollUpArrow>
+              <SelectPrimitive.List>{children}</SelectPrimitive.List>
+              <SelectPrimitive.ScrollDownArrow className="flex justify-center py-1">
+                <ChevronDown className="size-4" />
+              </SelectPrimitive.ScrollDownArrow>
+            </SelectPrimitive.Popup>
+          </SelectPrimitive.Positioner>
         </SelectPrimitive.Portal>
       </SelectPrimitive.Root>
     </>
@@ -92,7 +103,7 @@ function SelectItem({
   return (
     <SelectPrimitive.Item
       {...props}
-      value={encode(value)}
+      value={value}
       className="relative flex cursor-default select-none items-center rounded-md py-2 pr-8 pl-3 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&>span]:truncate"
     >
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>

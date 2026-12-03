@@ -13,6 +13,7 @@ import {
   Paperclip,
   Send,
   StickyNote,
+  Lock,
   UserRound,
   Search,
   ContactRound,
@@ -36,7 +37,7 @@ import { InboxDialogContent } from "@/components/inbox-dialog";
 import { WhatsAppTemplatePicker } from "@/components/whatsapp-template-picker";
 import { useInboxScroll } from "@/components/use-inbox-scroll";
 import { replyWindow } from "@/lib/reply-window";
-import { Popover } from "radix-ui";
+import { Popover } from "@/components/ui/overlays";
 import { activityText, type AuditEvent } from "@/lib/activity";
 import {
   Dialog,
@@ -66,6 +67,7 @@ export function Inbox({
   toolbarAction,
   initialConversation = "",
   firstConversationBanner,
+  request: inboxRequest = api,
 }: {
   base: string;
   user: User;
@@ -78,6 +80,7 @@ export function Inbox({
   toolbarAction?: ReactNode;
   initialConversation?: string;
   firstConversationBanner?: ReactNode;
+  request?: typeof api;
 }) {
   const [conversations, setConversations] = useState<Conversation[]>([]),
     [selected, setSelected] = useState(initialConversation),
@@ -116,7 +119,7 @@ export function Inbox({
   const [teams, setTeams] = useState<Team[]>([]);
   useEffect(() => {
     let current = true;
-    api<Team[]>(`${base}/teams`)
+    inboxRequest<Team[]>(`${base}/teams`)
       .then((value) => {
         if (current) setTeams(value);
       })
@@ -126,7 +129,7 @@ export function Inbox({
     return () => {
       current = false;
     };
-  }, [base, revision]);
+  }, [base, revision, inboxRequest]);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -206,7 +209,9 @@ export function Inbox({
       (activeSnapshot?.id === selected ? activeSnapshot : undefined) ||
       conversations.find((c) => c.id === selected),
     path = `${base}/conversations/${selected}`;
-  const activityThread = useAgentChatActivity(active ? path : undefined);
+  const activityThread = useAgentChatActivity(
+    active && inboxRequest === api ? path : undefined,
+  );
   const latestMessage = messages[0]?.id;
   const latestActivity = activity[0]?.id;
   const timeline = useInboxScroll(
@@ -216,16 +221,16 @@ export function Inbox({
   const windowOpen = replyWindow(active?.last_inbound, now).open;
   useEffect(() => {
     if (selected && latestMessage)
-      api(path, "PATCH", { read: true }).catch((e) => {
+      inboxRequest(path, "PATCH", { read: true }).catch((e) => {
         if (currentSelection(base, selected)) setLoadError(e.message);
       });
-  }, [selected, latestMessage, path, base, currentSelection]);
+  }, [selected, latestMessage, path, base, currentSelection, inboxRequest]);
   const load = useCallback(async () => {
     if (!currentList(base, filter, assigned)) return;
     const request = ++listRequest.current;
     try {
       setLoadError("");
-      const cs = await api<Conversation[]>(
+      const cs = await inboxRequest<Conversation[]>(
         `${base}/conversations?status=${filter}&assigned=${assigned}&limit=50`,
       );
       if (
@@ -248,12 +253,12 @@ export function Inbox({
       )
         setLoading(false);
     }
-  }, [base, filter, assigned, currentList]);
+  }, [base, filter, assigned, currentList, inboxRequest]);
   const loadSelected = useCallback(async () => {
     if (!selected || !currentSelection(base, selected)) return;
     const request = ++detailRequest.current;
     try {
-      const conversation = await api<Conversation>(
+      const conversation = await inboxRequest<Conversation>(
         `${base}/conversations/${selected}`,
       );
       if (request === detailRequest.current && currentSelection(base, selected))
@@ -272,14 +277,16 @@ export function Inbox({
         } else setLoadError((e as Error).message);
       }
     }
-  }, [base, selected, currentSelection]);
+  }, [base, selected, currentSelection, inboxRequest]);
   const loadMessages = useCallback(async () => {
     if (!selected || !currentSelection(base, selected)) return;
     const request = ++messageRequest.current;
     try {
       const [ms, history] = await Promise.all([
-        api<Message[]>(`${base}/conversations/${selected}/messages?limit=50`),
-        api<AuditEvent[]>(
+        inboxRequest<Message[]>(
+          `${base}/conversations/${selected}/messages?limit=50`,
+        ),
+        inboxRequest<AuditEvent[]>(
           `${base}/conversations/${selected}/audit?activity=true`,
         ),
       ]);
@@ -308,7 +315,7 @@ export function Inbox({
       )
         setLoadingMessages(false);
     }
-  }, [selected, base, currentSelection]);
+  }, [selected, base, currentSelection, inboxRequest]);
   useEffect(() => {
     load();
   }, [load, revision]);
@@ -326,7 +333,7 @@ export function Inbox({
     run(async () => {
       listRequest.current++;
       detailRequest.current++;
-      await api(path, "PATCH", data);
+      await inboxRequest(path, "PATCH", data);
       if (currentList(base, filter, assigned)) listRequest.current++;
       if (currentSelection(base, selected)) {
         detailRequest.current++;
@@ -368,7 +375,7 @@ export function Inbox({
         e.preventDefault();
         if (tag.trim())
           run(async () => {
-            await api(path, "PATCH", {
+            await inboxRequest(path, "PATCH", {
               tags: [...new Set([...(active?.tags || []), tag.trim()])],
             });
             if (currentSelection(base, selected)) setTag("");
@@ -632,7 +639,7 @@ export function Inbox({
               onClick={() =>
                 run(async () => {
                   const request = listRequest.current;
-                  const more = await api<Conversation[]>(
+                  const more = await inboxRequest<Conversation[]>(
                     `${base}/conversations?status=${filter}&assigned=${assigned}&limit=50&before=${conversations.at(-1)?.id}`,
                   );
                   if (
@@ -687,7 +694,9 @@ export function Inbox({
               onToggleDetails={() => setDetailsVisible((visible) => !visible)}
               onLoadHistory={() =>
                 run(async () => {
-                  const history = await api<AuditEvent[]>(`${path}/audit`);
+                  const history = await inboxRequest<AuditEvent[]>(
+                    `${path}/audit`,
+                  );
                   if (currentSelection(base, selected)) setAudit(history);
                 })
               }
@@ -709,8 +718,9 @@ export function Inbox({
             />
             {selected === initialConversation && firstConversationBanner}
             <p className="px-4 py-1 text-xs text-muted-foreground">
-              Active chat time is estimated while this chat is in focus and
-              you’ve interacted within the past minute.
+              {inboxRequest === api
+                ? "Active chat time is estimated while this chat is in focus and you?ve interacted within the past minute."
+                : "Preview messages are simulated."}
             </p>
             <div className="timeline-shell relative flex-1 min-h-0">
               <div
@@ -729,7 +739,7 @@ export function Inbox({
                       onClick={() =>
                         run(async () => {
                           const request = messageRequest.current;
-                          const older = await api<Message[]>(
+                          const older = await inboxRequest<Message[]>(
                             `${path}/messages?limit=50&before=${messages.at(-1)?.id}`,
                           );
                           if (
@@ -807,14 +817,26 @@ export function Inbox({
                         <div
                           key={m.id}
                           data-timeline-id={`message-${m.id}`}
-                          className={`flex ${m.direction === "inbound" ? "justify-start" : "justify-end"}`}
+                          className={`flex ${m.direction === "inbound" ? "justify-start" : m.direction === "note" ? "justify-center" : "justify-end"}`}
                         >
                           <div
                             className={`bubble text-sm border ${m.direction === "inbound" ? "bubble-inbound" : m.direction === "note" ? "bubble-note" : "bubble-outbound"}`}
                           >
+                            <p className="bubble-sender">
+                              {m.direction === "note" ? (
+                                <>
+                                  <Lock size={14} aria-hidden="true" />
+                                  Private note
+                                </>
+                              ) : m.direction === "inbound" ? (
+                                active?.name || "Customer"
+                              ) : (
+                                "Team reply"
+                              )}
+                            </p>
                             {m.direction === "note" && (
-                              <p className="text-[10px] font-semibold text-amber-700 mb-1">
-                                PRIVATE NOTE
+                              <p className="mb-2 text-xs text-muted-foreground">
+                                Only your team can see this
                               </p>
                             )}
                             {m.body}
@@ -837,7 +859,7 @@ export function Inbox({
                                     disabled={busy || !connected}
                                     onClick={() =>
                                       run(async () => {
-                                        await api(
+                                        await inboxRequest(
                                           `${path}/messages/${m.id}/media/retry`,
                                           "POST",
                                         );
@@ -925,7 +947,7 @@ export function Inbox({
                                 busy={busy}
                                 onResolve={(outcome) =>
                                   run(async () => {
-                                    await api(
+                                    await inboxRequest(
                                       `${path}/messages/${m.id}/resolve`,
                                       "POST",
                                       { outcome, confirmed: true },
@@ -954,6 +976,7 @@ export function Inbox({
               )}
             </div>
             <WhatsAppTemplatePicker
+              request={inboxRequest}
               key={`${base}:${selected}`}
               base={base}
               open={showTemplates}
@@ -966,7 +989,7 @@ export function Inbox({
                 active?.name && active.name !== active.phone ? active.name : ""
               }
               onSend={async (template, values, key) => {
-                await api(`${path}/messages`, "POST", {
+                await inboxRequest(`${path}/messages`, "POST", {
                   template: template.name,
                   language: template.language,
                   template_version: template.version,
@@ -1001,7 +1024,7 @@ export function Inbox({
                   )
                     return;
                   run(async () => {
-                    await api(`${path}/messages`, "POST", {
+                    await inboxRequest(`${path}/messages`, "POST", {
                       body,
                       media_id: media,
                       note,
@@ -1030,7 +1053,35 @@ export function Inbox({
                     </Button>
                   </div>
                 )}
+                <div
+                  className="composer-mode"
+                  role="group"
+                  aria-label="Message type"
+                >
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    aria-pressed={!note}
+                    disabled={busy}
+                    onClick={() => switchComposerMode(false)}
+                  >
+                    Reply
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    aria-pressed={note}
+                    disabled={busy}
+                    onClick={() => switchComposerMode(true)}
+                  >
+                    <Lock size={14} aria-hidden="true" />
+                    Private note
+                  </Button>
+                </div>
                 <QuickReplyInput
+                  request={inboxRequest}
                   key={`${base}:${selected}`}
                   base={base}
                   inputRef={replyInput}
@@ -1098,8 +1149,17 @@ export function Inbox({
                         disabled={busy}
                         onChange={(e) => {
                           const f = e.target.files?.[0];
+                          e.currentTarget.value = "";
                           if (f)
                             run(async () => {
+                              if (inboxRequest !== api) {
+                                const uploaded = await inboxRequest<{
+                                  id: string;
+                                }>(base + "/media", "POST", f);
+                                if (currentSelection(base, selected))
+                                  setMedia(uploaded.id);
+                                return;
+                              }
                               const res = await fetch(`/api/v1${base}/media`, {
                                 method: "POST",
                                 headers: {
@@ -1119,16 +1179,18 @@ export function Inbox({
                     </label>{" "}
                     <Popover.Root open={emojiOpen} onOpenChange={setEmojiOpen}>
                       <Tooltip content="Add emoji">
-                        <Popover.Trigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Add emoji"
-                          >
-                            <Smile size={17} />
-                          </Button>
-                        </Popover.Trigger>
+                        <Popover.Trigger
+                          render={
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label="Add emoji"
+                            >
+                              <Smile size={17} />
+                            </Button>
+                          }
+                        />
                       </Tooltip>
                       <Popover.Portal>
                         <Popover.Content
@@ -1181,21 +1243,6 @@ export function Inbox({
                         </Popover.Content>
                       </Popover.Portal>
                     </Popover.Root>
-                    <Tooltip
-                      content={note ? "Switch to reply" : "Private note"}
-                    >
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={note ? "Reply" : "Private note"}
-                        aria-pressed={note}
-                        disabled={busy}
-                        onClick={() => switchComposerMode(!note)}
-                      >
-                        <StickyNote size={17} aria-hidden="true" />
-                      </Button>
-                    </Tooltip>
                   </div>
                   <Button
                     type="submit"
@@ -1212,7 +1259,7 @@ export function Inbox({
                   >
                     <Send size={13} />
                     <span className="composer-send-label">
-                      {note ? "Add note" : "Send"}
+                      {note ? "Add note" : "Send reply"}
                     </span>
                   </Button>
                 </div>
@@ -1295,11 +1342,13 @@ function ResolveDelivery({
         setChecked(false);
       }}
     >
-      <DialogTrigger asChild>
-        <Button size="sm" variant="outline" className="mt-2">
-          Resolve delivery
-        </Button>
-      </DialogTrigger>
+      <DialogTrigger
+        render={
+          <Button size="sm" variant="outline" className="mt-2">
+            Resolve delivery
+          </Button>
+        }
+      />
       <InboxDialogContent>
         <DialogHeader>
           <DialogTitle>Confirm message outcome</DialogTitle>
