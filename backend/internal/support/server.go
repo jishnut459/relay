@@ -88,6 +88,7 @@ func uuid(v string) bool {
 	return true
 }
 func (s *Server) Register(m *http.ServeMux) {
+	s.registerAutomations(m)
 	m.HandleFunc("POST /api/v1/invitations/preview", s.previewInvite)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/invitations", true, s.invitations)
 	s.route(m, "POST /api/v1/workspaces/{workspace}/invitations/{invitation}/resend", true, s.resendInvite)

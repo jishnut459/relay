@@ -336,10 +336,7 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
   ).toBeDisabled();
   await page.getByRole("button", { name: "Automations", exact: true }).click();
   await expect(
-    page.getByRole("heading", {
-      name: "Automations are coming soon",
-      exact: true,
-    }),
+    page.getByText("Owner or admin access required.", { exact: true }),
   ).toBeVisible();
   await sibling.close();
   await second.close();

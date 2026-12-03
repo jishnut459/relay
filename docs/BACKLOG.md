@@ -1,6 +1,6 @@
 # Product delivery backlog
 
-The active scope is to **connect WhatsApp and handle the first support conversation**. The [GitHub issues](https://github.com/jishnut459/whatsapp-saas/issues) below track delivery and acceptance.
+The next increment is the **simulator-first WhatsApp automation canvas**. Live bot delivery depends on connecting WhatsApp and verifying the first support conversation. The [GitHub issues](https://github.com/jishnut459/whatsapp-saas/issues) below track delivery and acceptance.
 
 ## Backlog reset (2026-11-30)
 
@@ -10,12 +10,13 @@ At the user's explicit request, all 74 previously existing issues were deleted a
 
 | Order | Work item | Dependency | Acceptance |
 |---|---|---|---|
-| 1 | [#109: Build resumable WhatsApp setup and first-conversation walkthrough](https://github.com/jishnut459/whatsapp-saas/issues/109) | None | Resumable business setup, connection-path guidance and a complete, clearly simulated first-conversation walkthrough; optional team invitation and assignment |
-| 2 | [#114: Automatically route inbound WhatsApp chats](https://github.com/jishnut459/whatsapp-saas/issues/114) | #109 | Team routing settings, automatic assignment, no-agent fallback, and timeout handoffs verified in the simulator |
-| 3 | [#120: Apply Relay UI guidelines to the audited screens](https://github.com/jishnut459/whatsapp-saas/issues/120) | #109 | Shared focus, spacing and typography, simulator-first onboarding and regression checks for inbox, settings and reports |
-| 4 | [#110: Implement Meta Embedded Signup v4 for a new dedicated WhatsApp number](https://github.com/jishnut459/whatsapp-saas/issues/110) | #109 and #120 | Server-completed dedicated-number connection through official Meta signup, with safe recovery and account/role isolation |
-| 5 | [#111: Verify real WhatsApp onboarding and the first support conversation](https://github.com/jishnut459/whatsapp-saas/issues/111) | #109 and #110 | Recorded real-account functional acceptance from signup through inbound message, agent reply and actual delivery confirmation |
-| 6 | [#123: Create, review, and send WhatsApp message templates](https://github.com/jishnut459/whatsapp-saas/issues/123) | #111 | Saved Utility drafts and review tracking, approved template sending outside the service window, and separate simulator and live evidence |
+| 1 | [#141: Build the no-code WhatsApp automation canvas](https://github.com/jishnut459/whatsapp-saas/issues/141) | #111 for live publishing and delivery | Draft editing, starters, reusable blocks and simulator acceptance, followed by real interactive replies and inbox handoff |
+| 2 | [#109: Build resumable WhatsApp setup and first-conversation walkthrough](https://github.com/jishnut459/whatsapp-saas/issues/109) | None | Resumable business setup, connection-path guidance and a complete, clearly simulated first-conversation walkthrough; optional team invitation and assignment |
+| 3 | [#114: Automatically route inbound WhatsApp chats](https://github.com/jishnut459/whatsapp-saas/issues/114) | #109 | Team routing settings, automatic assignment, no-agent fallback, and timeout handoffs verified in the simulator |
+| 4 | [#120: Apply Relay UI guidelines to the audited screens](https://github.com/jishnut459/whatsapp-saas/issues/120) | #109 | Shared focus, spacing and typography, simulator-first onboarding and regression checks for inbox, settings and reports |
+| 5 | [#110: Implement Meta Embedded Signup v4 for a new dedicated WhatsApp number](https://github.com/jishnut459/whatsapp-saas/issues/110) | #109 and #120 | Server-completed dedicated-number connection through official Meta signup, with safe recovery and account/role isolation |
+| 6 | [#111: Verify real WhatsApp onboarding and the first support conversation](https://github.com/jishnut459/whatsapp-saas/issues/111) | #109 and #110 | Recorded real-account functional acceptance from signup through inbound message, agent reply and actual delivery confirmation |
+| 7 | [#123: Create, review, and send WhatsApp message templates](https://github.com/jishnut459/whatsapp-saas/issues/123) | #111 | Saved Utility drafts and review tracking, approved template sending outside the service window, and separate simulator and live evidence |
 
 Follow this order and keep each issue open until its own acceptance criteria and relevant manual checks have been verified. A merged implementation or a simulated run is not evidence of live Meta acceptance.
 
@@ -49,7 +50,7 @@ Local development remains credential-free and uses only the simulator. Simulatio
 - Tenant, role and team access rules apply to setup, connections, messages and attachments.
 - Keep credentials encrypted and never commit tokens or customer data.
 - Use Embedded Signup v4 and verify current Meta requirements before implementation; operator/app approval and configuration prerequisites must be explicit.
-- Coexistence, old-chat import, provider migration, multiple numbers, campaigns, chatbot/flow-builder work, SaaS billing implementation, production hosting and load testing are outside this delivery. Do not recreate the removed broad backlog as part of this work.
+- Coexistence, old-chat import, provider migration, multiple numbers, campaigns, workspace-authored automation templates, external API actions, scheduled delays, subflows, SaaS billing implementation, production hosting and load testing are outside this delivery. Do not recreate the removed broad backlog as part of this work.
 
 ## Research behind the approach
 
