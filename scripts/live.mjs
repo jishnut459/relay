@@ -179,7 +179,9 @@ async function restore(archive, keep = false) {
       "-v",
       "ON_ERROR_STOP=1",
       "-c",
-      "SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM conversations) AS conversations, (SELECT count(*) FROM river_job) AS jobs, (SELECT version FROM schema_migrations) AS schema_version",
+      keep
+        ? "SELECT current_database(), to_regclass('public.schema_migrations') AS migrations"
+        : "SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM conversations) AS conversations, (SELECT count(*) FROM river_job) AS jobs, (SELECT version FROM schema_migrations) AS schema_version",
     ]);
     verified = true;
     console.log(keep

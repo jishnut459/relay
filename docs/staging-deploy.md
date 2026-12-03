@@ -53,9 +53,11 @@ The existing backup and restore-drill commands still use the same project.
 
 Choose **Roll back** in Actions or pass rollback to the host script. Rollback
 requires the previous successful release and the current database to have the
-same clean migration version. After a failed cutover it targets the last
+same clean migration version and schema fingerprint. After a failed cutover it targets the last
 successful release and checks the pre-cutover version. The initial build-based
 installation has no retained image release until the first successful cutover.
+After a failed pull, rerun the failed cutover job or reuse its original digest
+artifact. The host locks the digests recorded for a release SHA.
 
 A failed pull leaves the existing app serving. After a cutover failure, preserve
 the backup identified in the deployment log. If rollback is rejected, keep

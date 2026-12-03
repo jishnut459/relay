@@ -23,6 +23,10 @@ case "$1 $2" in
   'config --format') echo '{"services":{"proxy":{"environment":{"APP_DOMAIN":"staging.example.test"}}}}' ;;
   'pull api') [[ $SCENARIO != pull-fails ]] ;;
   'exec -T')
+    if [[ $4 == pg_dump ]]; then
+      echo "schema definition ${SCHEMA_DRIFT:-original}"
+      exit 0
+    fi
     case "${*: -1}" in
       *to_regclass*) echo schema_migrations ;;
       *) cat "$VERSION" ;;
@@ -74,6 +78,7 @@ rollback
 test ! -e "$state/pending"
 
 deploy 2
+SCHEMA_DRIFT=changed expect_failure rollback
 rollback
 read -r current previous < "$state/retained"
 test "$current" = "$(sha 1)"

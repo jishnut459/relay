@@ -67,7 +67,7 @@ compose() {
 }
 
 schema() {
-  local table version
+  local table version fingerprint
   table=$(compose exec -T postgres psql -XAt -v ON_ERROR_STOP=1 -U whatsapp -d whatsapp \
     -c "SELECT to_regclass('public.schema_migrations')") || return
   if [[ -z $table ]]; then
@@ -77,7 +77,12 @@ schema() {
   version=$(compose exec -T postgres psql -XAt -v ON_ERROR_STOP=1 -U whatsapp -d whatsapp \
     -c "SELECT version FROM public.schema_migrations WHERE NOT dirty") || return
   [[ $version =~ ^[0-9]+$ ]] || fail "Database schema is dirty or unknown"
-  printf '%s\n' "$version"
+  # PostgreSQL adds a random psql restriction key to each plain-text dump.
+  fingerprint=$(compose exec -T postgres pg_dump -U whatsapp -d whatsapp \
+    --schema-only --no-owner --no-acl |
+    sed '/^\\restrict /d; /^\\unrestrict /d; /^-- Dumped .* version /d' |
+    sha256sum) || return
+  printf '%s:%s\n' "$version" "${fingerprint%% *}"
 }
 
 if [[ $1 == deploy ]]; then
@@ -166,10 +171,11 @@ compose stop "${apps[@]}"
 if [[ $1 == deploy ]]; then
   compose run --rm --no-deps --pull never migrate
 fi
-after=$(schema)
-[[ $after =~ ^[0-9]+$ ]] || fail "Migration did not initialize the schema"
-compose up -d --no-deps --no-build --pull never --force-recreate \
-  --wait --wait-timeout 180 "${apps[@]}"
+start=(-d --no-deps --no-build --pull never --force-recreate --wait --wait-timeout 180)
+# The API initializes River's schema before the separate worker starts.
+compose up "${start[@]}" api
+compose up "${start[@]}" frontend worker
+compose up "${start[@]}" proxy
 curl --fail --silent --show-error --retry 12 --retry-all-errors \
   --retry-delay 5 --retry-max-time 90 --max-time 10 "$origin/healthz" -o /dev/null
 curl --fail --silent --show-error --max-time 10 "$origin/" -o /dev/null
@@ -178,6 +184,11 @@ worker=$(compose ps -q worker)
   fail "Worker is not running cleanly"
 compose logs --no-color worker | awk '/worker ready/ { ready=1 } END { exit !ready }'
 
+after=$(schema)
+[[ $after =~ ^[0-9]+:[0-9a-f]{64}$ ]] || fail "Migration did not initialize the schema"
+if [[ $1 == rollback && $after != "$before" ]]; then
+  fail "Rollback changed the schema"
+fi
 printf '%s\n' "$after" > "$release/schema"
 printf '%s %s\n' "$sha" "$previous" > "$storage/retained.tmp"
 mv -T "$storage/retained.tmp" "$storage/retained"
