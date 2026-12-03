@@ -201,7 +201,14 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
   ).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await expect(page.locator(".composer-hint")).toHaveCount(0);
-  await expect(page.locator(".composer-actions svg")).toHaveCount(5);
+  const mode = page.getByRole("group", { name: "Message type" });
+  await expect(mode.getByRole("button", { name: "Reply" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(
+    mode.getByRole("button", { name: "Private note" }),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Send reply", exact: true }),
   ).toHaveText("Send");

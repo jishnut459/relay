@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useRef, useState } from "react";
 import { InboxDialogContent } from "@/components/inbox-dialog";
@@ -52,6 +52,7 @@ export function WhatsAppTemplatePreview({
 
 export function WhatsAppTemplatePicker({
   base,
+  request = api,
   open,
   onOpenChange,
   contactName,
@@ -60,6 +61,7 @@ export function WhatsAppTemplatePicker({
   onSend,
 }: {
   base: string;
+  request?: typeof api;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   contactName: string;
@@ -91,7 +93,7 @@ export function WhatsAppTemplatePicker({
     let current = true;
     setLoading(true);
     setCatalogError("");
-    api<Template[]>(`${base}/templates`)
+    request<Template[]>(`${base}/templates`)
       .then((catalog) => {
         if (!current) return;
         setTemplates(catalog);
@@ -118,7 +120,7 @@ export function WhatsAppTemplatePicker({
     };
     // Opening the picker and explicit refresh both check the catalog.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [base, open, connected, refresh]);
+  }, [base, open, connected, refresh, request]);
 
   const matches = templates.filter((item) => templateMatches(item, search));
   const draft = selection ? drafts[selection.version] : undefined;

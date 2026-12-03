@@ -10,7 +10,7 @@ import {
   Timer,
   UsersRound,
 } from "lucide-react";
-import { DropdownMenu, Popover } from "radix-ui";
+import { DropdownMenu, Popover } from "@/components/ui/overlays";
 import { Button } from "@/components/ui/button";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -106,17 +106,19 @@ export function ActiveChatHeader({
           </div>
           <DropdownMenu.Root>
             <Tooltip content="Customer actions">
-              <DropdownMenu.Trigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="thread-square-action"
-                  aria-label="Customer actions"
-                >
-                  <ChevronDown size={15} />
-                </Button>
-              </DropdownMenu.Trigger>
+              <DropdownMenu.Trigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="thread-square-action"
+                    aria-label="Customer actions"
+                  >
+                    <ChevronDown size={15} />
+                  </Button>
+                }
+              />
             </Tooltip>
             <DropdownMenu.Portal>
               <DropdownMenu.Content
@@ -126,13 +128,13 @@ export function ActiveChatHeader({
               >
                 <DropdownMenu.Item
                   className="thread-menu-item"
-                  onSelect={showContact}
+                  onClick={showContact}
                 >
                   Contact details
                 </DropdownMenu.Item>
                 <DropdownMenu.Item
                   className="thread-menu-item"
-                  onSelect={showHistory}
+                  onClick={showHistory}
                 >
                   Conversation history
                 </DropdownMenu.Item>
@@ -141,17 +143,19 @@ export function ActiveChatHeader({
           </DropdownMenu.Root>
           <Popover.Root>
             <Tooltip content="Manage assignment">
-              <Popover.Trigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="thread-square-action"
-                  aria-label="Manage assignment"
-                >
-                  <UsersRound size={16} />
-                </Button>
-              </Popover.Trigger>
+              <Popover.Trigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="thread-square-action"
+                    aria-label="Manage assignment"
+                  >
+                    <UsersRound size={16} />
+                  </Button>
+                }
+              />
             </Tooltip>
             <Popover.Portal>
               <Popover.Content
@@ -243,16 +247,18 @@ export function ActiveChatHeader({
           </Select>
           <DropdownMenu.Root>
             <Tooltip content="More conversation actions">
-              <DropdownMenu.Trigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="More conversation actions"
-                >
-                  <MoreVertical size={17} />
-                </Button>
-              </DropdownMenu.Trigger>
+              <DropdownMenu.Trigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="More conversation actions"
+                  >
+                    <MoreVertical size={17} />
+                  </Button>
+                }
+              />
             </Tooltip>
             <DropdownMenu.Portal>
               <DropdownMenu.Content
@@ -262,13 +268,13 @@ export function ActiveChatHeader({
               >
                 <DropdownMenu.Item
                   className="thread-menu-item"
-                  onSelect={showHistory}
+                  onClick={showHistory}
                 >
                   Conversation history
                 </DropdownMenu.Item>
                 <DropdownMenu.Item
                   className="thread-menu-item"
-                  onSelect={showContact}
+                  onClick={showContact}
                 >
                   Contact details and tags
                 </DropdownMenu.Item>

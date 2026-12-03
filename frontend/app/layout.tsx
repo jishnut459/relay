@@ -10,6 +10,13 @@ const inter = localFont({
   display: "swap",
 });
 
+const geist = localFont({
+  src: "./fonts/Geist-Variable.woff2",
+  variable: "--relay-geist",
+  weight: "100 900",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "WhatsApp SaaS",
   description: "Multi-tenant WhatsApp customer support platform",
@@ -20,7 +27,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={inter.variable}>
+      <body className={[inter.variable, geist.variable].join(" ")}>
         <TooltipProvider>{children}</TooltipProvider>
       </body>
     </html>
