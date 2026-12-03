@@ -84,18 +84,35 @@ func (s *Server) automateInbound(ctx context.Context, tx pgx.Tx, chat routingCha
 	}
 	within := policy.withinHours(in.timestamp, policy.timezone)
 	if !resuming {
-		err = tx.QueryRow(ctx, `SELECT a.id,v.id,v.graph FROM automations a JOIN automation_versions v
+		rows, err := tx.Query(ctx, `SELECT a.id,v.id,v.graph FROM automations a JOIN automation_versions v
             ON (v.workspace_id,v.automation_id,v.id)=(a.workspace_id,a.id,a.live_version)
-            WHERE a.workspace_id=$1 AND a.status='live' AND v.phone_id=$5 AND
-            ((a.live_trigger='keyword' AND a.live_keyword=$2) OR
-             ($3 AND a.live_trigger='after_hours' AND NOT $4) OR ($3 AND a.live_trigger='welcome'))
-            ORDER BY CASE a.live_trigger WHEN 'keyword' THEN 1 WHEN 'after_hours' THEN 2 ELSE 3 END LIMIT 1`,
-			chat.workspace, normalizeAutomationKeyword(in.text), in.opened, within, in.phoneID).Scan(&automation, &version, &graph)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return false, nil
-		}
+            WHERE a.workspace_id=$1 AND a.status='live' AND v.phone_id=$2
+                AND (a.live_trigger<>'keyword' OR a.live_keyword=$3)
+            ORDER BY CASE a.live_trigger WHEN 'keyword' THEN 1 WHEN 'after_hours' THEN 2 ELSE 3 END`,
+			chat.workspace, in.phoneID, normalizeAutomationKeyword(in.text))
 		if err != nil {
 			return false, err
+		}
+		type candidate struct {
+			automation, version string
+			graph               automationGraph
+		}
+		candidates, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (c candidate, err error) {
+			err = row.Scan(&c.automation, &c.version, &c.graph)
+			return
+		})
+		if err != nil {
+			return false, err
+		}
+		automation = ""
+		for _, c := range candidates {
+			if c.graph.matches(in.text, in.opened, within) {
+				automation, version, graph = c.automation, c.version, c.graph
+				break
+			}
+		}
+		if automation == "" {
+			return false, nil
 		}
 		if chat.assignee != "" {
 			if err := recordAutomation(ctx, tx, chat, automation, "skipped", "Agent owns this chat"); err != nil {

@@ -99,6 +99,18 @@ test("edits a starter and previews choices, reference text and handoff", async (
     .getByLabel("Opening hours destination")
     .selectOption({ label: askDestination });
 
+  await stepList
+    .getByRole("button", { name: /Send message.*Monday through/ })
+    .focus();
+  await page.keyboard.press("Enter");
+  const faqExit = page.getByRole("combobox", { name: "Next destination" });
+  await faqExit.focus();
+  await page.keyboard.press("Home");
+  await expect(faqExit).toHaveValue("");
+  await page.keyboard.press("ArrowDown");
+  await expect(faqExit.locator("option:checked")).toContainText(
+    "Show buttons or list",
+  );
   const preview = page
     .getByRole("heading", { name: "Phone preview" })
     .locator("..");
