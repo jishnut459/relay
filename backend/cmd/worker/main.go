@@ -35,6 +35,7 @@ func main() {
 	if err = app.Queue(ctx, true); err != nil {
 		log.Fatal(err)
 	}
+	log.Print("worker ready")
 	<-ctx.Done()
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

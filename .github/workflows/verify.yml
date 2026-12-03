@@ -4,6 +4,14 @@ on:
   push:
     branches: [main, "feat/**"]
   pull_request:
+  workflow_call:
+    inputs:
+      staging_release:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
   backend:
@@ -131,6 +139,7 @@ jobs:
         run: docker compose down -v
 
   live-infrastructure:
+    if: "!inputs.staging_release"
     runs-on: ubuntu-latest
     env:
       LIVE_SMOKE: "1"
@@ -140,32 +149,28 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Backup encryption and corruption checks
-        run: node --test scripts/live-backup.test.mjs
+        run: |
+          node --test scripts/live-backup.test.mjs
+          bash scripts/staging-deploy.test.sh
       - name: Initialize isolated credential-free live configuration
         run: |
           node scripts/live.mjs init
           sed -i 's/APP_DOMAIN=support.example.com/APP_DOMAIN=localhost/; s/LIVE_PROJECT=whatsapp-live/LIVE_PROJECT=whatsapp-live-smoke/' deploy/.env.live
-          node scripts/live.mjs config
+          bash scripts/staging-images.sh config
           if node scripts/live.mjs init; then
             echo "Initialization must refuse to replace existing keys"
             exit 1
           fi
-      - name: Build and start HTTPS live-mode stack
-        run: node scripts/live.mjs up
-      - name: Verify HTTPS, auth, CSRF, webhooks and SSE
-        run: node scripts/live-smoke.mjs
-      - name: Encrypted backup and disposable restore drill
-        run: |
-          node scripts/live.mjs backup
-          archive=$(find deploy/state/backups -name '*.dump.enc' -type f | head -1)
-          test -n "$archive"
-          node scripts/live.mjs restore-drill "$archive"
+      - name: Build pull-only images
+        run: bash scripts/staging-images.sh build
+      - name: Verify HTTPS, auth, CSRF, webhooks, SSE and encrypted restore
+        run: bash scripts/staging-images.sh smoke
       - name: Inspect infrastructure on failure
         if: failure()
-        run: node scripts/live.mjs logs
+        run: bash scripts/staging-images.sh logs
       - name: Stop isolated live-mode services
         if: always()
-        run: node scripts/live.mjs down
+        run: bash scripts/staging-images.sh down
 
   openapi:
     runs-on: ubuntu-latest
