@@ -86,9 +86,18 @@ Use a near-black primary button with white text. Show navigation and
 conversation selection with a gray surface and a clear marker. Use a solid
 border to separate panels and a restrained shadow for overlays. Give
 inbound messages a white surface, outbound messages a gray surface and
-private notes a visible label with a restrained warning tint. Pair success,
+private notes a distinct inset card with an amber border. Pair success,
 warning and error colors with text or a named icon. Verify contrast on each
 surface and keep disabled controls visually distinct.
+
+## Team Inbox
+
+- Left-align customer messages in white bubbles and show the customer?s name or **Customer**.
+- Right-align team replies in neutral gray bubbles. Show **Team reply** and the delivery status when available.
+- Place private notes in chronological order in an inset amber card. Use a lock, **Private note** and **Only your team can see this**. Preserve the distinction in grayscale and forced colors.
+- Keep **Reply** and **Private note** visible above the editor, with **Send reply** or **Add note** as the corresponding action. Give note mode an amber accent and team-only helper text. Keep each mode?s text and attachment draft independent.
+
+Use Lucide at 16 px for everyday controls and 20 px for navigation where the existing layout allows it. Keep the default 2 px stroke and use Relay?s WhatsApp mark for the channel. Keep touch targets independent from icon size.
 
 ## Layout, spacing and controls
 
