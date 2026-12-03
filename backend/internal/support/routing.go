@@ -163,6 +163,7 @@ func (s *Server) teamRouting(w http.ResponseWriter, r *http.Request, a actor) {
 
 type routingChat struct {
 	workspace, id, team, assignee string
+	botHandled                    bool
 }
 
 type routingPolicy struct {
@@ -246,10 +247,10 @@ func (s *Server) routeInbound(ctx context.Context, tx pgx.Tx, chat routingChat, 
 			}
 		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE conversations SET unread=unread+1,status='open',
+	if _, err := tx.Exec(ctx, `UPDATE conversations SET unread=unread+CASE WHEN $6 THEN 0 ELSE 1 END,status='open',
 		last_inbound=greatest(last_inbound,$3),updated_at=now(),team_id=nullif($4,'')::uuid,
 		assigned_to=nullif($5,'')::uuid WHERE workspace_id=$1 AND id=$2`,
-		chat.workspace, chat.id, timestamp, team, assignee); err != nil {
+		chat.workspace, chat.id, timestamp, team, assignee, chat.botHandled); err != nil {
 		return err
 	}
 	if reason == "" {
@@ -257,6 +258,9 @@ func (s *Server) routeInbound(ctx context.Context, tx pgx.Tx, chat routingChat, 
 	}
 	if err := s.auditRouting(ctx, tx, chat, assignee, reason); err != nil {
 		return err
+	}
+	if fallback && chat.botHandled {
+		return nil
 	}
 	if fallback {
 		return s.queueNoAgentReply(ctx, tx, chat, cycle, policy.NoAgentReply)
@@ -294,8 +298,8 @@ func (s *Server) queueNoAgentReply(ctx context.Context, tx pgx.Tx, chat routingC
 		WHERE c.workspace_id=$1 AND c.id=$2 AND cn.status='connected'
 			AND c.last_inbound >= clock_timestamp()-interval '24 hours'
 			AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=$1 AND m.conversation_id=$2
-				AND m.direction='outbound' AND m.state='uncertain')
-		ON CONFLICT(workspace_id,client_key) DO NOTHING RETURNING id`, chat.workspace, chat.id, body, "routing:"+cycle).Scan(&id)
+				AND m.direction='outbound' AND (m.state='uncertain' OR (m.automation_id IS NOT NULL AND m.client_key LIKE 'automation:' || $5 || ':%')))
+		ON CONFLICT(workspace_id,client_key) DO NOTHING RETURNING id`, chat.workspace, chat.id, body, "routing:"+cycle, cycle).Scan(&id)
 	if err == pgx.ErrNoRows {
 		return nil
 	}

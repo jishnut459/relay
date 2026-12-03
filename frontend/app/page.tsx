@@ -1,4 +1,5 @@
 "use client";
+import { Automations } from "@/components/automations";
 import {
   useCallback,
   useEffect,
@@ -8,7 +9,6 @@ import {
 } from "react";
 import {
   MessageCircle,
-  Workflow,
   Plus,
   Radio,
   Users,
@@ -281,7 +281,7 @@ export default function Home() {
                         : view === "contacts"
                           ? "A home for your customer relationships."
                           : view === "automation"
-                            ? "Automated replies and workflow tools are planned for a future release."
+                            ? "Build and test automated WhatsApp replies."
                             : "Set up your business, invite teammates and connect WhatsApp."}
                   </p>
                 )}
@@ -469,10 +469,11 @@ export default function Home() {
           ) : view === "campaigns" || view === "contacts" ? (
             <UpcomingSection section={view} onInbox={() => setView("inbox")} />
           ) : view === "automation" ? (
-            <UpcomingSection
-              section="automation"
-              onInbox={() => setView("inbox")}
-            />
+            workspace.role === "agent" ? (
+              <p className="p-6">Owner or admin access required.</p>
+            ) : (
+              <Automations key={wid} workspace={wid} />
+            )
           ) : (
             <>
               <Inbox
@@ -516,34 +517,27 @@ function UpcomingSection({
   section,
   onInbox,
 }: {
-  section: "campaigns" | "contacts" | "automation";
+  section: "campaigns" | "contacts";
   onInbox: () => void;
 }) {
   const campaigns = section === "campaigns";
-  const contacts = section === "contacts";
-  const Icon = campaigns ? Megaphone : contacts ? ContactRound : Workflow;
+  const Icon = campaigns ? Megaphone : ContactRound;
   return (
     <section
       className="upcoming-section"
-      aria-label={`${campaigns ? "Campaigns" : contacts ? "Contacts" : "Automations"} availability`}
+      aria-label={`${campaigns ? "Campaigns" : "Contacts"} availability`}
     >
       <div className="upcoming-icon">
         <Icon size={32} strokeWidth={1.5} />
       </div>
       <Badge variant="secondary">Coming soon</Badge>
       <h2>
-        {campaigns
-          ? "Make every message count"
-          : contacts
-            ? "Get to know your customers"
-            : "Automations are coming soon"}
+        {campaigns ? "Make every message count" : "Get to know your customers"}
       </h2>
       <p>
         {campaigns
           ? "Campaign creation, audiences and broadcast messaging are planned for a future release."
-          : contacts
-            ? "A dedicated contact directory, customer segments and consent management are planned for a future release. You can view individual customer details in Team Inbox today."
-            : "Workflow building, starter templates and automated replies are planned for a future release."}
+          : "A dedicated contact directory, customer segments and consent management are planned for a future release. You can view individual customer details in Team Inbox today."}
       </p>
       <Button onClick={onInbox}>
         Go to Team Inbox <ChevronRight size={16} />

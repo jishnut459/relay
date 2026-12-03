@@ -208,7 +208,7 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 		}
 	}
 	if in.AssignedTo != nil || in.TeamID != nil || in.Status == "closed" {
-		if fail(w, cancelRouting(r.Context(), tx, a.Workspace, c)) {
+		if fail(w, cancelRouting(r.Context(), tx, a.Workspace, c)) || fail(w, stopAutomation(r.Context(), tx, a.Workspace, c, "", "Inbox ownership changed")) {
 			return
 		}
 	}
@@ -458,6 +458,7 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 	}
 	if !in.Note {
 		if fail(w, cancelRouting(r.Context(), tx, a.Workspace, r.PathValue("conversation"))) ||
+			fail(w, stopAutomation(r.Context(), tx, a.Workspace, r.PathValue("conversation"), "", "Agent replied")) ||
 			fail(w, s.enqueueSend(r.Context(), tx, a.Workspace, r.PathValue("conversation"), id, a.ID)) {
 			return
 		}

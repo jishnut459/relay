@@ -144,8 +144,8 @@ test("business navigation stays on the left on desktop and mobile", async ({
       ).toBeVisible();
       if (label === "Automations") {
         await expect(
-          page.getByRole("heading", {
-            name: "Automations are coming soon",
+          page.getByRole("button", {
+            name: "Create automation",
             exact: true,
           }),
         ).toBeVisible();

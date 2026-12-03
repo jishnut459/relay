@@ -62,6 +62,9 @@ func (s *Server) uncertainSend(ctx context.Context, args SendArgs, conversation 
 		return err
 	}
 	if tag.RowsAffected() > 0 {
+		if err = recordAutomationSendFailure(ctx, tx, args.Workspace, args.Message); err != nil {
+			return err
+		}
 		if err = s.audit(ctx, tx, args.Workspace, conversation, "", "message delivery uncertain"); err != nil {
 			return err
 		}

@@ -280,17 +280,22 @@ type metaValue struct {
 		Text      struct {
 			Body string `json:"body"`
 		} `json:"text"`
-		Image       *mediaSource `json:"image"`
-		Document    *mediaSource `json:"document"`
-		Audio       *mediaSource `json:"audio"`
-		Video       *mediaSource `json:"video"`
-		Sticker     *mediaSource `json:"sticker"`
+		Image    *mediaSource `json:"image"`
+		Document *mediaSource `json:"document"`
+		Audio    *mediaSource `json:"audio"`
+		Video    *mediaSource `json:"video"`
+		Sticker  *mediaSource `json:"sticker"`
+		Context  struct {
+			ID string `json:"id"`
+		} `json:"context"`
 		Interactive struct {
 			Button struct {
 				Title string `json:"title"`
+				ID    string `json:"id"`
 			} `json:"button_reply"`
 			List struct {
 				Title string `json:"title"`
+				ID    string `json:"id"`
 			} `json:"list_reply"`
 		} `json:"interactive"`
 	} `json:"messages"`
@@ -408,7 +413,12 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 						mediaState, mediaFailure = "failed", "Invalid attachment metadata"
 					}
 				}
+				choice := ""
 				if m.Type == "interactive" {
+					choice = m.Interactive.Button.ID
+					if choice == "" {
+						choice = m.Interactive.List.ID
+					}
 					body = m.Interactive.Button.Title
 					if body == "" {
 						body = m.Interactive.List.Title
@@ -446,7 +456,7 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 					return e
 				}
 				var message string
-				e = tx.QueryRow(ctx, `INSERT INTO messages(workspace_id,conversation_id,direction,body,provider_id,media_source,media_state,media_failure,connection_mode,connection_phone_id) VALUES($1,$2,'inbound',$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(provider_id) DO NOTHING RETURNING id`, workspace, chat.id, body, m.ID, sourceJSON, mediaState, mediaFailure, mode, v.Metadata.Phone).Scan(&message)
+				e = tx.QueryRow(ctx, `INSERT INTO messages(workspace_id,conversation_id,direction,body,provider_id,media_source,media_state,media_failure,connection_mode,connection_phone_id,inbound_choice_id) VALUES($1,$2,'inbound',$3,$4,$5,$6,$7,$8,$9,nullif($10,'')) ON CONFLICT(provider_id) DO NOTHING RETURNING id`, workspace, chat.id, body, m.ID, sourceJSON, mediaState, mediaFailure, mode, v.Metadata.Phone, choice).Scan(&message)
 				if e == pgx.ErrNoRows {
 					continue
 				}
@@ -465,8 +475,18 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 						timestamp = time.Now()
 					}
 				}
-				if e = s.routeInbound(ctx, tx, chat, message, first, status == "closed", timestamp); e != nil {
-					return e
+				text := ""
+				if m.Type == "text" {
+					text = body
+				}
+				handled, err := s.automateInbound(ctx, tx, chat, automationInbound{message: message, text: text, choice: choice, contextID: m.Context.ID, phoneID: v.Metadata.Phone, timestamp: timestamp, opened: first || status == "closed"})
+				if err != nil {
+					return err
+				}
+				if !handled {
+					if err := s.routeInbound(ctx, tx, chat, message, first, status == "closed", timestamp); err != nil {
+						return err
+					}
 				}
 				if e = s.audit(ctx, tx, workspace, chat.id, "", "inbound received"); e != nil {
 					return e
@@ -502,15 +522,18 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 func applyDelivery(ctx context.Context, tx pgx.Tx, workspace, id string) error {
 	// Every writer takes the conversation lock before a message lock. This also
 	// serializes status callbacks with agent replies and inbound bot processing.
-	var conversation string
-	err := tx.QueryRow(ctx, `SELECT c.id FROM conversations c JOIN messages m ON m.workspace_id=c.workspace_id AND m.conversation_id=c.id WHERE m.workspace_id=$1 AND m.provider_id=$2 FOR UPDATE OF c`, workspace, id).Scan(&conversation)
+	var message, prior, state string
+	err := tx.QueryRow(ctx, `SELECT m.id,m.state FROM conversations c JOIN messages m ON m.workspace_id=c.workspace_id AND m.conversation_id=c.id WHERE m.workspace_id=$1 AND m.provider_id=$2 FOR UPDATE OF c`, workspace, id).Scan(&message, &prior)
 	if err == pgx.ErrNoRows {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	_, e := tx.Exec(ctx, `UPDATE messages SET state=CASE WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='read') THEN 'read' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='delivered') THEN 'delivered' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='failed') THEN 'failed' ELSE CASE WHEN state='confirmed' THEN 'confirmed' ELSE 'sent' END END,failure=CASE WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state IN ('sent','delivered','read')) THEN '' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='failed') THEN 'Meta reported a failed delivery' ELSE failure END WHERE workspace_id=$1 AND provider_id=$2`, workspace, id)
+	e := tx.QueryRow(ctx, `UPDATE messages SET state=CASE WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='read') THEN 'read' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='delivered') THEN 'delivered' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='failed') THEN 'failed' ELSE CASE WHEN state='confirmed' THEN 'confirmed' ELSE 'sent' END END,failure=CASE WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state IN ('sent','delivered','read')) THEN '' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='failed') THEN 'Meta reported a failed delivery' ELSE failure END WHERE workspace_id=$1 AND provider_id=$2 RETURNING state`, workspace, id).Scan(&state)
+	if e == nil && state == "failed" && prior != "failed" {
+		return recordAutomationSendFailure(ctx, tx, workspace, message)
+	}
 	return e
 }
 func (s *Server) fakeInbound(w http.ResponseWriter, r *http.Request, a actor) {
@@ -612,9 +635,11 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 	var secret []byte
 	var mediaID *string
 	var template, language, version, waba, queuedMode, queuedPhone string
+	var automation *string
 	var valuesJSON []byte
+	var interaction []byte
 	var last *time.Time
-	e := s.Pool.QueryRow(ctx, `SELECT m.body,m.media_id,m.state,m.conversation_id,c.phone_id,c.mode,c.secret,c.status,p.phone,m.template_name,m.template_language,cv.last_inbound,m.template_values,c.waba_id,m.template_version,m.connection_mode,m.connection_phone_id FROM messages m JOIN conversations cv ON cv.workspace_id=m.workspace_id AND cv.id=m.conversation_id JOIN contacts p ON p.workspace_id=cv.workspace_id AND p.id=cv.contact_id JOIN connections c ON c.workspace_id=m.workspace_id WHERE m.workspace_id=$1 AND m.id=$2`, j.Args.Workspace, j.Args.Message).Scan(&body, &mediaID, &state, &conversation, &phoneID, &mode, &secret, &status, &recipient, &template, &language, &last, &valuesJSON, &waba, &version, &queuedMode, &queuedPhone)
+	e := s.Pool.QueryRow(ctx, `SELECT m.body,m.media_id,m.state,m.conversation_id,c.phone_id,c.mode,c.secret,c.status,p.phone,m.template_name,m.template_language,cv.last_inbound,m.template_values,c.waba_id,m.template_version,m.connection_mode,m.connection_phone_id,m.automation_interactive,m.automation_id FROM messages m JOIN conversations cv ON cv.workspace_id=m.workspace_id AND cv.id=m.conversation_id JOIN contacts p ON p.workspace_id=cv.workspace_id AND p.id=cv.contact_id JOIN connections c ON c.workspace_id=m.workspace_id WHERE m.workspace_id=$1 AND m.id=$2`, j.Args.Workspace, j.Args.Message).Scan(&body, &mediaID, &state, &conversation, &phoneID, &mode, &secret, &status, &recipient, &template, &language, &last, &valuesJSON, &waba, &version, &queuedMode, &queuedPhone, &interaction, &automation)
 	if e != nil {
 		return e
 	}
@@ -644,7 +669,7 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 	}
 	if e != nil {
 		// Preserve validation errors for the common terminal/retry path below.
-	} else if status != "connected" || (template == "" && (last == nil || time.Since(*last) > 24*time.Hour)) {
+	} else if status != "connected" || (automation != nil && (queuedMode != mode || queuedPhone != phoneID)) || (template == "" && (last == nil || time.Since(*last) > 24*time.Hour)) {
 		e = providerError{status: 409}
 	} else if mode == "fake" && s.Local {
 		if strings.Contains(body, "[uncertain]") {
@@ -661,7 +686,7 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 		} else if strings.Contains(body, "[retry]") && j.Attempt == 1 {
 			e = providerError{status: 503}
 		} else {
-			if template != "" {
+			if template != "" || automation != nil {
 				var started bool
 				started, e = s.beginSend(ctx, j.Args, conversation, phoneID, waba, secret)
 				if e == nil && !started {
@@ -675,6 +700,9 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 		token, e = s.unseal(secret)
 		if e == nil {
 			payload := map[string]any{"messaging_product": "whatsapp", "to": recipient, "type": "text", "text": map[string]string{"body": body}}
+			if len(interaction) > 0 && string(interaction) != "null" {
+				payload = map[string]any{"messaging_product": "whatsapp", "to": recipient, "type": "interactive", "interactive": json.RawMessage(interaction)}
+			}
 			if template != "" {
 				payload = map[string]any{"messaging_product": "whatsapp", "to": recipient, "type": "template", "template": definition.payload(values)}
 			}
@@ -779,6 +807,11 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 		if tag.RowsAffected() == 0 {
 			return tx.Commit(ctx)
 		}
+		if next == "failed" {
+			if dbErr = recordAutomationSendFailure(ctx, tx, j.Args.Workspace, j.Args.Message); dbErr != nil {
+				return dbErr
+			}
+		}
 		if dbErr = s.audit(ctx, tx, j.Args.Workspace, conversation, "", "message "+next); dbErr != nil {
 			return dbErr
 		}
@@ -798,7 +831,7 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 	if _, e = tx.Exec(ctx, `SELECT id FROM conversations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, j.Args.Workspace, conversation); e != nil {
 		return e
 	}
-	if _, e = tx.Exec(ctx, `UPDATE messages SET state=CASE WHEN state IN ('read','delivered','confirmed') THEN state ELSE 'sent' END,provider_id=$3,failure='',connection_mode=$4,connection_phone_id=$5 WHERE workspace_id=$1 AND id=$2 AND (provider_id IS NULL OR provider_id=$3)`, j.Args.Workspace, j.Args.Message, providerID, mode, phoneID); e != nil {
+	if _, e = tx.Exec(ctx, `UPDATE messages SET state=CASE WHEN state IN ('read','delivered','confirmed') THEN state ELSE 'sent' END,provider_id=$3,failure='',connection_mode=$4,connection_phone_id=$5 WHERE workspace_id=$1 AND id=$2 AND (provider_id IS NULL OR provider_id=$3) AND state<>'failed'`, j.Args.Workspace, j.Args.Message, providerID, mode, phoneID); e != nil {
 		return e
 	}
 	if e = applyDelivery(ctx, tx, j.Args.Workspace, providerID); e != nil {

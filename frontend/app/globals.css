@@ -1868,3 +1868,19 @@
     display: none;
   }
 }
+
+.automation-editor :where(button, select, input:not([type="checkbox"]), textarea) {
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  padding: 0.3rem 0.55rem;
+  background-color: var(--background);
+}
+.automation-editor :where(input, select, textarea) {
+  max-width: 100%;
+}
+.automation-editor button[aria-pressed="true"] {
+  background-color: var(--accent);
+}
+.automation-editor button:disabled {
+  opacity: 0.55;
+}
