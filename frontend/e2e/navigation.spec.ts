@@ -197,6 +197,9 @@ test("business navigation stays on the left on desktop and mobile", async ({
           .click();
         await expect(filter).toHaveText("All teammates");
         await filter.click();
+        await expect(
+          page.getByRole("option", { name: "All teammates", exact: true }),
+        ).toBeFocused();
         await page.keyboard.press("Escape");
         await expect(page.getByRole("listbox")).toHaveCount(0);
         await expect(filter).toBeFocused();

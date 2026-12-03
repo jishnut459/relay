@@ -46,6 +46,7 @@ function Select({
       <SelectPrimitive.Root
         value={selected}
         items={items}
+        modal={false}
         disabled={disabled}
         onValueChange={(next) => {
           if (next !== null) {

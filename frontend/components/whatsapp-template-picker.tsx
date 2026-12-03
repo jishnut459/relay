@@ -84,9 +84,18 @@ export function WhatsAppTemplatePicker({
   const [catalogError, setCatalogError] = useState("");
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const dialogTitle = useRef<HTMLHeadingElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLUListElement>(null);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() => {
+      (selection ? reviewHeading.current : searchInput.current)?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, selection]);
 
   useEffect(() => {
     if (!open || !connected) return;
@@ -152,9 +161,9 @@ export function WhatsAppTemplatePicker({
             [template.version]: { key, values: {} },
           },
     );
+    dialogTitle.current?.focus();
     setSelection(template);
     setError("");
-    requestAnimationFrame(() => reviewHeading.current?.focus());
   }
 
   function changeValue(field: string, value: string) {
@@ -207,7 +216,9 @@ export function WhatsAppTemplatePicker({
     >
       <InboxDialogContent>
         <DialogHeader>
-          <DialogTitle>Choose a template</DialogTitle>
+          <DialogTitle ref={dialogTitle} tabIndex={-1}>
+            Choose a template
+          </DialogTitle>
           <DialogDescription>
             Review an approved WhatsApp message for this conversation.
           </DialogDescription>
@@ -301,9 +312,9 @@ export function WhatsAppTemplatePicker({
                 variant="outline"
                 disabled={sending}
                 onClick={() => {
+                  dialogTitle.current?.focus();
                   setSelection(null);
                   setError("");
-                  requestAnimationFrame(() => searchInput.current?.focus());
                 }}
               >
                 Back to templates
