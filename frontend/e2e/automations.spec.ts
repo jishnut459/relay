@@ -36,6 +36,27 @@ test("edits a starter and previews choices, reference text and handoff", async (
 
   const stepList = page.locator(".automation-editor ol");
   const canvas = page.locator(".react-flow");
+  await expect
+    .poll(() =>
+      canvas.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const nodes = Array.from(element.querySelectorAll(".react-flow__node"));
+        return (
+          nodes.length === 3 &&
+          nodes.every((node) => {
+            const box = node.getBoundingClientRect();
+            return (
+              box.width > 0 &&
+              box.left >= bounds.left - 1 &&
+              box.right <= bounds.right + 1 &&
+              box.top >= bounds.top - 1 &&
+              box.bottom <= bounds.bottom + 1
+            );
+          })
+        );
+      }),
+    )
+    .toBe(true);
   const collect = page.getByRole("button", {
     name: "Collect a reference number",
     exact: true,
@@ -111,9 +132,12 @@ test("edits a starter and previews choices, reference text and handoff", async (
   await expect(faqExit.locator("option:checked")).toContainText(
     "Show buttons or list",
   );
+  await page.getByRole("button", { name: "Test flow", exact: true }).click();
   const preview = page
     .getByRole("heading", { name: "Phone preview" })
     .locator("..");
+  await expect(preview.getByRole("heading")).toBeFocused();
+  await expect(canvas).toBeVisible();
   await page.getByRole("button", { name: "Test saved draft" }).click();
   await preview
     .getByRole("button", { name: "Opening hours", exact: true })
@@ -130,6 +154,10 @@ test("edits a starter and previews choices, reference text and handoff", async (
   await page.getByLabel("Typed reply").fill("other");
   await page.getByRole("button", { name: "Send test reply" }).click();
   await expect(preview.getByRole("status")).toContainText("handoff");
+  await preview.getByRole("button", { name: "Close preview" }).click();
+  await expect(
+    page.getByRole("button", { name: "Test flow", exact: true }),
+  ).toBeFocused();
 
   await stepList.getByRole("button", { name: /Ask for text/ }).click();
   await page.getByLabel("Next destination").selectOption("");

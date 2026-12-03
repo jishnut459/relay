@@ -11,6 +11,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  useNodesInitialized,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useEffect, useRef, useState } from "react";
@@ -55,7 +56,7 @@ type Result = {
 };
 
 type CanvasNode = Node<
-  { step: Step; outcome: "error" | "taken" | "" },
+  { step: Step; start: boolean; outcome: "error" | "taken" | "" },
   "automation"
 >;
 
@@ -75,7 +76,7 @@ function portLabel(node: Step | undefined, port: string) {
 }
 
 function CanvasStep({ id, data, selected }: NodeProps<CanvasNode>) {
-  const { step, outcome } = data;
+  const { step, outcome, start } = data;
   const exits = ports(step);
   const handles = exits.join(",");
   const update = useUpdateNodeInternals();
@@ -93,6 +94,7 @@ function CanvasStep({ id, data, selected }: NodeProps<CanvasNode>) {
     >
       <Handle type="target" position={Position.Left} />
       <p className="font-medium">{kinds[step.kind]}</p>
+      {start && <span className="text-xs text-muted-foreground">Start</span>}
       {step.text && (
         <p className="truncate text-muted-foreground">{step.text}</p>
       )}
@@ -111,6 +113,7 @@ function CanvasStep({ id, data, selected }: NodeProps<CanvasNode>) {
   );
 }
 const canvasTypes = { automation: CanvasStep };
+const fitOptions = { padding: 0.22, maxZoom: 1.1 };
 export function Automations({ workspace }: { workspace: string }) {
   const base = "/workspaces/" + workspace;
   const path = base + "/automations";
@@ -265,12 +268,28 @@ function Editor({
   const [time, setTime] = useState("");
   const [opened, setOpened] = useState(true);
   const [reply, setReply] = useState("");
+  const [showTest, setShowTest] = useState(false);
+  const testButton = useRef<HTMLButtonElement>(null);
+  const previewHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (showTest) previewHeading.current?.focus();
+  }, [showTest]);
   const [insertVariable, setInsertVariable] = useState("");
   const [fallbackText, setFallbackText] = useState("");
   const [replies, setReplies] = useState<Reply[]>([]);
   const [result, setResult] = useState<Result>();
   const [testing, setTesting] = useState(false);
   const flow = useReactFlow();
+  const nodesInitialized = useNodesInitialized();
+  const fitted = useRef(initialGraph.nodes.length === 0);
+  useEffect(() => {
+    if (!nodesInitialized || fitted.current) return;
+    const frame = requestAnimationFrame(() => {
+      fitted.current = true;
+      void flow.fitView(fitOptions);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [flow, nodesInitialized]);
   const node = graph.nodes.find((n) => n.id === selected);
   const dirty = graph !== saved.current.graph || name !== saved.current.name;
 
@@ -463,6 +482,14 @@ function Editor({
           Redo
         </button>
         <button
+          ref={testButton}
+          aria-expanded={showTest}
+          aria-controls={showTest ? "automation-test-panel" : undefined}
+          onClick={() => setShowTest(!showTest)}
+        >
+          Test flow
+        </button>
+        <button
           disabled={testing || saving || stale}
           onClick={() => changeStatus("publish")}
         >
@@ -504,7 +531,12 @@ function Editor({
           {result.errors.map((issue, i) => (
             <li key={i}>
               {issue.step ? (
-                <button onClick={() => select(issue.step)}>
+                <button
+                  onClick={() => {
+                    select(issue.step);
+                    setShowTest(false);
+                  }}
+                >
                   {issue.message}
                 </button>
               ) : (
@@ -561,7 +593,6 @@ function Editor({
         >
           <ReactFlow<CanvasNode>
             nodeTypes={canvasTypes}
-            fitView
             nodes={graph.nodes.map((n) => ({
               id: n.id,
               position: { x: n.x, y: n.y },
@@ -569,6 +600,7 @@ function Editor({
               selected: n.id === selected,
               data: {
                 step: n,
+                start: n.id === graph.start,
                 outcome: result?.errors?.some((issue) => issue.step === n.id)
                   ? "error"
                   : result?.trace?.path.includes(n.id)
@@ -606,10 +638,129 @@ function Editor({
             deleteKeyCode={null}
           >
             <Background />
-            <Controls />
+            <Controls fitViewOptions={fitOptions} />
           </ReactFlow>
         </div>
-        <aside className="space-y-3 rounded-lg border p-3">
+        {showTest ? (
+          <section
+            id="automation-test-panel"
+            aria-labelledby="automation-test-title"
+            className="min-w-0 space-y-3 rounded-lg border bg-muted p-3 lg:max-h-[480px] lg:overflow-y-auto"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setShowTest(false);
+                testButton.current?.focus();
+              }
+            }}
+          >
+            <h2
+              id="automation-test-title"
+              ref={previewHeading}
+              tabIndex={-1}
+              className="font-semibold"
+            >
+              Phone preview
+            </h2>
+            <button
+              onClick={() => {
+                setShowTest(false);
+                testButton.current?.focus();
+              }}
+            >
+              Close preview
+            </button>
+            <label className="block">
+              Sample message{" "}
+              <input
+                value={sample}
+                onChange={(e) => setSample(e.target.value)}
+              />
+            </label>
+            <label className="block">
+              Test time{" "}
+              <input
+                type="datetime-local"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+              />
+            </label>
+            <label className="block">
+              <input
+                type="checkbox"
+                checked={opened}
+                onChange={(e) => setOpened(e.target.checked)}
+              />{" "}
+              New or reopened chat
+            </label>
+            <button disabled={testing || stale} onClick={() => simulate([])}>
+              Test saved draft
+            </button>
+            {result?.trace && (
+              <>
+                {result.trace.outputs.map((out, index) => (
+                  <p key={index} className="rounded-lg bg-background p-2">
+                    {out.text}
+                  </p>
+                ))}
+                <p role="status">
+                  {result.trace.outcome}
+                  {result.trace.team &&
+                    " · " +
+                      (teams.find((t) => t.id === result.trace?.team)?.name ??
+                        "")}
+                </p>
+                <dl>
+                  {Object.entries(result.trace.variables).map(
+                    ([key, value]) => (
+                      <div key={key}>
+                        <dt>{key}</dt>
+                        <dd>{value}</dd>
+                      </div>
+                    ),
+                  )}
+                </dl>
+                {result.trace.outcome === "waiting" && (
+                  <div className="space-y-2">
+                    {result.trace.outputs.at(-1)?.choices?.map((c) => (
+                      <button
+                        disabled={testing}
+                        key={c.id}
+                        onClick={() =>
+                          simulate([
+                            ...replies,
+                            { choice: c.id, text: c.label },
+                          ])
+                        }
+                      >
+                        {c.label}
+                      </button>
+                    ))}
+                    <label>
+                      Typed reply{" "}
+                      <input
+                        value={reply}
+                        onChange={(e) => setReply(e.target.value)}
+                      />
+                    </label>
+                    <button
+                      disabled={testing || !reply.trim()}
+                      onClick={() => {
+                        void simulate([
+                          ...replies,
+                          { text: reply, choice: "" },
+                        ]);
+                        setReply("");
+                      }}
+                    >
+                      Send test reply
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        ) : null}
+        <aside hidden={showTest} className="space-y-3 rounded-lg border p-3">
           <label className="block">
             Trigger{" "}
             <select
@@ -930,86 +1081,6 @@ function Editor({
           )}
         </aside>
       </div>
-      <section className="max-w-md space-y-3 rounded-2xl border bg-muted p-4">
-        <h2 className="font-semibold">Phone preview</h2>
-        <label className="block">
-          Sample message{" "}
-          <input value={sample} onChange={(e) => setSample(e.target.value)} />
-        </label>
-        <label className="block">
-          Test time{" "}
-          <input
-            type="datetime-local"
-            value={time}
-            onChange={(e) => setTime(e.target.value)}
-          />
-        </label>
-        <label className="block">
-          <input
-            type="checkbox"
-            checked={opened}
-            onChange={(e) => setOpened(e.target.checked)}
-          />{" "}
-          New or reopened chat
-        </label>
-        <button disabled={testing || stale} onClick={() => simulate([])}>
-          Test saved draft
-        </button>
-        {result?.trace && (
-          <>
-            {result.trace.outputs.map((out, index) => (
-              <p key={index} className="rounded-lg bg-background p-2">
-                {out.text}
-              </p>
-            ))}
-            <p role="status">
-              {result.trace.outcome}
-              {result.trace.team &&
-                " · " +
-                  (teams.find((t) => t.id === result.trace?.team)?.name ?? "")}
-            </p>
-            <dl>
-              {Object.entries(result.trace.variables).map(([key, value]) => (
-                <div key={key}>
-                  <dt>{key}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
-            </dl>
-            {result.trace.outcome === "waiting" && (
-              <div className="space-y-2">
-                {result.trace.outputs.at(-1)?.choices?.map((c) => (
-                  <button
-                    disabled={testing}
-                    key={c.id}
-                    onClick={() =>
-                      simulate([...replies, { choice: c.id, text: c.label }])
-                    }
-                  >
-                    {c.label}
-                  </button>
-                ))}
-                <label>
-                  Typed reply{" "}
-                  <input
-                    value={reply}
-                    onChange={(e) => setReply(e.target.value)}
-                  />
-                </label>
-                <button
-                  disabled={testing || !reply.trim()}
-                  onClick={() => {
-                    void simulate([...replies, { text: reply, choice: "" }]);
-                    setReply("");
-                  }}
-                >
-                  Send test reply
-                </button>
-              </div>
-            )}
-          </>
-        )}
-      </section>
     </section>
   );
 }
