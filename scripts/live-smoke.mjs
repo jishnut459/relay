@@ -122,7 +122,7 @@ assert.equal(
   ).status,
   201,
 );
-const invitationMail = await capturedMail(invited, "Youâ€™re invited to join a workspace on Relay");
+const invitationMail = await capturedMail(invited, "You’re invited to join a workspace on Relay");
 const inviteToken = /invite=([A-Za-z0-9_-]+)/.exec(invitationMail.text)?.[1];
 assert.ok(inviteToken);
 assert.ok(invitationMail.text.includes(origin + "/?invite=" + inviteToken));
