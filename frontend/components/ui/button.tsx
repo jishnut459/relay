@@ -43,23 +43,34 @@ function Button({
   size = "default",
   asChild = false,
   children,
+  ref,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean;
   }) {
-  return useRender({
+  const buttonProps = {
+    "data-slot": "button",
+    "data-variant": variant,
+    "data-size": size,
+    className: cn(buttonVariants({ variant, size, className })),
+    ...props,
+  };
+  const child = useRender({
     defaultTagName: "button",
-    render: asChild && React.isValidElement(children) ? children : undefined,
-    props: {
-      "data-slot": "button",
-      "data-variant": variant,
-      "data-size": size,
-      className: cn(buttonVariants({ variant, size, className })),
-      ...props,
-      ...(asChild ? {} : { type: props.type ?? "submit", children }),
-    },
+    enabled: asChild,
+    render: React.isValidElement(children) ? children : undefined,
+    ref,
+    props: buttonProps,
   });
+
+  return asChild ? (
+    child
+  ) : (
+    <button ref={ref} {...buttonProps}>
+      {children}
+    </button>
+  );
 }
 
 export { Button, buttonVariants };

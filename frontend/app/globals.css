@@ -1862,3 +1862,9 @@
     width: auto;
   }
 }
+
+@media (max-width: 360px) {
+  .composer-footer > button[type="submit"] > svg {
+    display: none;
+  }
+}

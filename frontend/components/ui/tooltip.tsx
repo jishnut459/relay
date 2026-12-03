@@ -22,20 +22,24 @@ function Tooltip({
   side?: "top" | "right" | "bottom" | "left";
   disabled?: boolean;
 }) {
-  const [open, setOpen] = React.useState(false);
-  React.useEffect(() => {
-    if (disabled) setOpen(false);
-  }, [disabled]);
+  const descriptionId = React.useId();
   return (
-    <TooltipPrimitive.Root open={!disabled && open} onOpenChange={setOpen}>
-      <TooltipPrimitive.Trigger render={children} />
+    <TooltipPrimitive.Root disabled={disabled}>
+      <TooltipPrimitive.Trigger
+        render={children}
+        aria-describedby={disabled ? undefined : descriptionId}
+      />
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Positioner
           side={side}
           sideOffset={8}
           className="z-70"
         >
-          <TooltipPrimitive.Popup className="z-70 max-w-[calc(100vw-2rem)] rounded-md bg-foreground px-3 py-1.5 text-xs text-white shadow-md break-words ">
+          <TooltipPrimitive.Popup
+            id={descriptionId}
+            role="tooltip"
+            className="z-70 max-w-[calc(100vw-2rem)] rounded-md bg-foreground px-3 py-1.5 text-xs text-white shadow-md break-words"
+          >
             {content}
           </TooltipPrimitive.Popup>
         </TooltipPrimitive.Positioner>

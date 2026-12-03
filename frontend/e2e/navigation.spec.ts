@@ -178,7 +178,7 @@ test("business navigation stays on the left on desktop and mobile", async ({
           fullPage: true,
           animations: "disabled",
         });
-        // Full-page capture can scroll and dismiss Radix popovers. Start the
+        // Full-page capture can scroll and dismiss popups. Start the
         // keyboard path from a closed trigger after saving the visual evidence.
         await page.keyboard.press("Escape");
         await filter.press("ArrowDown");
