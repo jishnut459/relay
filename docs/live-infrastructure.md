@@ -44,6 +44,38 @@ Requirements: Linux Docker host, Docker Compose **2.24.4+** (smoke override uses
 startup also needs a DNS hostname pointing at that host, reachable TCP 80/443 and
 a trusted mail relay for real users. No paid service is required for local smoke.
 
+### Verify the staging host before deploying
+
+For [#129](https://github.com/jishnut459/whatsapp-saas/issues/129), assign an
+operator to an authorized Linux host and point the staging hostname at it.
+Check these prerequisites on the host:
+
+```sh
+uname -s
+docker info --format '{{.OSType}}'
+docker compose version --short
+node --version
+df -h .
+docker info --format '{{.DockerRootDir}}'
+```
+
+Check free space on the filesystem that holds Docker data as well as the
+checkout and backup destination if they use different filesystems. Confirm
+that no existing service conflicts with the planned HTTP and HTTPS listeners.
+From outside the host's network, resolve the staging hostname and verify that
+its published IPv4 and IPv6 addresses reach ports 80 and 443 when listeners
+are available. Verify both address families if both are published. An unused
+port with no listener cannot demonstrate public reachability.
+
+Record the staging hostname, operator, observation time (UTC), component
+versions, DNS and port results, and who controls access to `deploy/state` in
+the private environment handoff. The operator should restrict the state
+directory before storing any secrets. The deployed HTTPS stack, owner login
+and backup restore are verified separately in
+[#130](https://github.com/jishnut459/whatsapp-saas/issues/130).
+
+### Initialize the staging environment
+
 From the repository root:
 
 ```sh
