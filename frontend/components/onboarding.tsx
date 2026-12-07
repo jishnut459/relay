@@ -7,7 +7,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Check, ChevronRight, ExternalLink, RefreshCw } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  ExternalLink,
+  RefreshCw,
+} from "lucide-react";
 import { api, type Workspace } from "@/lib/api";
 import { BusinessProfile } from "@/components/business-profile";
 import { EmbeddedSignup } from "@/components/embedded-signup";
@@ -220,22 +226,15 @@ export function Onboarding({
     }
   }, [stage, editingBusiness]);
 
-  const stepLabel = complete
+  const stepperComplete = complete && !editingBusiness;
+  const stepLabel = stepperComplete
     ? "Setup complete"
     : `Step ${currentStep + 1} of 4`;
-  const editBusiness = progress?.business_saved && !editingBusiness && (
-    <Button
-      variant="link"
-      size="sm"
-      className="px-0"
-      onClick={() => {
-        focusNextTask.current = true;
-        setEditingBusiness(true);
-      }}
-    >
-      Edit business details
-    </Button>
-  );
+
+  function showBusinessDetails(editing: boolean) {
+    focusNextTask.current = true;
+    setEditingBusiness(editing);
+  }
 
   async function copyTestLink(url: string) {
     try {
@@ -286,49 +285,65 @@ export function Onboarding({
       {!progress && !error && <p role="status">Loading saved setup…</p>}
       {progress && (
         <div className="min-w-0 space-y-6">
-          <div className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-              <p className="text-sm font-semibold">{stepLabel}</p>
-              {editBusiness}
-            </div>
+          <div className="space-y-3">
+            <p className="text-center text-sm font-semibold">{stepLabel}</p>
             <ol
               aria-label="Setup milestones"
-              className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4"
+              className="grid grid-cols-2 gap-y-4 sm:grid-cols-4"
             >
               {milestone.map(({ label, done }, index) => {
-                const active = index === currentStep && !complete;
+                const active = index === currentStep && !stepperComplete;
+                const canEditBusiness = index === 0 && done && !active;
+                const marker = (
+                  <span
+                    aria-hidden="true"
+                    className={`flex size-8 items-center justify-center rounded-full border text-xs font-semibold ${
+                      active
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : done
+                          ? "border-primary bg-background text-primary"
+                          : "border-border bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {done && !active ? <Check size={16} /> : index + 1}
+                  </span>
+                );
                 return (
                   <li
                     key={label}
                     aria-current={active ? "step" : undefined}
-                    className="min-w-0 space-y-2"
+                    className="relative flex min-w-0 flex-col items-center gap-2 px-2 text-center text-sm"
                   >
-                    <div aria-hidden="true" className="flex items-center gap-3">
+                    {index < milestone.length - 1 && (
                       <span
-                        className={`flex size-8 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${
-                          active
-                            ? "border-primary bg-primary text-primary-foreground"
-                            : done
-                              ? "border-primary bg-card text-primary"
-                              : "border-border bg-muted text-muted-foreground"
+                        aria-hidden="true"
+                        className={`absolute left-1/2 top-4 ml-6 hidden h-px w-[calc(100%_-_3rem)] sm:block ${
+                          done ? "bg-primary" : "bg-border"
                         }`}
+                      />
+                    )}
+                    {canEditBusiness ? (
+                      <button
+                        type="button"
+                        className="relative flex min-h-11 max-w-full cursor-pointer flex-col items-center gap-2 rounded-sm font-medium text-primary underline decoration-muted-foreground underline-offset-4 hover:decoration-primary"
+                        onClick={() => showBusinessDetails(true)}
                       >
-                        {done && !active ? <Check size={16} /> : index + 1}
-                      </span>
-                      {index < milestone.length - 1 && (
+                        {marker}
+                        <span>{label}</span>
+                      </button>
+                    ) : (
+                      <>
+                        {marker}
                         <span
-                          className={`hidden h-px flex-1 sm:block ${
-                            done ? "bg-primary" : "bg-border"
-                          }`}
-                        />
-                      )}
-                    </div>
-                    <span
-                      className={`block text-sm ${active ? "font-semibold" : "text-muted-foreground"}`}
-                    >
-                      {label}
-                    </span>
-                    {done && <span className="sr-only">Complete</span>}
+                          className={
+                            active ? "font-semibold" : "text-muted-foreground"
+                          }
+                        >
+                          {label}
+                        </span>
+                      </>
+                    )}
+                    {done && !active && <span className="sr-only">Complete</span>}
                   </li>
                 );
               })}
@@ -336,17 +351,32 @@ export function Onboarding({
           </div>
           <div ref={task} tabIndex={-1} className="min-w-0">
             {stage === 0 ? (
-              <BusinessProfile
-                setup
-                workspace={workspace}
-                base={base}
-                refresh={async () => {
-                  await refreshWorkspace();
-                  focusNextTask.current = true;
-                  await load();
-                  setEditingBusiness(false);
-                }}
-              />
+              <div className="space-y-3">
+                {editingBusiness && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="px-0"
+                    onClick={() => showBusinessDetails(false)}
+                  >
+                    <ArrowLeft aria-hidden="true" />
+                    {progress.account_connected
+                      ? "Return to setup"
+                      : "Return to WhatsApp setup"}
+                  </Button>
+                )}
+                <BusinessProfile
+                  setup
+                  workspace={workspace}
+                  base={base}
+                  refresh={async () => {
+                    await refreshWorkspace();
+                    focusNextTask.current = true;
+                    await load();
+                    setEditingBusiness(false);
+                  }}
+                />
+              </div>
             ) : (
               <div className="space-y-4 rounded-xl border bg-card p-4 sm:p-6">
                 {stage === 1 && (
