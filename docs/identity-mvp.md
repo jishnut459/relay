@@ -10,5 +10,5 @@ The browser uses the Next.js same-origin proxy. Cookies are HttpOnly, SameSite=L
 and Secure unless `APP_ENV=local` or `test` is explicitly selected. Configure
 `SMTP_ADDR` for reset and invitation email; local Compose uses Mailpit.
 
-Passwords must be 12–72 bytes. Authentication attempts are limited per client IP.
+New passwords require at least eight characters, including an uppercase letter, a lowercase letter and a number. A character may appear at most twice in a row. Passwords are limited to 72 UTF-8 bytes. Authentication attempts are limited per client IP.
 `GET /api/v1/auth/session` rejects expired or revoked sessions. Logout is durable.

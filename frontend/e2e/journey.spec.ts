@@ -1,7 +1,7 @@
 import { assignAgent, conversationStatus } from "./chat-controls";
 import { verifyEmailPreview } from "./email-preview";
 import { test, expect, type Page } from "@playwright/test";
-const password = "correct-horse-battery-staple";
+const password = "Qa7-correct-horse-battery-staple";
 async function signup(page: Page, email: string) {
   await page.goto("/");
   await page
@@ -446,7 +446,7 @@ test("password reset through local email revokes sessions and changes login", as
   // the visible retry path using its Retry-After rather than timing the suite.
   test.setTimeout(90000);
   const email = `reset-${Date.now()}@example.test`;
-  const replacement = "a-new-local-test-password";
+  const replacement = "Qa7-a-new-local-test-password";
   await signup(page, email);
   const second = await browser.newContext({
     baseURL: process.env.E2E_URL || "http://localhost:3000",

@@ -150,7 +150,7 @@ func TestEmbeddedSignupAttemptsAndRecovery(t *testing.T) {
 	agent.request("GET", base, nil, 403)
 	agent.request("POST", base, nil, 403)
 	otherSession := &testClient{t: t, url: server.URL}
-	otherSession.request("POST", "/api/v1/auth/login", map[string]string{"email": "signup-owner@example.test", "password": "correct-horse-battery-staple"}, 204)
+	otherSession.request("POST", "/api/v1/auth/login", map[string]string{"email": "signup-owner@example.test", "password": "Qa7-correct-horse-battery-staple"}, 204)
 
 	read := func(payload []byte) signupAttempt {
 		t.Helper()

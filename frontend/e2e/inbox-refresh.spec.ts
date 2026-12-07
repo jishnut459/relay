@@ -17,7 +17,7 @@ test("stale inbox responses cannot undo close or mix selected threads and filter
   };
   const credentials = {
     email: `inbox-race-${Date.now()}@example.test`,
-    password: "local-inbox-race-password",
+    password: "Qa7-local-inbox-race-password",
   };
   await api("/auth/signup", "POST", credentials);
   await api("/auth/login", "POST", credentials);

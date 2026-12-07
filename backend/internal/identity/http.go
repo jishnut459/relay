@@ -213,13 +213,9 @@ func (h *HTTPHandler) confirmReset(w http.ResponseWriter, r *http.Request) {
 }
 
 func validateNewPassword(w http.ResponseWriter, password string) bool {
-	switch {
-	case len(password) < 12:
-		Problem(w, 400, "Use at least 12 characters")
-	case len(password) > 72:
-		Problem(w, 400, "Your password is too long. Use a shorter password, especially if it contains emoji or accented letters")
-	default:
-		return true
+	if detail := newPasswordError(password); detail != "" {
+		Problem(w, http.StatusBadRequest, detail)
+		return false
 	}
-	return false
+	return true
 }

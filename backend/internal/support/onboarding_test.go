@@ -80,7 +80,7 @@ func TestOnboardingEvidencePersistenceAndIsolation(t *testing.T) {
 	owner.request("POST", base+"/fake/inbound", input, 202)
 	// Repeated reads and login never create another inbound event or send.
 	owner.request("POST", "/api/v1/auth/logout", nil, 204)
-	owner.request("POST", "/api/v1/auth/login", map[string]string{"email": "owner@example.test", "password": "correct-horse-battery-staple"}, 204)
+	owner.request("POST", "/api/v1/auth/login", map[string]string{"email": "owner@example.test", "password": "Qa7-correct-horse-battery-staple"}, 204)
 	if p := progress(); p.ConversationID != conv || p.ConnectionPath != "dedicated" || p.FirstReplyDelivered {
 		t.Fatal(p)
 	}

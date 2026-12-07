@@ -195,8 +195,8 @@ func (c *testClient) request(method, path string, body any, status int) []byte {
 	return v
 }
 func (c *testClient) login(email string) {
-	c.request("POST", "/api/v1/auth/signup", map[string]string{"email": email, "password": "correct-horse-battery-staple"}, 201)
-	c.request("POST", "/api/v1/auth/login", map[string]string{"email": email, "password": "correct-horse-battery-staple"}, 204)
+	c.request("POST", "/api/v1/auth/signup", map[string]string{"email": email, "password": "Qa7-correct-horse-battery-staple"}, 201)
+	c.request("POST", "/api/v1/auth/login", map[string]string{"email": email, "password": "Qa7-correct-horse-battery-staple"}, 204)
 }
 func (c *testClient) workspace(name string) string {
 	var out map[string]string
@@ -389,7 +389,7 @@ func TestLocalJourney(t *testing.T) {
 	hash := identity.HashSessionToken(old.Value)
 	pool.Exec(ctx, `UPDATE sessions SET expires_at=now()-interval '1 second' WHERE token_hash=$1`, hash[:])
 	agent.request("GET", "/api/v1/auth/session", nil, 401)
-	agent.request("POST", "/api/v1/auth/login", map[string]string{"email": "agent@example.test", "password": "correct-horse-battery-staple"}, 204)
+	agent.request("POST", "/api/v1/auth/login", map[string]string{"email": "agent@example.test", "password": "Qa7-correct-horse-battery-staple"}, 204)
 	agent.request("POST", "/api/v1/auth/password-reset", map[string]string{"email": "agent@example.test"}, 202)
 	select {
 	case mail = <-mails:
@@ -401,11 +401,11 @@ func TestLocalJourney(t *testing.T) {
 		t.Fatal(mail)
 	}
 	saved := agent.cookie
-	agent.request("POST", "/api/v1/auth/password-reset/confirm", map[string]string{"token": match[1], "password": "new-correct-horse-staple"}, 204)
+	agent.request("POST", "/api/v1/auth/password-reset/confirm", map[string]string{"token": match[1], "password": "Qa7-new-correct-horse-staple"}, 204)
 	agent.cookie = saved
 	agent.request("GET", "/api/v1/auth/session", nil, 401)
-	agent.request("POST", "/api/v1/auth/password-reset/confirm", map[string]string{"token": match[1], "password": "new-correct-horse-staple"}, 400)
-	agent.request("POST", "/api/v1/auth/login", map[string]string{"email": "agent@example.test", "password": "new-correct-horse-staple"}, 204)
+	agent.request("POST", "/api/v1/auth/password-reset/confirm", map[string]string{"token": match[1], "password": "Qa7-new-correct-horse-staple"}, 400)
+	agent.request("POST", "/api/v1/auth/login", map[string]string{"email": "agent@example.test", "password": "Qa7-new-correct-horse-staple"}, 204)
 	saved = agent.cookie
 	agent.request("POST", "/api/v1/auth/logout", map[string]any{}, 204)
 	agent.cookie = saved

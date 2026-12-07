@@ -54,9 +54,14 @@ func TestNewPasswordGuidance(t *testing.T) {
 	for _, tc := range []struct {
 		name, password, detail string
 	}{
-		{"short", strings.Repeat("a", 11), "Use at least 12 characters"},
-		{"minimum", strings.Repeat("a", 12), ""},
-		{"maximum", strings.Repeat("a", 72), ""},
+		{"short", "Abc1234", "Use at least 8 characters"},
+		{"minimum", "Abc12345", ""},
+		{"maximum", "Aa7b" + strings.Repeat("Ab7c", 17), ""},
+		{"missing uppercase", "abcd1234", "Use at least one uppercase letter"},
+		{"missing lowercase", "ABCD1234", "Use at least one uppercase letter"},
+		{"missing number", "Abcdefgh", "Use at least one uppercase letter"},
+		{"repeated character", "Abc111xy", "Avoid using the same character"},
+		{"unicode lowercase and uppercase", "\u00c9tude12A", ""},
 		{"over maximum with accented letters", strings.Repeat("\u00e9", 37), "Your password is too long"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

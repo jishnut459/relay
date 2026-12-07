@@ -17,7 +17,7 @@ test("agent performance filters and focused activity sampling", async ({
 
   const credentials = {
     email: `report-${Date.now()}@example.test`,
-    password: "local-reports-test-password",
+    password: "Qa7-local-reports-test-password",
   };
   await api("/auth/signup", "POST", credentials);
   await api("/auth/login", "POST", credentials);

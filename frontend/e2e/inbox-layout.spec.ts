@@ -17,7 +17,7 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
   };
   const credentials = {
     email: `layout-${Date.now()}@example.test`,
-    password: "local-inbox-layout-password",
+    password: "Qa7-local-inbox-layout-password",
   };
   await api("/auth/signup", "POST", credentials);
   await api("/auth/login", "POST", credentials);

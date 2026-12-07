@@ -585,6 +585,26 @@ function Auth({
       email = String(d.get("email") || ""),
       password = String(d.get("password") || "");
     try {
+      if (mode === "signup" || mode === "confirm") {
+        if ([...password].length < 8) {
+          throw new Error("Use at least 8 characters.");
+        }
+        if (new TextEncoder().encode(password).length > 72) {
+          throw new Error("Your password is too long. Try a shorter password.");
+        }
+        if (/(.)\1\1/su.test(password)) {
+          throw new Error("Avoid using the same character three times in a row.");
+        }
+        if (
+          !/\p{Lu}/u.test(password) ||
+          !/\p{Ll}/u.test(password) ||
+          !/\p{Nd}/u.test(password)
+        ) {
+          throw new Error(
+            "Use at least one uppercase letter, one lowercase letter, and one number.",
+          );
+        }
+      }
       if (mode === "reset") {
         await api("/auth/password-reset", "POST", { email });
         setNotice(
@@ -718,8 +738,7 @@ function Auth({
                   aria-describedby={
                     mode === "login" ? undefined : "password-hint"
                   }
-                  minLength={mode === "login" ? 1 : 12}
-                  maxLength={72}
+                  maxLength={mode === "login" ? 72 : undefined}
                 />
                 {mode !== "login" && (
                   <p id="password-hint" className="text-xs text-muted-foreground">

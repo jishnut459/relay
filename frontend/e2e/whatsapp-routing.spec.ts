@@ -12,7 +12,7 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
   const mailpit = process.env.MAILPIT_URL || "http://localhost:8025";
   const headers = { Origin: origin, "X-CSRF": "1" };
   const stamp = Date.now();
-  const password = "local-routing-test-password";
+  const password = "Qa7-local-routing-test-password";
   async function api(
     client: APIRequestContext,
     path: string,

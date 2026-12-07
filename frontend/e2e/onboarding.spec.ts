@@ -25,7 +25,7 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
   const headers = { Origin: origin, "X-CSRF": "1" };
   const credentials = {
     email: `onboarding-${crypto.randomUUID()}@example.test`,
-    password: "local-onboarding-password",
+    password: "Qa7-local-onboarding-password",
   };
   await page.goto("/");
   const focusedEmail = page.getByLabel("Work email");

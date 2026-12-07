@@ -6,7 +6,7 @@ test("business navigation stays on the left on desktop and mobile", async ({
   const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
   const credentials = {
     email: `navigation-${Date.now()}@example.test`,
-    password: "local-navigation-password",
+    password: "Qa7-local-navigation-password",
   };
   for (const path of ["/auth/signup", "/auth/login"]) {
     const response = await page.request.post(`/api/v1${path}`, {
