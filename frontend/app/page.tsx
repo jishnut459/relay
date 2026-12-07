@@ -391,6 +391,7 @@ export default function Home() {
                     name="name"
                     aria-label="Workspace name"
                     placeholder="Your business name"
+                    autoComplete="organization"
                     required
                     maxLength={120}
                   />
@@ -976,6 +977,7 @@ function CreateWorkspace({
             name="name"
             aria-label="Workspace name"
             placeholder="Business name"
+            autoComplete="organization"
             required
             maxLength={120}
           />
