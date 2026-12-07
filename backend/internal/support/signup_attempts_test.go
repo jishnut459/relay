@@ -276,8 +276,10 @@ func TestEmbeddedSignupAttemptsAndRecovery(t *testing.T) {
 	v5Assets["is_on_biz_app"] = false
 	owner.request("POST", coexistReturn, v5Assets, 409)
 
-	dedicated := read(owner.request("POST", coexistBase, map[string]string{"signup_type": "v5"}, 201))
-	dedicatedPath := coexistBase + "/" + dedicated.ID
+	dedicatedWorkspace := owner.workspace("Dedicated v5 selection")
+	dedicatedBase := "/api/v1/workspaces/" + dedicatedWorkspace + "/connection/signup"
+	dedicated := read(owner.request("POST", dedicatedBase, map[string]string{"signup_type": "v5"}, 201))
+	dedicatedPath := dedicatedBase + "/" + dedicated.ID
 	owner.request("POST", dedicatedPath+"/return", map[string]string{"code": "v5-dedicated-code"}, 200)
 	preflight := map[string]any{"phone_id": "302", "messaging_account_ids": []string{"202", "201"}, "is_on_biz_app": false}
 	owner.request("POST", dedicatedPath+"/return", preflight, 200)
