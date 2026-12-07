@@ -365,6 +365,7 @@ export function Onboarding({
                             <input
                               type="radio"
                               name="connection-path"
+                              className="accent-primary"
                               value={value}
                               checked={path === value}
                               onChange={() => {
