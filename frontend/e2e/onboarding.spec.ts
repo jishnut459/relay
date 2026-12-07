@@ -207,7 +207,8 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
   await expect(
     page.getByRole("button", { name: "Open first conversation" }),
   ).toHaveCount(0);
-  await page.getByText("Step 1 of 4 · Your business", { exact: true }).click();
+  await expect(milestones).toBeVisible();
+  await expect(milestones.getByRole("listitem")).toHaveCount(4);
   await expect(milestones.getByRole("listitem").nth(0)).toHaveAttribute(
     "aria-current",
     "step",
