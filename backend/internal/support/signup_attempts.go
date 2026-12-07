@@ -17,6 +17,7 @@ type signupAttempt struct {
 	ID          string    `json:"id"`
 	State       string    `json:"state"`
 	Type        string    `json:"signup_type"`
+	Version     string    `json:"signup_version,omitempty"`
 	ExpiresAt   time.Time `json:"expires_at"`
 	waba, phone string
 	accounts    []string
@@ -48,6 +49,9 @@ func scanSignup(row pgx.Row) (signupAttempt, error) {
 }
 
 func (a signupAttempt) public() signupAttempt {
+	if a.Type == "v5" || len(a.accounts) != 0 {
+		a.Version = "v5"
+	}
 	if a.expired {
 		a.State = "expired"
 	} else if a.State == "pending" && a.phone == "" {
@@ -233,7 +237,7 @@ func (s *Server) signupReturn(w http.ResponseWriter, r *http.Request, a actor) {
 		}
 	}
 	switch attempt.State {
-	case "connected", "registered", "registering", "retry_registration", "cancelled", "restart":
+	case "connected", "needs_pin", "registered", "registering", "retry_registration", "cancelled", "restart":
 		respond(w, 200, attempt.public())
 		return
 	case "exchanging":
@@ -360,7 +364,7 @@ func (s *Server) completeSignup(w http.ResponseWriter, r *http.Request, a actor)
 	case "connected":
 		respond(w, 200, attempt.public())
 		return
-	case "pending", "registering", "retry_registration", "registered":
+	case "pending", "needs_pin", "registering", "retry_registration", "registered":
 		if attempt.phone == "" {
 			problem(w, 409, "Meta did not return the account and phone. Finish the popup or start again.")
 			return

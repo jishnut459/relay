@@ -239,7 +239,7 @@ func (s *Server) finishSignupProvider(w http.ResponseWriter, ctx context.Context
 	}
 	switch status {
 	case "CONNECTED":
-		if a.State == "pending" && !alreadyLinked {
+		if (a.State == "pending" || a.State == "needs_pin") && !alreadyLinked {
 			if !fail(w, setSignupState(ctx, db, a, "restart")) {
 				problem(w, 422, "This number is already registered. Choose a new dedicated number or use supported manual connection settings.")
 			}
@@ -260,6 +260,12 @@ func (s *Server) finishSignupProvider(w http.ResponseWriter, ctx context.Context
 			return false
 		}
 		if pin == "" {
+			if a.State == "pending" && len(a.accounts) != 0 {
+				if !fail(w, setSignupState(ctx, db, a, "needs_pin")) {
+					respond(w, 200, a.public())
+				}
+				return false
+			}
 			if a.State == "retry_registration" {
 				problem(w, 409, "Meta still reports the phone as unregistered. Check WhatsApp Manager before re-entering your PIN.")
 				return false

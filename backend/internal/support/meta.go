@@ -369,8 +369,12 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 		for _, change := range entry.Changes {
 			v := change.Value
 			if change.Field == "account_update" && v.CoexistenceEvent == "PARTNER_REMOVED" && digits(v.WABAInfo.ID) {
-				if _, e = tx.Exec(ctx, `UPDATE connections SET status='disconnected',secret=''
-					WHERE waba_id=$1 AND mode='live' AND account_type='coexistence' AND status='connected'`, v.WABAInfo.ID); e != nil {
+				if _, e = tx.Exec(ctx, `WITH disconnected AS (
+					UPDATE connections SET status='disconnected',secret=''
+					WHERE waba_id=$1 AND mode='live' AND account_type='coexistence' AND status='connected'
+					RETURNING workspace_id
+				) INSERT INTO audit(workspace_id,action)
+				SELECT workspace_id,'WhatsApp Business app disconnected' FROM disconnected`, v.WABAInfo.ID); e != nil {
 					return e
 				}
 				continue

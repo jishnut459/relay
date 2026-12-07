@@ -2111,7 +2111,7 @@
       "post": {
         "operationId": "submitEmbeddedSignupReturn",
         "summary": "Submit a Meta popup return",
-        "description": "Send the code, the account and phone IDs, or cancellation. The code and account details may arrive in either order. Relay immediately exchanges the one-time code and requires a separate confirmation to complete signup.",
+        "description": "Send the code, the account and phone IDs, or cancellation. The code and account details may arrive in either order. Relay immediately exchanges the one-time code, then verifies the selected phone in the completion request.",
         "security": [
           {
             "session": []
@@ -4848,12 +4848,17 @@
               "coexistence"
             ]
           },
+          "signup_version": {
+            "type": "string",
+            "enum": ["v5"]
+          },
           "state": {
             "type": "string",
             "enum": [
               "waiting",
               "exchanging",
               "pending",
+              "needs_pin",
               "registering",
               "retry_registration",
               "registered",

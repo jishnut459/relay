@@ -15,10 +15,12 @@ import { Input } from "@/components/ui/input";
 type Attempt = {
   id: string;
   signup_type: "dedicated" | "coexistence" | "v5";
+  signup_version?: "v5";
   state:
     | "waiting"
     | "exchanging"
     | "pending"
+    | "needs_pin"
     | "registering"
     | "retry_registration"
     | "registered"
@@ -245,7 +247,7 @@ export function EmbeddedSignup({
           setAttempt(next);
           if (next.state === "pending") {
             stop();
-            if (next.signup_type === "coexistence") await finish(next, "");
+            await finish(next, "");
           }
         })
         .catch((failure: unknown) => {
@@ -423,13 +425,16 @@ export function EmbeddedSignup({
   }
 
   const needsPIN =
-    attempt?.signup_type !== "coexistence" &&
-    (attempt?.state === "pending" || attempt?.state === "retry_registration");
+    attempt?.state === "needs_pin" ||
+    attempt?.state === "retry_registration" ||
+    (attempt?.state === "pending" &&
+      !attempt.signup_version &&
+      attempt.signup_type !== "coexistence");
   const checkRegistration =
     attempt?.state === "registering" || attempt?.state === "registered";
-  const resumeCoexistence =
-    attempt?.signup_type === "coexistence" &&
-    (attempt.state === "pending" || checkRegistration);
+  const retryConnection =
+    (attempt?.state === "pending" && !needsPIN) ||
+    (attempt?.signup_type === "coexistence" && checkRegistration);
   return (
     <div className="space-y-3">
       {error && (
@@ -480,7 +485,7 @@ export function EmbeddedSignup({
             <p role="status">WhatsApp connected.</p>
           )}
           {busy && <p role="status">Waiting for Meta…</p>}
-          {resumeCoexistence ? (
+          {retryConnection ? (
             <Button disabled={busy} onClick={() => void finish(attempt, "")}>
               Retry connection
             </Button>

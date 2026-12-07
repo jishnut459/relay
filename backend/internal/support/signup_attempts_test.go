@@ -67,7 +67,9 @@ func TestEmbeddedSignupAttemptsAndRecovery(t *testing.T) {
 				{"scope":"whatsapp_business_messaging","target_ids":["201"]}
 			]}}`
 		case "GET /v24.0/201/phone_numbers":
-			reply = `{"data":[{"id":"301","display_phone_number":"+1 202-555-0199"}]}`
+			reply = `{"data":[{"id":"301","display_phone_number":"+1 202-555-0199"},{"id":"302","display_phone_number":"+1 202-555-0299"}]}`
+		case "GET /v24.0/302":
+			reply = `{"id":"302","status":"PENDING","platform_type":"NOT_APPLICABLE","is_on_biz_app":false}`
 		case "GET /v24.0/301":
 			reply = `{"id":"301","status":"PENDING","platform_type":"NOT_APPLICABLE"}`
 			if registered {
@@ -273,6 +275,21 @@ func TestEmbeddedSignupAttemptsAndRecovery(t *testing.T) {
 	}
 	v5Assets["is_on_biz_app"] = false
 	owner.request("POST", coexistReturn, v5Assets, 409)
+
+	dedicated := read(owner.request("POST", coexistBase, map[string]string{"signup_type": "v5"}, 201))
+	dedicatedPath := coexistBase + "/" + dedicated.ID
+	owner.request("POST", dedicatedPath+"/return", map[string]string{"code": "v5-dedicated-code"}, 200)
+	preflight := map[string]any{"phone_id": "302", "messaging_account_ids": []string{"202", "201"}, "is_on_biz_app": false}
+	owner.request("POST", dedicatedPath+"/return", preflight, 200)
+	verified := read(owner.request("POST", dedicatedPath+"/complete", map[string]string{"pin": ""}, 200))
+	if verified.State != "needs_pin" || verified.Version != "v5" || verified.Type != "dedicated" {
+		t.Fatalf("the provider check should request the PIN for an unregistered dedicated number: %+v", verified)
+	}
+	mu.Lock()
+	if registrations != 1 {
+		t.Errorf("checking v5 signup registered the number before receiving a PIN: %d calls", registrations)
+	}
+	mu.Unlock()
 	var storedType string
 	if err = pool.QueryRow(ctx, `SELECT signup_type FROM embedded_signup_attempts WHERE id=$1`, coexistAttempt.ID).Scan(&storedType); err != nil || storedType != "coexistence" {
 		t.Fatalf("signup type did not persist in storage: %q (%v)", storedType, err)

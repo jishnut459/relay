@@ -15,6 +15,7 @@ for (const [order, coexistence] of [
       expires_at: expiry,
       state: "waiting",
       signup_type: coexistence ? "coexistence" : "dedicated",
+      signup_version: "v5",
     };
     let started = false;
     let code = false;
@@ -143,6 +144,11 @@ for (const [order, coexistence] of [
           expect(route.request().postDataJSON()).toEqual({ pin: "" });
           attempt.state = "connected";
           connected = true;
+          return route.fulfill({ json: attempt });
+        }
+        if (attempt.state === "pending") {
+          expect(route.request().postDataJSON()).toEqual({ pin: "" });
+          attempt.state = "needs_pin";
           return route.fulfill({ json: attempt });
         }
         if (!failedRegistration) {

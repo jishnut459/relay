@@ -181,7 +181,7 @@ func (s *Server) processCoexistence(ctx context.Context, tx pgx.Tx, workspace, f
 			}
 		}
 	}
-	return nil
+	return s.audit(ctx, tx, workspace, "", "", "WhatsApp Business app "+field)
 }
 
 func saveCoexistenceMessage(ctx context.Context, tx pgx.Tx, workspace, businessPhone, customerPhone, direction string, message coexistenceMessage, imported bool) error {
