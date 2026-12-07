@@ -259,8 +259,8 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
 
   await page.getByRole("button", { name: "Reports", exact: true }).click();
   await expect(page.getByText("Simulator data")).toBeVisible();
-  const teamFilter = page.getByRole("combobox", { name: "Team" });
-  await teamFilter.selectOption({ label: "Default team" });
+  await page.getByRole("combobox", { name: "Team" }).click();
+  await page.getByRole("option", { name: "Default team", exact: true }).click();
   const filteredReport = page.waitForResponse(
     (response) =>
       response.ok() &&

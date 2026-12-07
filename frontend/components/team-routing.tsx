@@ -293,22 +293,19 @@ export function TeamRouting({
                         key={index}
                         className="grid grid-cols-2 items-center gap-2 sm:grid-cols-[1.5fr_1fr_1fr_auto]"
                       >
-                        <select
+                        <Select
                           aria-label={`Day for window ${index + 1}`}
-                          value={window.day}
-                          className="min-w-0 rounded-md border bg-background px-1 py-2 text-sm"
-                          onChange={(event) =>
-                            updateWindow(index, {
-                              day: Number(event.target.value),
-                            })
+                          value={String(window.day)}
+                          onValueChange={(day) =>
+                            updateWindow(index, { day: Number(day) })
                           }
                         >
                           {days.map((day, i) => (
-                            <option key={day} value={i}>
+                            <SelectItem key={day} value={String(i)}>
                               {day}
-                            </option>
+                            </SelectItem>
                           ))}
-                        </select>
+                        </Select>
                         <Input
                           aria-label={`Start time for window ${index + 1}`}
                           required

@@ -110,9 +110,8 @@ test("agent performance filters and focused activity sampling", async ({
   await page.getByRole("searchbox", { name: "Search teammates" }).clear();
   await page.getByLabel("From", { exact: true }).fill("2025-01-01");
   await page.getByLabel("Through", { exact: true }).fill("2025-01-01");
-  await page
-    .getByRole("combobox", { name: "Team" })
-    .selectOption({ label: "Default team" });
+  await page.getByRole("combobox", { name: "Team" }).click();
+  await page.getByRole("option", { name: "Default team", exact: true }).click();
   let finishRefresh: () => void = () => {};
   const pendingRefresh = new Promise<void>((done) => {
     finishRefresh = done;
