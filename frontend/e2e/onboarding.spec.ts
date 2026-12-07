@@ -75,7 +75,19 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
   );
   await page.reload();
   await openSetup(page);
-  await page.getByRole("button", { name: "Edit business details" }).click();
+  const businessStep = milestones.getByRole("button", { name: "Your business" });
+  await businessStep.click();
+  await expect(milestones.getByRole("listitem").first()).toHaveAttribute(
+    "aria-current",
+    "step",
+  );
+  await page.getByLabel("Business profile").fill("Unsaved test edit");
+  await page.getByRole("button", { name: "Return to WhatsApp setup" }).click();
+  await expect(milestones.getByRole("listitem").nth(1)).toHaveAttribute(
+    "aria-current",
+    "step",
+  );
+  await businessStep.click();
   await expect(page.getByLabel("Business profile")).toHaveValue(
     "Friendly customer support",
   );
