@@ -7,6 +7,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { Info } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -398,7 +399,20 @@ export function EmbeddedSignup({
         <p role="status">Checking Meta signup availability…</p>
       )}
       {setup && !setup.enabled && (
-        <p>Ask your Relay administrator to enable guided Meta signup.</p>
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-lg border bg-muted/40 p-4"
+        >
+          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <div className="space-y-1">
+            <p className="text-sm font-semibold">
+              Guided Meta signup is unavailable
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Ask your Relay administrator to enable guided Meta signup.
+            </p>
+          </div>
+        </div>
       )}
       {setup?.enabled && (
         <>

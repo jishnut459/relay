@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Check, ChevronRight, ExternalLink } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, RefreshCw } from "lucide-react";
 import { api, type Workspace } from "@/lib/api";
 import { BusinessProfile } from "@/components/business-profile";
 import { EmbeddedSignup } from "@/components/embedded-signup";
@@ -382,26 +382,38 @@ export function Onboarding({
                         ))}
                       </div>
                     </fieldset>
-                    {path === "business_app" && (
-                      <p>
-                        Coexistence is not available yet. You can keep using
-                        your app or choose a different number for Relay.
-                      </p>
-                    )}
-                    {path === "api_provider" && (
-                      <p>
-                        Moving a number from another API provider is not
-                        available yet. You can keep your current service or
-                        choose a different number for Relay.
-                      </p>
+                    {(path === "business_app" || path === "api_provider") && (
+                      <div className="space-y-1 rounded-lg border bg-muted/40 p-4">
+                        <h3 className="text-sm font-semibold">
+                          {path === "business_app"
+                            ? "WhatsApp Business app connection unavailable"
+                            : "Provider migration unavailable"}
+                        </h3>
+                        <p className="text-sm text-muted-foreground">
+                          {path === "business_app"
+                            ? "Keep using the WhatsApp Business app or choose a different number for Relay."
+                            : "Keep your current provider or choose a different number for Relay."}
+                        </p>
+                      </div>
                     )}
                     {path === "dedicated" && (
-                      <>
-                        <p>
-                          {progress.local
-                            ? "Practice with a simulated number and inbox."
-                            : "Use a new number your business controls and can verify by SMS or voice call."}
-                        </p>
+                      <div className="space-y-4 border-t pt-4">
+                        <div className="space-y-1">
+                          <h3 className="text-sm font-semibold">
+                            {progress.local ? "Simulated setup" : "What you need"}
+                          </h3>
+                          <p className="text-sm text-muted-foreground">
+                            {progress.local
+                              ? "Practice with a simulated number and inbox."
+                              : "Use a new number your business controls and can verify by SMS or voice call."}
+                          </p>
+                          {!progress.local && (
+                            <p className="text-sm text-muted-foreground">
+                              Your business owns the WhatsApp account and pays
+                              Meta messaging charges directly.
+                            </p>
+                          )}
+                        </div>
                         {progress.local ? (
                           <Button
                             disabled={busy}
@@ -419,10 +431,6 @@ export function Onboarding({
                           </Button>
                         ) : (
                           <>
-                            <p className="text-sm text-muted-foreground">
-                              Your business owns the WhatsApp account and pays
-                              Meta messaging charges directly.
-                            </p>
                             <EmbeddedSignup
                               key={base}
                               base={base}
@@ -433,15 +441,17 @@ export function Onboarding({
                               }}
                             />
                             <Button
-                              variant="link"
-                              className="px-0"
+                              type="button"
+                              variant="outline"
+                              className="max-w-full whitespace-normal"
                               onClick={onSettings}
                             >
                               Advanced connection settings
+                              <ChevronRight aria-hidden="true" />
                             </Button>
                           </>
                         )}
-                      </>
+                      </div>
                     )}
                   </>
                 )}
@@ -556,12 +566,14 @@ export function Onboarding({
             )}
             {stage !== 0 && (
               <Button
-                variant="link"
+                type="button"
+                variant="outline"
                 size="sm"
-                className="mt-2 px-0"
+                className="mt-3"
                 disabled={busy}
                 onClick={() => void load()}
               >
+                <RefreshCw aria-hidden="true" />
                 Check progress
               </Button>
             )}

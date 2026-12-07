@@ -65,13 +65,13 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
   await page
     .getByRole("radio", { name: "I use the WhatsApp Business app" })
     .check();
-  await expect(setup).toContainText("Coexistence is not available yet");
+  await expect(setup).toContainText("WhatsApp Business app connection unavailable");
   await expect(
     page.getByRole("button", { name: "Connect simulated WhatsApp" }),
   ).toHaveCount(0);
   await page.getByRole("radio", { name: "I use another API provider" }).check();
   await expect(setup).toContainText(
-    "Moving a number from another API provider is not available yet",
+    "Provider migration unavailable",
   );
   await page.reload();
   await openSetup(page);
