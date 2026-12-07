@@ -40,6 +40,7 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
     .click();
   await page.getByLabel("Work email").fill(credentials.email);
   await page.getByLabel("Password", { exact: true }).fill(credentials.password);
+  await page.getByLabel("Confirm password").fill(credentials.password);
   await page
     .getByRole("button", { name: "Create account", exact: true })
     .click();

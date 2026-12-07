@@ -87,6 +87,7 @@ test("admin invites an agent into a team, manages access and revokes invitations
   await expect(agent.getByLabel("Work email")).toHaveValue(agentEmail);
   await expect(agent.getByLabel("Work email")).toHaveAttribute("readonly", "");
   await agent.getByLabel("Password", { exact: true }).fill(password);
+  await agent.getByLabel("Confirm password").fill(password);
   await agent
     .getByRole("button", { name: "Create account", exact: true })
     .click();

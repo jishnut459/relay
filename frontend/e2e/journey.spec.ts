@@ -9,6 +9,7 @@ async function signup(page: Page, email: string) {
     .click();
   await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Confirm password").fill(password);
   await page
     .getByRole("button", { name: "Create account", exact: true })
     .click();
@@ -16,6 +17,45 @@ async function signup(page: Page, email: string) {
     page.getByText("Make room for great support", { exact: true }),
   ).toBeVisible();
 }
+test("signup shows field errors and lets users reveal both passwords", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "New to Relay? Create an account" })
+    .click();
+
+  const email = page.getByLabel("Work email");
+  const chosen = page.getByLabel("Password", { exact: true });
+  const confirmation = page.getByLabel("Confirm password");
+  await email.fill("invalid-email");
+  await chosen.fill("aaa");
+  await confirmation.fill("different");
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
+
+  await expect(email).toBeFocused();
+  await expect(email).toHaveAccessibleDescription("Enter a valid email address.");
+  await expect(chosen).toHaveAccessibleDescription(
+    /Use at least 8 characters.*Add an uppercase letter.*Add a number.*Avoid using the same character three times in a row/,
+  );
+  await expect(confirmation).toHaveAccessibleDescription(/Passwords don.t match/);
+
+  await expect(chosen).toHaveAttribute("type", "password");
+  await expect(confirmation).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Show password", exact: true }).click();
+  await expect(chosen).toHaveAttribute("type", "text");
+  await expect(confirmation).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Show password confirmation" }).click();
+  await expect(confirmation).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "Hide password", exact: true }).click();
+  await expect(chosen).toHaveAttribute("type", "password");
+
+  await chosen.fill(password);
+  await confirmation.fill(password);
+  await expect(confirmation).not.toHaveAttribute("aria-invalid", "true");
+  await expect(chosen).not.toHaveAttribute("aria-invalid", "true");
+});
+
 test("onboarding and two-agent support", async ({ page, browser, request }) => {
   const stamp = Date.now(),
     ownerEmail = `owner-${stamp}@example.test`,
