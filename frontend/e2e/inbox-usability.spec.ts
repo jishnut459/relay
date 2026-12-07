@@ -14,7 +14,7 @@ async function setup(page: Page, notes = 0) {
   };
   const account = {
     email: `usability-${crypto.randomUUID()}@example.test`,
-    password: "local-usability-test-password",
+    password: "Qa7-local-usability-test-password",
   };
   await api("/auth/signup", "POST", account);
   await api("/auth/login", "POST", account);

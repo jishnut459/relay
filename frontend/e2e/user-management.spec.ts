@@ -11,7 +11,7 @@ test("admin invites an agent into a team, manages access and revokes invitations
   const stamp = Date.now();
   const email = `team-owner-${stamp}@example.test`;
   const agentEmail = `team-agent-${stamp}@example.test`;
-  const password = "user-management-test-password";
+  const password = "Qa7-user-management-test-password";
   for (const path of ["signup", "login"]) {
     const res = await page.request.post(`/api/v1/auth/${path}`, {
       headers,
@@ -87,6 +87,7 @@ test("admin invites an agent into a team, manages access and revokes invitations
   await expect(agent.getByLabel("Work email")).toHaveValue(agentEmail);
   await expect(agent.getByLabel("Work email")).toHaveAttribute("readonly", "");
   await agent.getByLabel("Password", { exact: true }).fill(password);
+  await agent.getByLabel("Confirm password").fill(password);
   await agent
     .getByRole("button", { name: "Create account", exact: true })
     .click();

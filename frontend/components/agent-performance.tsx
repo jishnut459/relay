@@ -6,6 +6,7 @@ import { api, type Team } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectItem } from "@/components/ui/select";
 
 type Agent = {
   agent_id: string;
@@ -176,18 +177,18 @@ export function AgentPerformance({ base }: { base: string }) {
         </label>
         <label className="grid gap-2 text-sm">
           Team
-          <select
-            className="h-10 rounded-md border bg-background px-3 max-md:min-h-11"
-            value={team}
-            onChange={(event) => setTeam(event.target.value)}
+          <Select
+            aria-label="Team"
+            value={team || "all"}
+            onValueChange={(value) => setTeam(value === "all" ? "" : value)}
           >
-            <option value="">All teams</option>
+            <SelectItem value="all">All teams</SelectItem>
             {teams.map((item) => (
-              <option key={item.id} value={item.id}>
+              <SelectItem key={item.id} value={item.id}>
                 {item.name}
-              </option>
+              </SelectItem>
             ))}
-          </select>
+          </Select>
         </label>
         <div className="flex w-full flex-wrap gap-2 lg:w-auto">
           <Button type="submit" disabled={loading}>

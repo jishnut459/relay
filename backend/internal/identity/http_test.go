@@ -49,3 +49,29 @@ func TestCookieSecurity(t *testing.T) {
 		t.Fatal("local cookie")
 	}
 }
+
+func TestNewPasswordGuidance(t *testing.T) {
+	for _, tc := range []struct {
+		name, password, detail string
+	}{
+		{"short", "Abc1234", "Use at least 8 characters"},
+		{"minimum", "Abc12345", ""},
+		{"maximum", "Aa7b" + strings.Repeat("Ab7c", 17), ""},
+		{"missing uppercase", "abcd1234", "Use at least one uppercase letter"},
+		{"missing lowercase", "ABCD1234", "Use at least one uppercase letter"},
+		{"missing number", "Abcdefgh", "Use at least one uppercase letter"},
+		{"repeated character", "Abc111xy", "Avoid using the same character"},
+		{"unicode lowercase and uppercase", "\u00c9tude12A", ""},
+		{"over maximum with accented letters", strings.Repeat("\u00e9", 37), "Your password is too long"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			if got := validateNewPassword(w, tc.password); got != (tc.detail == "") {
+				t.Fatalf("unexpected validation result: %v", got)
+			}
+			if tc.detail != "" && (w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), tc.detail)) {
+				t.Fatalf("unexpected response: %d %s", w.Code, w.Body.String())
+			}
+		})
+	}
+}

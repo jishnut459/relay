@@ -6,7 +6,8 @@ const date={type:"string",format:"date"},count={type:"integer",minimum:0},durati
 const object=(properties,required=Object.keys(properties))=>({type:"object",additionalProperties:false,properties,required});
 const array=(items)=>({type:"array",items});
 const ref=(name)=>({$ref:`#/components/schemas/${name}`});
-const credentials=object({email:{type:"string",format:"email",maxLength:254},password:{type:"string",minLength:12,maxLength:72}});
+const credentials=object({email:{type:"string",format:"email",maxLength:254},password:{type:"string",maxLength:72}});
+const newPassword={type:"string",minLength:8,maxLength:72,description:"At least one uppercase letter, one lowercase letter, and one number. No character may appear three times in a row. The maximum is 72 UTF-8 bytes."};
 const templateProperties={name:str(),language:str(),body:str(),footer:str(),parameters:array(str()),parameter_format:{enum:["POSITIONAL","NAMED"]},category:str(),version:str(),simulated:boolean};
 const templateExamples={type:"object",additionalProperties:str(1024),maxProperties:20};
 const draftProperties={name:str(512),language:str(16),body:str(4096),footer:str(240),parameter_format:templateProperties.parameter_format,examples:templateExamples};
@@ -62,12 +63,12 @@ function route(path,method,id,summary,{input,output,status=200,publicRoute=false
 }
 const p="/api/v1",w=p+"/workspaces/{workspace}",c=w+"/conversations/{conversation}";
 route("/healthz","get","health","Check API and database readiness",{publicRoute:true,output:object({status:{const:"ok",type:"string"}})});
-route(p+"/auth/signup","post","signup","Register account",{input:credentials,status:201,publicRoute:true});
+route(p+"/auth/signup","post","signup","Register account",{input:object({...credentials.properties,password:newPassword}),status:201,publicRoute:true});
 route(p+"/auth/login","post","login","Create HTTP-only session cookie",{input:credentials,status:204,publicRoute:true});
 route(p+"/auth/logout","post","logout","Revoke session and clear cookie",{status:204});
 route(p+"/auth/session","get","session","Look up current user",{output:ref("User")});
 route(p+"/auth/password-reset","post","requestReset","Email a single-use 30-minute password reset link",{input:object({email:{type:"string",format:"email",maxLength:254}}),status:202,publicRoute:true});
-route(p+"/auth/password-reset/confirm","post","confirmReset","Change password and revoke all sessions",{input:object({token:str(),password:credentials.properties.password}),status:204,publicRoute:true});
+route(p+"/auth/password-reset/confirm","post","confirmReset","Change password and revoke all sessions",{input:object({token:str(),password:newPassword}),status:204,publicRoute:true});
 route(p+"/workspaces","get","workspaces","List authenticated memberships",{output:array(ref("Workspace"))});
 route(p+"/workspaces","post","createWorkspace","Create workspace and owner membership atomically",{input:object({name:{type:"string",minLength:1,maxLength:120}}),output:ref("ID"),status:201});
 route(w,"patch","profile","Save resumable business onboarding (owner/admin)",{input:ref("Profile"),status:204});

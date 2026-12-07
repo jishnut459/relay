@@ -48,13 +48,13 @@ func TestPersistedIdentity(t *testing.T) {
 		}
 	}
 	s := NewStore(pool)
-	if e = s.Register(ctx, "owner@example.test", "correct-horse-battery-staple"); e != nil {
+	if e = s.Register(ctx, "owner@example.test", "Qa7-correct-horse-battery-staple"); e != nil {
 		t.Fatal(e)
 	}
 	if _, e = s.Login(ctx, "owner@example.test", "wrong-password"); e == nil {
 		t.Fatal("wrong password accepted")
 	}
-	token, e := s.Login(ctx, "owner@example.test", "correct-horse-battery-staple")
+	token, e := s.Login(ctx, "owner@example.test", "Qa7-correct-horse-battery-staple")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -66,16 +66,16 @@ func TestPersistedIdentity(t *testing.T) {
 	if e != nil || reset == "" {
 		t.Fatal(e)
 	}
-	if e = s.Reset(ctx, reset, "changed-horse-battery-staple"); e != nil {
+	if e = s.Reset(ctx, reset, "Qa7-changed-horse-battery-staple"); e != nil {
 		t.Fatal(e)
 	}
 	if _, e = s.Session(ctx, token); e == nil {
 		t.Fatal("reset did not revoke session")
 	}
-	if s.Reset(ctx, reset, "changed-horse-battery-staple") == nil {
+	if s.Reset(ctx, reset, "Qa7-changed-horse-battery-staple") == nil {
 		t.Fatal("reset replay succeeded")
 	}
-	token, e = s.Login(ctx, "owner@example.test", "changed-horse-battery-staple")
+	token, e = s.Login(ctx, "owner@example.test", "Qa7-changed-horse-battery-staple")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -84,7 +84,7 @@ func TestPersistedIdentity(t *testing.T) {
 	if _, e = s.Session(ctx, token); e == nil {
 		t.Fatal("expired session accepted")
 	}
-	token, e = s.Login(ctx, "owner@example.test", "changed-horse-battery-staple")
+	token, e = s.Login(ctx, "owner@example.test", "Qa7-changed-horse-battery-staple")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -104,7 +104,7 @@ func TestPersistedIdentity(t *testing.T) {
 	}
 	hash = HashSessionToken(reset)
 	pool.Exec(ctx, `UPDATE password_resets SET expires_at=now()-interval '1 second' WHERE token_hash=$1`, hash[:])
-	if s.Reset(ctx, reset, "changed-horse-battery-staple") == nil {
+	if s.Reset(ctx, reset, "Qa7-changed-horse-battery-staple") == nil {
 		t.Fatal("expired reset accepted")
 	}
 }

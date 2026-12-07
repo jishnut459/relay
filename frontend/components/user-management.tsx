@@ -607,6 +607,7 @@ export function UserManagement({
                         >
                           <input
                             type="checkbox"
+                            className="accent-primary"
                             checked={editor.draft.team_ids.includes(t.id)}
                             onChange={(e) =>
                               setEditor({
@@ -635,6 +636,7 @@ export function UserManagement({
                     <label className="flex gap-2 items-start text-sm">
                       <input
                         type="checkbox"
+                        className="accent-primary"
                         checked={editor.draft.assigned_only}
                         onChange={(e) =>
                           setEditor({

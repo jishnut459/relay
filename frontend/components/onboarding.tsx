@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Check, ChevronRight, ExternalLink } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, RefreshCw } from "lucide-react";
 import { api, type Workspace } from "@/lib/api";
 import { BusinessProfile } from "@/components/business-profile";
 import { EmbeddedSignup } from "@/components/embedded-signup";
@@ -223,27 +223,6 @@ export function Onboarding({
   const stepLabel = complete
     ? "Setup complete"
     : `Step ${currentStep + 1} of 4`;
-  const steps = (
-    <ol aria-label="Setup milestones" className="space-y-2">
-      {milestone.map(({ label, done }, index) => (
-        <li
-          key={label}
-          aria-current={index === currentStep && !complete ? "step" : undefined}
-          className={`flex min-w-0 items-center gap-2 text-sm ${index === currentStep ? "font-medium" : ""}`}
-        >
-          {done && (
-            <Check
-              size={16}
-              aria-hidden="true"
-              className="shrink-0 text-primary"
-            />
-          )}
-          <span>{label}</span>
-          {done && <span className="sr-only">Complete</span>}
-        </li>
-      ))}
-    </ol>
-  );
   const editBusiness = progress?.business_saved && !editingBusiness && (
     <Button
       variant="link"
@@ -306,22 +285,55 @@ export function Onboarding({
       )}
       {!progress && !error && <p role="status">Loading saved setup…</p>}
       {progress && (
-        <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[14rem_minmax(0,42rem)]">
-          <div className="hidden min-w-0 space-y-2 rounded-xl border bg-card p-4 lg:block">
-            <p className="text-sm font-semibold">{stepLabel}</p>
-            {steps}
-            {editBusiness}
-          </div>
-          <details className="min-w-0 rounded-xl border bg-card px-4 lg:hidden">
-            <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">
-              {stepLabel}
-              {!complete && ` · ${milestone[currentStep].label}`}
-            </summary>
-            <div className="space-y-2 pb-4">
-              {steps}
+        <div className="min-w-0 space-y-6">
+          <div className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              <p className="text-sm font-semibold">{stepLabel}</p>
               {editBusiness}
             </div>
-          </details>
+            <ol
+              aria-label="Setup milestones"
+              className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4"
+            >
+              {milestone.map(({ label, done }, index) => {
+                const active = index === currentStep && !complete;
+                return (
+                  <li
+                    key={label}
+                    aria-current={active ? "step" : undefined}
+                    className="min-w-0 space-y-2"
+                  >
+                    <div aria-hidden="true" className="flex items-center gap-3">
+                      <span
+                        className={`flex size-8 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${
+                          active
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : done
+                              ? "border-primary bg-card text-primary"
+                              : "border-border bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        {done && !active ? <Check size={16} /> : index + 1}
+                      </span>
+                      {index < milestone.length - 1 && (
+                        <span
+                          className={`hidden h-px flex-1 sm:block ${
+                            done ? "bg-primary" : "bg-border"
+                          }`}
+                        />
+                      )}
+                    </div>
+                    <span
+                      className={`block text-sm ${active ? "font-semibold" : "text-muted-foreground"}`}
+                    >
+                      {label}
+                    </span>
+                    {done && <span className="sr-only">Complete</span>}
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
           <div ref={task} tabIndex={-1} className="min-w-0">
             {stage === 0 ? (
               <BusinessProfile
@@ -353,6 +365,7 @@ export function Onboarding({
                             <input
                               type="radio"
                               name="connection-path"
+                              className="accent-primary"
                               value={value}
                               checked={path === value}
                               onChange={() => {
@@ -369,26 +382,38 @@ export function Onboarding({
                         ))}
                       </div>
                     </fieldset>
-                    {path === "business_app" && (
-                      <p>
-                        Coexistence is not available yet. You can keep using
-                        your app or choose a different number for Relay.
-                      </p>
-                    )}
-                    {path === "api_provider" && (
-                      <p>
-                        Moving a number from another API provider is not
-                        available yet. You can keep your current service or
-                        choose a different number for Relay.
-                      </p>
+                    {(path === "business_app" || path === "api_provider") && (
+                      <div className="space-y-1 rounded-lg border bg-muted/40 p-4">
+                        <h3 className="text-sm font-semibold">
+                          {path === "business_app"
+                            ? "WhatsApp Business app connection unavailable"
+                            : "Provider migration unavailable"}
+                        </h3>
+                        <p className="text-sm text-muted-foreground">
+                          {path === "business_app"
+                            ? "Keep using the WhatsApp Business app or choose a different number for Relay."
+                            : "Keep your current provider or choose a different number for Relay."}
+                        </p>
+                      </div>
                     )}
                     {path === "dedicated" && (
-                      <>
-                        <p>
-                          {progress.local
-                            ? "Practice with a simulated number and inbox."
-                            : "Use a new number your business controls and can verify by SMS or voice call."}
-                        </p>
+                      <div className="space-y-4 border-t pt-4">
+                        <div className="space-y-1">
+                          <h3 className="text-sm font-semibold">
+                            {progress.local ? "Simulated setup" : "What you need"}
+                          </h3>
+                          <p className="text-sm text-muted-foreground">
+                            {progress.local
+                              ? "Practice with a simulated number and inbox."
+                              : "Use a new number your business controls and can verify by SMS or voice call."}
+                          </p>
+                          {!progress.local && (
+                            <p className="text-sm text-muted-foreground">
+                              Your business owns the WhatsApp account and pays
+                              Meta messaging charges directly.
+                            </p>
+                          )}
+                        </div>
                         {progress.local ? (
                           <Button
                             disabled={busy}
@@ -406,10 +431,6 @@ export function Onboarding({
                           </Button>
                         ) : (
                           <>
-                            <p className="text-sm text-muted-foreground">
-                              Your business owns the WhatsApp account and pays
-                              Meta messaging charges directly.
-                            </p>
                             <EmbeddedSignup
                               key={base}
                               base={base}
@@ -420,15 +441,17 @@ export function Onboarding({
                               }}
                             />
                             <Button
-                              variant="link"
-                              className="px-0"
+                              type="button"
+                              variant="outline"
+                              className="max-w-full whitespace-normal"
                               onClick={onSettings}
                             >
                               Advanced connection settings
+                              <ChevronRight aria-hidden="true" />
                             </Button>
                           </>
                         )}
-                      </>
+                      </div>
                     )}
                   </>
                 )}
@@ -543,12 +566,14 @@ export function Onboarding({
             )}
             {stage !== 0 && (
               <Button
-                variant="link"
+                type="button"
+                variant="outline"
                 size="sm"
-                className="mt-2 px-0"
+                className="mt-3"
                 disabled={busy}
                 onClick={() => void load()}
               >
+                <RefreshCw aria-hidden="true" />
                 Check progress
               </Button>
             )}

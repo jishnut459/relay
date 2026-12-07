@@ -25,7 +25,7 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
   const headers = { Origin: origin, "X-CSRF": "1" };
   const credentials = {
     email: `onboarding-${crypto.randomUUID()}@example.test`,
-    password: "local-onboarding-password",
+    password: "Qa7-local-onboarding-password",
   };
   await page.goto("/");
   const focusedEmail = page.getByLabel("Work email");
@@ -40,6 +40,7 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
     .click();
   await page.getByLabel("Work email").fill(credentials.email);
   await page.getByLabel("Password", { exact: true }).fill(credentials.password);
+  await page.getByLabel("Confirm password").fill(credentials.password);
   await page
     .getByRole("button", { name: "Create account", exact: true })
     .click();
@@ -64,13 +65,13 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
   await page
     .getByRole("radio", { name: "I use the WhatsApp Business app" })
     .check();
-  await expect(setup).toContainText("Coexistence is not available yet");
+  await expect(setup).toContainText("WhatsApp Business app connection unavailable");
   await expect(
     page.getByRole("button", { name: "Connect simulated WhatsApp" }),
   ).toHaveCount(0);
   await page.getByRole("radio", { name: "I use another API provider" }).check();
   await expect(setup).toContainText(
-    "Moving a number from another API provider is not available yet",
+    "Provider migration unavailable",
   );
   await page.reload();
   await openSetup(page);
@@ -206,7 +207,8 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
   await expect(
     page.getByRole("button", { name: "Open first conversation" }),
   ).toHaveCount(0);
-  await page.getByText("Step 1 of 4 · Your business", { exact: true }).click();
+  await expect(milestones).toBeVisible();
+  await expect(milestones.getByRole("listitem")).toHaveCount(4);
   await expect(milestones.getByRole("listitem").nth(0)).toHaveAttribute(
     "aria-current",
     "step",

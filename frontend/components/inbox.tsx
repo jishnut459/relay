@@ -1376,6 +1376,7 @@ function ResolveDelivery({
           <label className="flex gap-2 text-sm items-start">
             <input
               type="checkbox"
+              className="accent-primary"
               checked={checked}
               onChange={(e) => setChecked(e.target.checked)}
             />

@@ -48,7 +48,8 @@ const asset = frontend.text.match(/"(\/_next\/static\/[^"]+\.(?:css|js))"/)?.[1]
 assert.ok(asset, "The frontend HTML must reference a static asset");
 assert.equal((await request(asset)).status, 200);
 const email = `live-smoke-${randomBytes(8).toString("hex")}@example.test`;
-const password = randomBytes(24).toString("hex");
+const newPassword = () => `Qa7-${randomBytes(24).toString("hex").replace(/(.)\1{2,}/g, "$1$1")}`;
+const password = newPassword();
 assert.equal(
   (await request("/api/v1/auth/signup", "POST", { email, password }, false))
     .status,
@@ -190,7 +191,7 @@ assert.equal(
   (
     await request("/api/v1/auth/password-reset/confirm", "POST", {
       token,
-      password: randomBytes(24).toString("hex"),
+      password: newPassword(),
     })
   ).status,
   204,

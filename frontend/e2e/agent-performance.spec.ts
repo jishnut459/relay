@@ -17,7 +17,7 @@ test("agent performance filters and focused activity sampling", async ({
 
   const credentials = {
     email: `report-${Date.now()}@example.test`,
-    password: "local-reports-test-password",
+    password: "Qa7-local-reports-test-password",
   };
   await api("/auth/signup", "POST", credentials);
   await api("/auth/login", "POST", credentials);
@@ -110,9 +110,8 @@ test("agent performance filters and focused activity sampling", async ({
   await page.getByRole("searchbox", { name: "Search teammates" }).clear();
   await page.getByLabel("From", { exact: true }).fill("2025-01-01");
   await page.getByLabel("Through", { exact: true }).fill("2025-01-01");
-  await page
-    .getByRole("combobox", { name: "Team" })
-    .selectOption({ label: "Default team" });
+  await page.getByRole("combobox", { name: "Team" }).click();
+  await page.getByRole("option", { name: "Default team", exact: true }).click();
   let finishRefresh: () => void = () => {};
   const pendingRefresh = new Promise<void>((done) => {
     finishRefresh = done;

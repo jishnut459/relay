@@ -16,7 +16,7 @@ test("WATI quick replies are managed in the inbox and inserted as editable draft
   };
   const credentials = {
     email: `quick-${Date.now()}@example.test`,
-    password: "quick-replies-test-password",
+    password: "Qa7-quick-replies-test-password",
   };
   await api("/auth/signup", "POST", credentials);
   await api("/auth/login", "POST", credentials);

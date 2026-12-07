@@ -9,7 +9,7 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
   const headers = { Origin: origin, "X-CSRF": "1" };
   const stamp = Date.now();
-  const password = "whatsapp-template-test-password";
+  const password = "Qa7-whatsapp-template-test-password";
   const ownerEmail = `template-owner-${stamp}@example.test`;
   const agentEmail = `template-agent-${stamp}@example.test`;
   async function api(

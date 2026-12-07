@@ -18,6 +18,8 @@ import {
   Sparkles,
   Megaphone,
   ContactRound,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -389,6 +391,7 @@ export default function Home() {
                     name="name"
                     aria-label="Workspace name"
                     placeholder="Your business name"
+                    autoComplete="organization"
                     required
                     maxLength={120}
                   />
@@ -552,6 +555,126 @@ function UpcomingSection({
   );
 }
 
+type AuthField = "email" | "password" | "confirmPassword";
+type AuthFieldErrors = Partial<Record<AuthField, string[]>>;
+
+function newPasswordErrors(password: string) {
+  if (!password) return ["Enter a password."];
+
+  const errors: string[] = [];
+  if ([...password].length < 8) errors.push("Use at least 8 characters.");
+  if (new TextEncoder().encode(password).length > 72) {
+    errors.push("Your password is too long. Try a shorter password.");
+  }
+  if (!/\p{Lu}/u.test(password)) errors.push("Add an uppercase letter.");
+  if (!/\p{Ll}/u.test(password)) errors.push("Add a lowercase letter.");
+  if (!/\p{Nd}/u.test(password)) errors.push("Add a number.");
+  if (/([\s\S])\1\1/u.test(password)) {
+    errors.push("Avoid using the same character three times in a row.");
+  }
+  return errors;
+}
+
+function validateNewPasswordForm(
+  form: HTMLFormElement,
+  data: FormData,
+  signup: boolean,
+): AuthFieldErrors {
+  const errors: AuthFieldErrors = {};
+  const password = String(data.get("password") ?? "");
+  if (signup) {
+    const email = form.elements.namedItem("email");
+    if (email instanceof HTMLInputElement) {
+      if (!email.value.trim()) errors.email = ["Enter your work email."];
+      else if (email.validity.typeMismatch || email.value.length > 254) {
+        errors.email = ["Enter a valid email address."];
+      }
+    }
+  }
+  const passwordErrors = newPasswordErrors(password);
+  if (passwordErrors.length) errors.password = passwordErrors;
+  if (signup) {
+    const confirmation = String(data.get("confirmPassword") ?? "");
+    if (!confirmation) errors.confirmPassword = ["Re-enter your password."];
+    else if (confirmation !== password) {
+      errors.confirmPassword = ["Passwords do not match."];
+    }
+  }
+  return errors;
+}
+
+function AuthErrors({ id, errors }: { id: string; errors?: string[] }) {
+  if (!errors?.length) return null;
+  return (
+    <ul id={id} className="space-y-1 text-sm text-red-700" aria-live="polite">
+      {errors.map((error) => (
+        <li key={error}>{error}</li>
+      ))}
+    </ul>
+  );
+}
+
+function AuthPasswordField({
+  name,
+  label,
+  currentPassword = false,
+  hint,
+  errors,
+}: {
+  name: "password" | "confirmPassword";
+  label: string;
+  currentPassword?: boolean;
+  hint?: string;
+  errors?: string[];
+}) {
+  const [visible, setVisible] = useState(false);
+  const description = [
+    hint && `${name}-hint`,
+    errors?.length && `${name}-errors`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const visibilityLabel = `${visible ? "Hide" : "Show"} ${name === "password" ? "password" : "password confirmation"}`;
+
+  return (
+    <div className="space-y-2">
+      <label htmlFor={name}>{label}</label>
+      <div className="relative">
+        <Input
+          id={name}
+          name={name}
+          type={visible ? "text" : "password"}
+          autoComplete={currentPassword ? "current-password" : "new-password"}
+          required
+          aria-invalid={errors?.length ? true : undefined}
+          aria-describedby={description || undefined}
+          maxLength={currentPassword ? 72 : undefined}
+          className="pe-12"
+          spellCheck={false}
+          autoCapitalize="none"
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="absolute end-0 top-0 text-muted-foreground"
+          aria-label={visibilityLabel}
+          aria-controls={name}
+          onClick={() => setVisible((previous) => !previous)}
+        >
+          {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+        </Button>
+      </div>
+      {hint && (
+        <p id={`${name}-hint`} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      )}
+      <AuthErrors id={`${name}-errors`} errors={errors} />
+    </div>
+  );
+}
+
 function Auth({
   onAuth,
   invitation,
@@ -565,7 +688,8 @@ function Auth({
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
-    [token, setToken] = useState("");
+    [token, setToken] = useState(""),
+    [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
   useEffect(() => {
     const t = new URLSearchParams(location.search).get("reset");
     if (t) {
@@ -576,14 +700,30 @@ function Auth({
   useEffect(() => {
     if (invitation) setMode("signup");
   }, [invitation]);
+  const signup = mode === "signup";
+  const newPassword = signup || mode === "confirm";
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setBusy(true);
     setError("");
     setNotice("");
-    const d = new FormData(e.currentTarget),
-      email = String(d.get("email") || ""),
-      password = String(d.get("password") || "");
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    if (newPassword) {
+      const errors = validateNewPasswordForm(form, data, signup);
+      setFieldErrors(errors);
+      const firstInvalid = Object.keys(errors)[0];
+      if (firstInvalid) {
+        const input = form.elements.namedItem(firstInvalid);
+        if (input instanceof HTMLInputElement) {
+          requestAnimationFrame(() => input.focus());
+        }
+        return;
+      }
+    }
+    const email = String(data.get("email") ?? "");
+    const password = String(data.get("password") ?? "");
+    setBusy(true);
     try {
       if (mode === "reset") {
         await api("/auth/password-reset", "POST", { email });
@@ -686,7 +826,19 @@ function Auth({
               {invitationError}
             </p>
           )}
-          <form onSubmit={submit} className="space-y-5">
+          <form
+            onSubmit={submit}
+            noValidate={newPassword}
+            onChange={(event) => {
+              if (newPassword && Object.keys(fieldErrors).length) {
+                const form = event.currentTarget;
+                setFieldErrors(
+                  validateNewPasswordForm(form, new FormData(form), signup),
+                );
+              }
+            }}
+            className="space-y-5"
+          >
             {mode !== "confirm" && (
               <div className="space-y-2">
                 <label htmlFor="email">Work email</label>
@@ -701,29 +853,36 @@ function Auth({
                   autoComplete="email"
                   required
                   maxLength={254}
+                  aria-invalid={signup && fieldErrors.email ? true : undefined}
+                  aria-describedby={
+                    signup && fieldErrors.email ? "email-errors" : undefined
+                  }
                 />
+                {signup && (
+                  <AuthErrors id="email-errors" errors={fieldErrors.email} />
+                )}
               </div>
             )}
             {mode !== "reset" && (
-              <div className="space-y-2">
-                <label htmlFor="password">Password</label>
-                <Input
-                  id="password"
-                  name="password"
-                  type="password"
-                  autoComplete={
-                    mode === "login" ? "current-password" : "new-password"
-                  }
-                  required
-                  minLength={mode === "login" ? 1 : 12}
-                  maxLength={72}
-                />
-                {mode !== "login" && (
-                  <p className="text-xs text-muted-foreground">
-                    Use 12–72 bytes.
-                  </p>
-                )}
-              </div>
+              <AuthPasswordField
+                key={mode}
+                name="password"
+                label="Password"
+                currentPassword={!newPassword}
+                hint={
+                  newPassword
+                    ? "Use at least 8 characters, including an uppercase letter, a lowercase letter, and a number. Avoid repeating a character three times in a row."
+                    : undefined
+                }
+                errors={newPassword ? fieldErrors.password : undefined}
+              />
+            )}
+            {signup && (
+              <AuthPasswordField
+                name="confirmPassword"
+                label="Confirm password"
+                errors={fieldErrors.confirmPassword}
+              />
             )}
             {error && (
               <p role="alert" className="text-sm text-red-700">
@@ -754,6 +913,7 @@ function Auth({
               onClick={() => {
                 setError("");
                 setNotice("");
+                setFieldErrors({});
                 setMode(mode === "signup" ? "login" : "signup");
               }}
             >
@@ -817,6 +977,7 @@ function CreateWorkspace({
             name="name"
             aria-label="Workspace name"
             placeholder="Business name"
+            autoComplete="organization"
             required
             maxLength={120}
           />

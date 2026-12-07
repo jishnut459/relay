@@ -12,7 +12,7 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
   const mailpit = process.env.MAILPIT_URL || "http://localhost:8025";
   const headers = { Origin: origin, "X-CSRF": "1" };
   const stamp = Date.now();
-  const password = "local-routing-test-password";
+  const password = "Qa7-local-routing-test-password";
   async function api(
     client: APIRequestContext,
     path: string,
@@ -259,8 +259,8 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
 
   await page.getByRole("button", { name: "Reports", exact: true }).click();
   await expect(page.getByText("Simulator data")).toBeVisible();
-  const teamFilter = page.getByRole("combobox", { name: "Team" });
-  await teamFilter.selectOption({ label: "Default team" });
+  await page.getByRole("combobox", { name: "Team" }).click();
+  await page.getByRole("option", { name: "Default team", exact: true }).click();
   const filteredReport = page.waitForResponse(
     (response) =>
       response.ok() &&
