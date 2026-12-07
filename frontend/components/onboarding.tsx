@@ -343,7 +343,9 @@ export function Onboarding({
                         </span>
                       </>
                     )}
-                    {done && !active && <span className="sr-only">Complete</span>}
+                    {done && !active && (
+                      <span className="sr-only">Complete</span>
+                    )}
                   </li>
                 );
               })}
@@ -382,106 +384,113 @@ export function Onboarding({
                 {stage === 1 && (
                   <>
                     <h2 className="text-xl font-semibold">Connect WhatsApp</h2>
-                    <fieldset disabled={busy} className="min-w-0">
-                      <legend className="mb-2 text-base">
-                        Which number does your business use?
-                      </legend>
-                      <div className="space-y-2">
-                        {paths.map(([value, label]) => (
-                          <label
-                            key={value}
-                            className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border p-3 has-checked:border-primary has-checked:bg-accent"
-                          >
-                            <input
-                              type="radio"
-                              name="connection-path"
-                              className="accent-primary"
-                              value={value}
-                              checked={path === value}
-                              onChange={() => {
-                                setPendingPath(value);
-                                void change(() =>
-                                  api(`${base}/onboarding`, "PUT", {
-                                    connection_path: value,
-                                  }),
-                                );
-                              }}
-                            />
-                            {label}
-                          </label>
-                        ))}
-                      </div>
-                    </fieldset>
-                    {(path === "business_app" || path === "api_provider") && (
-                      <div className="space-y-1 rounded-lg border bg-muted/40 p-4">
-                        <h3 className="text-sm font-semibold">
-                          {path === "business_app"
-                            ? "WhatsApp Business app connection unavailable"
-                            : "Provider migration unavailable"}
-                        </h3>
-                        <p className="text-sm text-muted-foreground">
-                          {path === "business_app"
-                            ? "Keep using the WhatsApp Business app or choose a different number for Relay."
-                            : "Keep your current provider or choose a different number for Relay."}
-                        </p>
-                      </div>
-                    )}
-                    {path === "dedicated" && (
-                      <div className="space-y-4 border-t pt-4">
-                        <div className="space-y-1">
-                          <h3 className="text-sm font-semibold">
-                            {progress.local ? "Simulated setup" : "What you need"}
-                          </h3>
-                          <p className="text-sm text-muted-foreground">
-                            {progress.local
-                              ? "Practice with a simulated number and inbox."
-                              : "Use a new number your business controls and can verify by SMS or voice call."}
-                          </p>
-                          {!progress.local && (
+                    {progress.local ? (
+                      <>
+                        <fieldset disabled={busy} className="min-w-0">
+                          <legend className="mb-2 text-base">
+                            Which number does your business use?
+                          </legend>
+                          <div className="space-y-2">
+                            {paths.map(([value, label]) => (
+                              <label
+                                key={value}
+                                className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border p-3 has-checked:border-primary has-checked:bg-accent"
+                              >
+                                <input
+                                  type="radio"
+                                  name="connection-path"
+                                  className="accent-primary"
+                                  value={value}
+                                  checked={path === value}
+                                  onChange={() => {
+                                    setPendingPath(value);
+                                    void change(() =>
+                                      api(`${base}/onboarding`, "PUT", {
+                                        connection_path: value,
+                                      }),
+                                    );
+                                  }}
+                                />
+                                {label}
+                              </label>
+                            ))}
+                          </div>
+                        </fieldset>
+                        {(path === "business_app" ||
+                          path === "api_provider") && (
+                          <div className="space-y-1 rounded-lg border bg-muted/40 p-4">
+                            <h3 className="text-sm font-semibold">
+                              {path === "business_app"
+                                ? "WhatsApp Business app connection unavailable"
+                                : "Provider migration unavailable"}
+                            </h3>
                             <p className="text-sm text-muted-foreground">
-                              Your business owns the WhatsApp account and pays
-                              Meta messaging charges directly.
+                              {path === "business_app"
+                                ? "Keep using the WhatsApp Business app or choose a different number for Relay."
+                                : "Keep your current provider or choose a different number for Relay."}
                             </p>
-                          )}
-                        </div>
-                        {progress.local ? (
-                          <Button
-                            disabled={busy}
-                            onClick={() =>
-                              void change(async () => {
-                                await api(`${base}/connection`, "PUT", {
-                                  mode: "fake",
-                                });
-                                focusNextTask.current = true;
-                                await refreshWorkspace();
-                              })
-                            }
-                          >
-                            Connect simulated WhatsApp
-                          </Button>
-                        ) : (
-                          <>
-                            <EmbeddedSignup
-                              key={base}
-                              base={base}
-                              onConnected={async () => {
-                                focusNextTask.current = true;
-                                await refreshWorkspace();
-                                await load();
-                              }}
-                            />
-                            <Button
-                              type="button"
-                              variant="outline"
-                              className="max-w-full whitespace-normal"
-                              onClick={onSettings}
-                            >
-                              Advanced connection settings
-                              <ChevronRight aria-hidden="true" />
-                            </Button>
-                          </>
+                          </div>
                         )}
-                      </div>
+                        {path === "dedicated" && (
+                          <div className="space-y-4 border-t pt-4">
+                            <div className="space-y-1">
+                              <h3 className="text-sm font-semibold">
+                                Simulated setup
+                              </h3>
+                              <p className="text-sm text-muted-foreground">
+                                Practice with a simulated number and inbox.
+                              </p>
+                            </div>
+                            <Button
+                              disabled={busy}
+                              onClick={() =>
+                                void change(async () => {
+                                  await api(`${base}/connection`, "PUT", {
+                                    mode: "fake",
+                                  });
+                                  focusNextTask.current = true;
+                                  await refreshWorkspace();
+                                })
+                              }
+                            >
+                              Connect simulated WhatsApp
+                            </Button>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <p>
+                          Use your WhatsApp Business app number or connect a new
+                          number. Meta will guide you through setup.
+                        </p>
+                        <EmbeddedSignup
+                          key={base}
+                          base={base}
+                          onConnected={async () => {
+                            focusNextTask.current = true;
+                            await refreshWorkspace();
+                            await load();
+                          }}
+                        />
+                        <details>
+                          <summary className="cursor-pointer text-sm">
+                            Already using another provider?
+                          </summary>
+                          <p className="mt-2 text-sm text-muted-foreground">
+                            Relay cannot transfer or disconnect a number from
+                            its current provider. Keep your existing service or
+                            connect a different number.
+                          </p>
+                        </details>
+                        <Button
+                          variant="link"
+                          className="px-0"
+                          onClick={onSettings}
+                        >
+                          Advanced connection settings
+                        </Button>
+                      </>
                     )}
                   </>
                 )}

@@ -32,7 +32,7 @@ func (s *Server) onboarding(w http.ResponseWriter, r *http.Request, a actor) {
 	 coalesce(i.conversation_id::text,''),coalesce(reply.state,''),coalesce(delivered.ok,false)
 	 FROM workspaces w LEFT JOIN connections c ON c.workspace_id=w.id
 	 LEFT JOIN LATERAL (SELECT m.conversation_id,m.position FROM messages m
-	 WHERE m.workspace_id=w.id AND m.direction='inbound' AND m.state='received'
+	 WHERE m.workspace_id=w.id AND m.direction='inbound' AND m.state='received' AND NOT m.imported_history
 	 AND m.connection_mode=c.mode AND m.connection_mode=$2 AND m.connection_phone_id=c.phone_id
 	 ORDER BY m.position LIMIT 1) i ON true
 	 LEFT JOIN LATERAL (SELECT m.state FROM messages m WHERE m.workspace_id=w.id

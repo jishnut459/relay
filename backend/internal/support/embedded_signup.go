@@ -63,7 +63,7 @@ func (s *Server) signupToken(ctx context.Context, code string) (string, error) {
 	return result.Token, nil
 }
 
-func (s *Server) verifySignupAssets(ctx context.Context, a signupAttempt, token string) (string, error) {
+func (s *Server) verifySignupAssets(ctx context.Context, a *signupAttempt, token string) (string, error) {
 	var result struct {
 		Data struct {
 			AppID  string `json:"app_id"`
@@ -77,19 +77,26 @@ func (s *Server) verifySignupAssets(ctx context.Context, a signupAttempt, token 
 	if err := s.graph(ctx, "GET", "debug_token?input_token="+url.QueryEscape(token), s.MetaAppID+"|"+s.AppSecret, nil, "", &result); err != nil {
 		return "", err
 	}
-	management, messaging := false, false
+	var authorized string
+	var messaging []string
 	for _, grant := range result.Data.Grants {
 		switch grant.Scope {
 		case "whatsapp_business_management":
 			// Meta returns the WABA most recently authorized through signup first.
-			management = len(grant.Targets) > 0 && grant.Targets[0] == a.waba
+			if len(grant.Targets) > 0 {
+				authorized = grant.Targets[0]
+			}
 		case "whatsapp_business_messaging":
-			messaging = slices.Contains(grant.Targets, a.waba)
+			messaging = append(messaging, grant.Targets...)
 		}
 	}
-	if !result.Data.Valid || result.Data.AppID != s.MetaAppID || !management || !messaging {
+	if !result.Data.Valid || result.Data.AppID != s.MetaAppID || !digits(authorized) ||
+		!slices.Contains(messaging, authorized) ||
+		(len(a.accounts) == 0 && a.waba != authorized) ||
+		(len(a.accounts) != 0 && !slices.Contains(a.accounts, authorized)) {
 		return "", errSignupPermission
 	}
+	a.waba = authorized
 	return s.verifyPhoneAccount(ctx, a.phone, a.waba, token)
 }
 
@@ -199,6 +206,32 @@ func (s *Server) signupProviderProblem(w http.ResponseWriter, ctx context.Contex
 }
 
 func (s *Server) finishSignupProvider(w http.ResponseWriter, ctx context.Context, db *pgxpool.Conn, a *signupAttempt, token, pin string, alreadyLinked bool) bool {
+	if a.Type == "coexistence" || len(a.accounts) != 0 {
+		var status struct {
+			ID       string `json:"id"`
+			Platform string `json:"platform_type"`
+			OnApp    bool   `json:"is_on_biz_app"`
+		}
+		if err := s.graph(ctx, "GET", a.phone+"?fields=platform_type,is_on_biz_app", token, nil, "", &status); err != nil {
+			s.signupProviderProblem(w, ctx, db, *a, err)
+			return false
+		}
+		if status.ID != a.phone || status.OnApp != (a.Type == "coexistence") ||
+			(status.OnApp && status.Platform != "CLOUD_API") {
+			problem(w, 409, "Meta has not confirmed the signup type for this number. Check the number and try again.")
+			return false
+		}
+	}
+	if a.Type == "coexistence" {
+		if err := s.ensureSignupSubscription(ctx, *a, token); err != nil {
+			s.signupProviderProblem(w, ctx, db, *a, err)
+			return false
+		}
+		if a.State != "registered" && fail(w, setSignupState(ctx, db, a, "registered")) {
+			return false
+		}
+		return true
+	}
 	status, err := s.signupPhoneStatus(ctx, a.phone, token)
 	if err != nil {
 		s.signupProviderProblem(w, ctx, db, *a, err)

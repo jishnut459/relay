@@ -255,6 +255,28 @@ func TestEmbeddedSignupAttemptsAndRecovery(t *testing.T) {
 		t.Fatal("connection was not promoted with pending credential cleared", err)
 	}
 	otherBase := "/api/v1/workspaces/" + otherWorkspace + "/connection/signup"
+	coexistWorkspace := owner.workspace("Coexistence selection")
+	coexistBase := "/api/v1/workspaces/" + coexistWorkspace + "/connection/signup"
+	owner.request("POST", coexistBase, map[string]string{"signup_type": "unsupported"}, 400)
+	coexistAttempt := read(owner.request("POST", coexistBase, map[string]string{"signup_type": "v5"}, 201))
+	if coexistAttempt.Type != "v5" {
+		t.Fatalf("signup version did not persist in resumable response: %+v", coexistAttempt)
+	}
+	coexistReturn := coexistBase + "/" + coexistAttempt.ID + "/return"
+	owner.request("POST", coexistReturn, map[string]any{"phone_id": "301", "messaging_account_ids": []string{"201"}}, 400)
+	owner.request("POST", coexistReturn, map[string]any{"phone_id": "301", "waba_id": "201"}, 409)
+	v5Assets := map[string]any{"phone_id": "301", "messaging_account_ids": []string{"202", "201"}, "is_on_biz_app": true}
+	otherSession.request("POST", coexistReturn, v5Assets, 404)
+	returned := read(owner.request("POST", coexistReturn, v5Assets, 200))
+	if returned.Type != "coexistence" || returned.State != "waiting" {
+		t.Fatalf("unexpected v5 assets-first result: %+v", returned)
+	}
+	v5Assets["is_on_biz_app"] = false
+	owner.request("POST", coexistReturn, v5Assets, 409)
+	var storedType string
+	if err = pool.QueryRow(ctx, `SELECT signup_type FROM embedded_signup_attempts WHERE id=$1`, coexistAttempt.ID).Scan(&storedType); err != nil || storedType != "coexistence" {
+		t.Fatalf("signup type did not persist in storage: %q (%v)", storedType, err)
+	}
 	conflicting := read(owner.request("POST", otherBase, nil, 201)).ID
 	owner.request("POST", otherBase+"/"+conflicting+"/return", map[string]string{
 		"code": "another-code", "waba_id": "201", "phone_id": "301",

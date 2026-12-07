@@ -6,8 +6,8 @@ WhatsApp Cloud API at `https://graph.facebook.com`; it never automates WhatsApp 
 For a Meta test account, follow Meta's [Cloud API setup](https://developers.facebook.com/docs/whatsapp/cloud-api/get-started)
 and [Embedded Signup](https://developers.facebook.com/docs/whatsapp/embedded-signup/)
 documentation. Meta permissions, app review and business verification depend on the
-account and distribution model. Owners and admins can start guided signup for a new
-dedicated number. Advanced manual connection is available for a supported number
+account and distribution model. Owners and admins can start guided signup for a dedicated
+number or an eligible WhatsApp Business app number. Advanced manual connection is available for a supported number
 that is already registered with Cloud API.
 
 ### Embedded Signup v4 prerequisites
@@ -64,7 +64,8 @@ version. It never calls Meta or returns secret values. Local mode cannot be read
 for live credentials. A configured Graph version must still be checked for current
 Meta support; the checklist validates its format, not its lifecycle.
 
-In **Inbox setup**, choose **A new dedicated number** and **Connect with Meta**.
+In **Inbox setup**, select **Connect WhatsApp**. Meta guides you through the
+flow for the number you enter.
 Allow the popup, grant both permissions and click **Finish**. Choose and retain
 your six-digit two-step verification PIN when Relay prompts for it. Relay binds
 the return to your workspace and sign-in session for 30 minutes, exchanges the
@@ -349,3 +350,29 @@ original after manual resolution. Inspect both records before further action.
 ## WhatsApp template management acceptance
 
 The follow-on WhatsApp template work is tracked in [#123](https://github.com/jishnut459/whatsapp-saas/issues/123), after live onboarding acceptance in [#111](https://github.com/jishnut459/whatsapp-saas/issues/111). The connected Meta account needs `whatsapp_business_management` and access to manage templates on the selected WABA. Continue using `whatsapp_business_messaging` for delivery. Use the isolated live environment and an authorized test recipient for the [template acceptance walkthrough](whatsapp-templates.md#live-meta-acceptance).
+## Embedded Signup v5 and Coexistence
+
+Open **Connect WhatsApp** in Inbox setup or Settings. Meta determines the flow
+from the number entered. Relay verifies the v5 Messaging account against the
+newest management grant and verifies the phone with Graph. A fresh Cloud API
+number requires a registration PIN. An eligible WhatsApp Business app number
+keeps its app access and completes without a registration PIN. Legacy attempts
+can still finish through the existing endpoints.
+
+Enable the `messages`, `account_update`, `smb_app_state_sync`,
+`smb_message_echoes`, and `history` webhook fields before staging acceptance.
+Relay requests contacts and history promptly after activation. Meta sends past
+messages only when the business grants permission. Keep the WhatsApp Business
+app open during sync. Relay currently imports one-to-one messages with phone
+numbers and shows placeholders for unsupported media types from the app. Meta
+may unlink companion devices during setup and does not synchronize group chats.
+Use **Settings ? Account ? Business Platform ? Disconnect Account** in the
+WhatsApp Business app to remove Cloud API access. Relay digests the signed
+account removal event and disables the affected connection.
+
+Migration `000119_coexistence_signup` adds the signup type, v5 account candidates,
+and connection sync state. Stop API and worker processes before a schema rollback,
+and remove queued `support_coexistence_sync` jobs if rolling back to a build that
+has no such worker. Apply the matching down migration and restore the prior
+release. Verify a dedicated number and a Coexistence number on the deployed
+build before treating either path as live-accepted.

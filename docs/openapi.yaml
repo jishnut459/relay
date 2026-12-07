@@ -2060,6 +2060,27 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "signup_type": {
+                    "type": "string",
+                    "enum": [
+                      "v5",
+                      "dedicated",
+                      "coexistence"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Success",
@@ -2143,6 +2164,18 @@
                   "waba_id": {
                     "type": "string",
                     "pattern": "^[0-9]{1,40}$"
+                  },
+                  "messaging_account_ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[0-9]{1,40}$"
+                    }
+                  },
+                  "is_on_biz_app": {
+                    "type": "boolean"
                   },
                   "phone_id": {
                     "type": "string",
@@ -4806,6 +4839,14 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "signup_type": {
+            "type": "string",
+            "enum": [
+              "v5",
+              "dedicated",
+              "coexistence"
+            ]
           },
           "state": {
             "type": "string",

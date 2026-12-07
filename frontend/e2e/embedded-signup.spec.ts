@@ -1,7 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-for (const order of ["code first", "assets first"] as const) {
-  test(`dedicated Meta signup resumes after reload (${order})`, async ({
+for (const [order, coexistence] of [
+  ["code first", false],
+  ["assets first", false],
+  ["assets first", true],
+] as const) {
+  test(`Meta signup ${coexistence ? "keeps the Business app without a PIN" : `resumes a dedicated number (${order})`}`, async ({
     page,
     context,
   }) => {
@@ -10,6 +14,7 @@ for (const order of ["code first", "assets first"] as const) {
       id: "11111111-1111-1111-1111-111111111111",
       expires_at: expiry,
       state: "waiting",
+      signup_type: coexistence ? "coexistence" : "dedicated",
     };
     let started = false;
     let code = false;
@@ -26,7 +31,7 @@ for (const order of ["code first", "assets first"] as const) {
         window.FB = { init() {}, login() { throw new Error('SDK loader is not ready'); } };
         setTimeout(() => {
         window.FB = { init() {}, login(callback, options) {
-          if (options.config_id !== '202' || options.response_type !== 'code') throw new Error('wrong SDK options');
+          if (options.config_id !== '202' || options.response_type !== 'code' || options.extras.version !== 'v5') throw new Error('wrong SDK options');
           if (window.mockMetaOutcome === 'blocked') return;
           const popup = window.open('/mock-meta', 'meta-signup', 'popup');
           if (window.mockMetaOutcome === 'cancelled') {
@@ -38,8 +43,8 @@ for (const order of ["code first", "assets first"] as const) {
           }
           const send = (origin, source, waba = '301') => window.dispatchEvent(new MessageEvent('message', {
             origin, source, data: JSON.stringify({
-              type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH',
-              data: { waba_id: waba, phone_number_id: '401' }
+              type: 'WA_EMBEDDED_SIGNUP', event: '${coexistence ? "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING" : "FINISH"}',
+              data: { messaging_account_ids: [waba], is_on_biz_app: ${coexistence}, phone_number_id: '401' }
             })
           }));
           setTimeout(() => {
@@ -100,6 +105,7 @@ for (const order of ["code first", "assets first"] as const) {
         });
       if (path.endsWith("/connection/signup")) {
         if (method === "POST") {
+          expect(route.request().postDataJSON()).toEqual({ signup_type: "v5" });
           started = true;
           attempt.state = "waiting";
           return route.fulfill({ json: attempt, status: 201 });
@@ -122,13 +128,23 @@ for (const order of ["code first", "assets first"] as const) {
           expect(input).toEqual({ code: "mock-code" });
           code = true;
         } else {
-          expect(input).toEqual({ waba_id: "301", phone_id: "401" });
+          expect(input).toEqual({
+            messaging_account_ids: ["301"],
+            is_on_biz_app: coexistence,
+            phone_id: "401",
+          });
           assets = true;
         }
         if (code && assets) attempt.state = "pending";
         return route.fulfill({ json: attempt });
       }
       if (path.endsWith("/complete")) {
+        if (coexistence) {
+          expect(route.request().postDataJSON()).toEqual({ pin: "" });
+          attempt.state = "connected";
+          connected = true;
+          return route.fulfill({ json: attempt });
+        }
         if (!failedRegistration) {
           expect(route.request().postDataJSON()).toEqual({ pin: "012345" });
           failedRegistration = true;
@@ -187,7 +203,7 @@ for (const order of ["code first", "assets first"] as const) {
         Object.assign(window, { mockMetaOutcome: "blocked" }),
       );
       await page
-        .getByRole("button", { name: "Connect with Meta", exact: true })
+        .getByRole("button", { name: "Connect WhatsApp", exact: true })
         .click();
       await expect(
         page.getByText("The Meta popup could not open.", { exact: false }),
@@ -217,13 +233,21 @@ for (const order of ["code first", "assets first"] as const) {
       page
         .getByRole("button", {
           name:
-            order === "code first"
-              ? "Restart Meta signup"
-              : "Connect with Meta",
+            order === "code first" ? "Restart Meta signup" : "Connect WhatsApp",
           exact: true,
         })
         .click(),
     ]);
+    if (coexistence) {
+      await expect(
+        page.getByRole("heading", { name: "Receive a test message" }),
+      ).toBeVisible();
+      await expect(
+        page.getByLabel("Six-digit WhatsApp verification PIN"),
+      ).toHaveCount(0);
+      await popup.close();
+      return;
+    }
     await expect(
       page.getByLabel("Six-digit WhatsApp verification PIN"),
     ).toBeVisible();

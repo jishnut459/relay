@@ -64,6 +64,8 @@ export type Connection = {
   mode?: string;
   local: boolean;
   phone_id?: string;
+  account_type?: "dedicated" | "coexistence";
+  history_sync?: "pending" | "complete" | "declined" | "failed";
 };
 export type MetaSetup = {
   local: boolean;

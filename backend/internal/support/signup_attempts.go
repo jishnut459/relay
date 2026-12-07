@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -15,8 +16,10 @@ import (
 type signupAttempt struct {
 	ID          string    `json:"id"`
 	State       string    `json:"state"`
+	Type        string    `json:"signup_type"`
 	ExpiresAt   time.Time `json:"expires_at"`
 	waba, phone string
+	accounts    []string
 	secret      []byte
 	expired     bool
 }
@@ -36,11 +39,11 @@ func (s *Server) signupProgress() signupProgress {
 	return signupProgress{Enabled: true, AppID: s.MetaAppID, ConfigID: s.MetaSignupConfigID, GraphVersion: s.GraphVersion}
 }
 
-const signupColumns = `id,state,expires_at,waba_id,phone_id,secret,expires_at <= now()`
+const signupColumns = `id,state,expires_at,waba_id,phone_id,secret,expires_at <= now(),signup_type,messaging_account_ids`
 
 func scanSignup(row pgx.Row) (signupAttempt, error) {
 	var out signupAttempt
-	err := row.Scan(&out.ID, &out.State, &out.ExpiresAt, &out.waba, &out.phone, &out.secret, &out.expired)
+	err := row.Scan(&out.ID, &out.State, &out.ExpiresAt, &out.waba, &out.phone, &out.secret, &out.expired, &out.Type, &out.accounts)
 	return out, err
 }
 
@@ -71,6 +74,19 @@ func (s *Server) signupStatus(w http.ResponseWriter, r *http.Request, a actor) {
 
 func (s *Server) startSignup(w http.ResponseWriter, r *http.Request, a actor) {
 	w.Header().Set("Cache-Control", "no-store")
+	var in struct {
+		Type string `json:"signup_type"`
+	}
+	if r.ContentLength != 0 && !decode(w, r, &in) {
+		return
+	}
+	if in.Type == "" {
+		in.Type = "dedicated"
+	}
+	if in.Type != "dedicated" && in.Type != "coexistence" && in.Type != "v5" {
+		problem(w, 400, "Choose a supported WhatsApp signup path.")
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
 	conn, release, ok := s.signupConnection(ctx, w, a.Workspace)
@@ -83,13 +99,13 @@ func (s *Server) startSignup(w http.ResponseWriter, r *http.Request, a actor) {
 	}
 	// An explicit restart replaces only the caller's attempt. Keep a
 	// registration with an ambiguous outcome available for reconciliation.
-	attempt, err := scanSignup(conn.QueryRow(ctx, `INSERT INTO embedded_signup_attempts(workspace_id,user_id,session_id)
-		VALUES($1,$2,$3) ON CONFLICT(workspace_id,session_id) DO UPDATE
+	attempt, err := scanSignup(conn.QueryRow(ctx, `INSERT INTO embedded_signup_attempts(workspace_id,user_id,session_id,signup_type)
+		VALUES($1,$2,$3,$4) ON CONFLICT(workspace_id,session_id) DO UPDATE
 		SET id=gen_random_uuid(),created_at=now(),expires_at=now()+interval '30 minutes',
-		    state='waiting',waba_id='',phone_id='',secret=NULL
+		    state='waiting',waba_id='',phone_id='',secret=NULL,signup_type=$4,messaging_account_ids='{}'
 		WHERE embedded_signup_attempts.expires_at <= now()
 		   OR embedded_signup_attempts.state NOT IN ('registering','retry_registration','registered')
-		RETURNING `+signupColumns, a.Workspace, a.ID, a.SessionID))
+		RETURNING `+signupColumns, a.Workspace, a.ID, a.SessionID, in.Type))
 	if errors.Is(err, pgx.ErrNoRows) {
 		problem(w, 409, "Check the previous phone registration before starting again.")
 		return
@@ -154,16 +170,23 @@ func loadSignup(ctx context.Context, w http.ResponseWriter, conn *pgxpool.Conn, 
 func (s *Server) signupReturn(w http.ResponseWriter, r *http.Request, a actor) {
 	w.Header().Set("Cache-Control", "no-store")
 	var in struct {
-		Code   string `json:"code"`
-		WABA   string `json:"waba_id"`
-		Phone  string `json:"phone_id"`
-		Cancel bool   `json:"cancel"`
+		Code     string   `json:"code"`
+		WABA     string   `json:"waba_id"`
+		Phone    string   `json:"phone_id"`
+		Cancel   bool     `json:"cancel"`
+		Accounts []string `json:"messaging_account_ids"`
+		OnApp    *bool    `json:"is_on_biz_app"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	hasAssets := in.WABA != "" || in.Phone != ""
-	if (hasAssets && (!digits(in.WABA) || !digits(in.Phone))) ||
+	hasAssets := in.WABA != "" || in.Phone != "" || in.Accounts != nil || in.OnApp != nil
+	v5Assets := in.Accounts != nil || in.OnApp != nil
+	validAccount := digits(in.WABA)
+	if v5Assets {
+		validAccount = in.WABA == "" && in.OnApp != nil && validSignupAccounts(in.Accounts)
+	}
+	if (hasAssets && (!validAccount || !digits(in.Phone))) ||
 		(in.Code == "" && !hasAssets && !in.Cancel) ||
 		(in.Cancel && (in.Code != "" || hasAssets)) || !validSignupCode(in.Code) {
 		problem(w, 400, "Invalid Meta signup return")
@@ -183,9 +206,31 @@ func (s *Server) signupReturn(w http.ResponseWriter, r *http.Request, a actor) {
 	if !signupAuthorized(ctx, w, conn, a) {
 		return
 	}
-	if hasAssets && attempt.phone != "" && (attempt.phone != in.Phone || attempt.waba != in.WABA) {
-		problem(w, 409, "The original Meta return already selected a different account or phone. Start again.")
-		return
+	if hasAssets {
+		signupType := attempt.Type
+		if v5Assets {
+			signupType = "dedicated"
+			if *in.OnApp {
+				signupType = "coexistence"
+			}
+		}
+		if v5Assets != (attempt.Type == "v5" || len(attempt.accounts) != 0) ||
+			(attempt.phone != "" && (attempt.phone != in.Phone || attempt.waba != in.WABA ||
+				attempt.Type != signupType || !slices.Equal(attempt.accounts, in.Accounts))) {
+			problem(w, 409, "The Meta return does not match this signup attempt. Start again.")
+			return
+		}
+		if attempt.phone == "" && attempt.State != "cancelled" && attempt.State != "restart" && attempt.State != "exchanging" {
+			if in.Accounts == nil {
+				in.Accounts = []string{}
+			}
+			if _, err := conn.Exec(ctx, `UPDATE embedded_signup_attempts
+				SET phone_id=$2,waba_id=$3,signup_type=$4,messaging_account_ids=$5 WHERE id=$1`,
+				attempt.ID, in.Phone, in.WABA, signupType, in.Accounts); fail(w, err) {
+				return
+			}
+			attempt.phone, attempt.waba, attempt.Type, attempt.accounts = in.Phone, in.WABA, signupType, in.Accounts
+		}
 	}
 	switch attempt.State {
 	case "connected", "registered", "registering", "retry_registration", "cancelled", "restart":
@@ -203,18 +248,24 @@ func (s *Server) signupReturn(w http.ResponseWriter, r *http.Request, a actor) {
 		}
 		return
 	}
-	if hasAssets && attempt.phone == "" {
-		if _, err := conn.Exec(ctx, `UPDATE embedded_signup_attempts SET phone_id=$2,waba_id=$3 WHERE id=$1`, attempt.ID, in.Phone, in.WABA); fail(w, err) {
-			return
-		}
-		attempt.phone, attempt.waba = in.Phone, in.WABA
-	}
 	if in.Code != "" && attempt.State == "waiting" {
 		if !s.exchangeSignup(w, ctx, conn, &attempt, in.Code) {
 			return
 		}
 	}
 	respond(w, 200, attempt.public())
+}
+
+func validSignupAccounts(accounts []string) bool {
+	if len(accounts) == 0 || len(accounts) > 100 {
+		return false
+	}
+	for _, id := range accounts {
+		if !digits(id) {
+			return false
+		}
+	}
+	return true
 }
 
 // Purge pending credentials even if the customer never returns. Retain the
@@ -338,7 +389,7 @@ func (s *Server) completeSignup(w http.ResponseWriter, r *http.Request, a actor)
 	if fail(w, err) {
 		return
 	}
-	display, err := s.verifySignupAssets(ctx, attempt, string(token))
+	display, err := s.verifySignupAssets(ctx, &attempt, string(token))
 	if err != nil {
 		s.signupProviderProblem(w, ctx, conn, attempt, err)
 		return
@@ -386,10 +437,11 @@ func (s *Server) promoteSignup(w http.ResponseWriter, ctx context.Context, conn 
 		problem(w, 410, "This Meta signup expired before the connection was saved.")
 		return false
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO connections(workspace_id,mode,phone_id,waba_id,secret,status,display_phone)
-		VALUES($1,'live',$2,$3,$4,'connected',$5)
-		ON CONFLICT(workspace_id) DO UPDATE SET mode='live',phone_id=$2,waba_id=$3,secret=$4,status='connected',display_phone=$5`,
-		a.Workspace, attempt.phone, attempt.waba, attempt.secret, display)
+	_, err = tx.Exec(ctx, `INSERT INTO connections(workspace_id,mode,phone_id,waba_id,secret,status,display_phone,account_type,coexistence_attempt_id,coexistence_history)
+		VALUES($1,'live',$2,$3,$4,'connected',$5,$6,CASE WHEN $6='coexistence' THEN $7::uuid END,CASE WHEN $6='coexistence' THEN 'pending' ELSE '' END)
+		ON CONFLICT(workspace_id) DO UPDATE SET mode='live',phone_id=$2,waba_id=$3,secret=$4,status='connected',display_phone=$5,account_type=$6,
+		coexistence_attempt_id=excluded.coexistence_attempt_id,coexistence_history=excluded.coexistence_history`,
+		a.Workspace, attempt.phone, attempt.waba, attempt.secret, display, attempt.Type, attempt.ID)
 	var conflict *pgconn.PgError
 	if errors.As(err, &conflict) && conflict.Code == "23505" {
 		problem(w, 409, "This phone is already linked to another workspace.")
@@ -397,6 +449,15 @@ func (s *Server) promoteSignup(w http.ResponseWriter, ctx context.Context, conn 
 	}
 	if fail(w, err) {
 		return false
+	}
+	if attempt.Type == "coexistence" {
+		deadline := attempt.ExpiresAt.Add(23*time.Hour + 30*time.Minute)
+		for _, syncType := range []string{"smb_app_state_sync", "history"} {
+			args := coexistenceSyncArgs{Workspace: a.Workspace, Attempt: attempt.ID, Type: syncType, Deadline: deadline}
+			if _, err = s.Jobs.InsertTx(ctx, tx, args, &river.InsertOpts{MaxAttempts: 3}); fail(w, err) {
+				return false
+			}
+		}
 	}
 	// Other sessions cannot subsequently promote an attempt prepared for the
 	// previous connection. The initiating session can replay this completion.
