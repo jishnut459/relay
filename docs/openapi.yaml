@@ -2060,6 +2060,27 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "signup_type": {
+                    "type": "string",
+                    "enum": [
+                      "v5",
+                      "dedicated",
+                      "coexistence"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Success",
@@ -2090,7 +2111,7 @@
       "post": {
         "operationId": "submitEmbeddedSignupReturn",
         "summary": "Submit a Meta popup return",
-        "description": "Send the code, the account and phone IDs, or cancellation. The code and account details may arrive in either order. Relay immediately exchanges the one-time code and requires a separate confirmation to complete signup.",
+        "description": "Send the code, the account and phone IDs, or cancellation. The code and account details may arrive in either order. Relay immediately exchanges the one-time code, then verifies the selected phone in the completion request.",
         "security": [
           {
             "session": []
@@ -2143,6 +2164,18 @@
                   "waba_id": {
                     "type": "string",
                     "pattern": "^[0-9]{1,40}$"
+                  },
+                  "messaging_account_ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[0-9]{1,40}$"
+                    }
+                  },
+                  "is_on_biz_app": {
+                    "type": "boolean"
                   },
                   "phone_id": {
                     "type": "string",
@@ -4807,12 +4840,25 @@
             "type": "string",
             "format": "uuid"
           },
+          "signup_type": {
+            "type": "string",
+            "enum": [
+              "v5",
+              "dedicated",
+              "coexistence"
+            ]
+          },
+          "signup_version": {
+            "type": "string",
+            "enum": ["v5"]
+          },
           "state": {
             "type": "string",
             "enum": [
               "waiting",
               "exchanging",
               "pending",
+              "needs_pin",
               "registering",
               "retry_registration",
               "registered",

@@ -67,7 +67,9 @@ func TestEmbeddedSignupAttemptsAndRecovery(t *testing.T) {
 				{"scope":"whatsapp_business_messaging","target_ids":["201"]}
 			]}}`
 		case "GET /v24.0/201/phone_numbers":
-			reply = `{"data":[{"id":"301","display_phone_number":"+1 202-555-0199"}]}`
+			reply = `{"data":[{"id":"301","display_phone_number":"+1 202-555-0199"},{"id":"302","display_phone_number":"+1 202-555-0299"}]}`
+		case "GET /v24.0/302":
+			reply = `{"id":"302","status":"PENDING","platform_type":"NOT_APPLICABLE","is_on_biz_app":false}`
 		case "GET /v24.0/301":
 			reply = `{"id":"301","status":"PENDING","platform_type":"NOT_APPLICABLE"}`
 			if registered {
@@ -255,6 +257,45 @@ func TestEmbeddedSignupAttemptsAndRecovery(t *testing.T) {
 		t.Fatal("connection was not promoted with pending credential cleared", err)
 	}
 	otherBase := "/api/v1/workspaces/" + otherWorkspace + "/connection/signup"
+	coexistWorkspace := owner.workspace("Coexistence selection")
+	coexistBase := "/api/v1/workspaces/" + coexistWorkspace + "/connection/signup"
+	owner.request("POST", coexistBase, map[string]string{"signup_type": "unsupported"}, 400)
+	coexistAttempt := read(owner.request("POST", coexistBase, map[string]string{"signup_type": "v5"}, 201))
+	if coexistAttempt.Type != "v5" {
+		t.Fatalf("signup version did not persist in resumable response: %+v", coexistAttempt)
+	}
+	coexistReturn := coexistBase + "/" + coexistAttempt.ID + "/return"
+	owner.request("POST", coexistReturn, map[string]any{"phone_id": "301", "messaging_account_ids": []string{"201"}}, 400)
+	owner.request("POST", coexistReturn, map[string]any{"phone_id": "301", "waba_id": "201"}, 409)
+	v5Assets := map[string]any{"phone_id": "301", "messaging_account_ids": []string{"202", "201"}, "is_on_biz_app": true}
+	otherSession.request("POST", coexistReturn, v5Assets, 404)
+	returned := read(owner.request("POST", coexistReturn, v5Assets, 200))
+	if returned.Type != "coexistence" || returned.State != "waiting" {
+		t.Fatalf("unexpected v5 assets-first result: %+v", returned)
+	}
+	v5Assets["is_on_biz_app"] = false
+	owner.request("POST", coexistReturn, v5Assets, 409)
+
+	dedicatedWorkspace := owner.workspace("Dedicated v5 selection")
+	dedicatedBase := "/api/v1/workspaces/" + dedicatedWorkspace + "/connection/signup"
+	dedicated := read(owner.request("POST", dedicatedBase, map[string]string{"signup_type": "v5"}, 201))
+	dedicatedPath := dedicatedBase + "/" + dedicated.ID
+	owner.request("POST", dedicatedPath+"/return", map[string]string{"code": "v5-dedicated-code"}, 200)
+	preflight := map[string]any{"phone_id": "302", "messaging_account_ids": []string{"202", "201"}, "is_on_biz_app": false}
+	owner.request("POST", dedicatedPath+"/return", preflight, 200)
+	verified := read(owner.request("POST", dedicatedPath+"/complete", map[string]string{"pin": ""}, 200))
+	if verified.State != "needs_pin" || verified.Version != "v5" || verified.Type != "dedicated" {
+		t.Fatalf("the provider check should request the PIN for an unregistered dedicated number: %+v", verified)
+	}
+	mu.Lock()
+	if registrations != 1 {
+		t.Errorf("checking v5 signup registered the number before receiving a PIN: %d calls", registrations)
+	}
+	mu.Unlock()
+	var storedType string
+	if err = pool.QueryRow(ctx, `SELECT signup_type FROM embedded_signup_attempts WHERE id=$1`, coexistAttempt.ID).Scan(&storedType); err != nil || storedType != "coexistence" {
+		t.Fatalf("signup type did not persist in storage: %q (%v)", storedType, err)
+	}
 	conflicting := read(owner.request("POST", otherBase, nil, 201)).ID
 	owner.request("POST", otherBase+"/"+conflicting+"/return", map[string]string{
 		"code": "another-code", "waba_id": "201", "phone_id": "301",

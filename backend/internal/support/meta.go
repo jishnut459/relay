@@ -70,6 +70,7 @@ func (s *Server) Queue(ctx context.Context, start bool) error {
 	river.AddWorker(workers, &mediaWorker{s: s})
 	river.AddWorker(workers, &routingTimeoutWorker{s: s})
 	river.AddWorker(workers, &signupPruneWorker{s: s})
+	river.AddWorker(workers, &coexistenceSyncWorker{s: s})
 	cfg := &river.Config{Workers: workers}
 	if start {
 		cfg.Queues = map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}}
@@ -87,8 +88,8 @@ func (s *Server) Queue(ctx context.Context, start bool) error {
 	return nil
 }
 func (s *Server) connection(w http.ResponseWriter, r *http.Request, a actor) {
-	var mode, phone, waba, status string
-	e := s.Pool.QueryRow(r.Context(), `SELECT mode,phone_id,waba_id,status FROM connections WHERE workspace_id=$1`, a.Workspace).Scan(&mode, &phone, &waba, &status)
+	var mode, phone, waba, status, accountType, history string
+	e := s.Pool.QueryRow(r.Context(), `SELECT mode,phone_id,waba_id,status,account_type,coexistence_history FROM connections WHERE workspace_id=$1`, a.Workspace).Scan(&mode, &phone, &waba, &status, &accountType, &history)
 	if e == pgx.ErrNoRows {
 		respond(w, 200, map[string]any{"status": "disconnected", "local": s.Local})
 		return
@@ -96,7 +97,7 @@ func (s *Server) connection(w http.ResponseWriter, r *http.Request, a actor) {
 	if fail(w, e) {
 		return
 	}
-	respond(w, 200, map[string]any{"mode": mode, "phone_id": phone, "waba_id": waba, "status": status, "local": s.Local})
+	respond(w, 200, map[string]any{"mode": mode, "phone_id": phone, "waba_id": waba, "status": status, "local": s.Local, "account_type": accountType, "history_sync": history})
 }
 func (s *Server) connect(w http.ResponseWriter, r *http.Request, a actor) {
 	var in struct {
@@ -161,7 +162,7 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request, a actor) {
 			return
 		}
 	}
-	_, e = tx.Exec(r.Context(), `INSERT INTO connections(workspace_id,mode,phone_id,waba_id,secret,status,display_phone) VALUES($1,$2,$3,$4,$5,'connected',$6) ON CONFLICT(workspace_id) DO UPDATE SET mode=$2,phone_id=$3,waba_id=$4,secret=$5,status='connected',display_phone=$6`, a.Workspace, in.Mode, in.Phone, in.WABA, secret, displayPhone)
+	_, e = tx.Exec(r.Context(), `INSERT INTO connections(workspace_id,mode,phone_id,waba_id,secret,status,display_phone,account_type) VALUES($1,$2,$3,$4,$5,'connected',$6,'dedicated') ON CONFLICT(workspace_id) DO UPDATE SET mode=$2,phone_id=$3,waba_id=$4,secret=$5,status='connected',display_phone=$6,account_type='dedicated'`, a.Workspace, in.Mode, in.Phone, in.WABA, secret, displayPhone)
 	var conflict *pgconn.PgError
 	if errors.As(e, &conflict) && conflict.Code == "23505" {
 		problem(w, 409, "This phone is already linked to another workspace. Use that workspace or ask your administrator to resolve ownership.")
@@ -263,7 +264,14 @@ func (s *Server) ingestTx(ctx context.Context, tx pgx.Tx, body []byte) error {
 }
 
 type metaValue struct {
-	Metadata struct {
+	CoexistenceEvent string `json:"event"`
+	WABAInfo         struct {
+		ID string `json:"waba_id"`
+	} `json:"waba_info"`
+	Echoes    []coexistenceMessage `json:"message_echoes"`
+	History   []coexistenceHistory `json:"history"`
+	StateSync []coexistenceContact `json:"state_sync"`
+	Metadata  struct {
 		Phone        string `json:"phone_number_id"`
 		DisplayPhone string `json:"display_phone_number"`
 	} `json:"metadata"`
@@ -304,7 +312,9 @@ type metaValue struct {
 type envelope struct {
 	Object string `json:"object"`
 	Entry  []struct {
+		ID      string `json:"id"`
 		Changes []struct {
+			Field string    `json:"field"`
 			Value metaValue `json:"value"`
 		} `json:"changes"`
 	} `json:"entry"`
@@ -328,14 +338,18 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 	}
 	// One webhook can span accounts. Acquire workspace locks in UUID order
 	// before taking any conversation locks.
-	phones := []string{}
+	phones, accounts := []string{}, []string{}
 	for _, entry := range env.Entry {
 		for _, change := range entry.Changes {
 			phones = append(phones, change.Value.Metadata.Phone)
+			if change.Field == "account_update" && change.Value.CoexistenceEvent == "PARTNER_REMOVED" && digits(change.Value.WABAInfo.ID) {
+				accounts = append(accounts, change.Value.WABAInfo.ID)
+			}
 		}
 	}
 	rows, e := tx.Query(ctx, `SELECT w.id,c.phone_id FROM workspaces w JOIN connections c ON c.workspace_id=w.id
-		WHERE c.phone_id=ANY($1) AND c.status='connected' ORDER BY w.id FOR NO KEY UPDATE OF w`, phones)
+		WHERE c.status='connected' AND (c.phone_id=ANY($1) OR (c.account_type='coexistence' AND c.waba_id=ANY($2)))
+		ORDER BY w.id FOR NO KEY UPDATE OF w`, phones, accounts)
 	if e != nil {
 		return e
 	}
@@ -354,12 +368,23 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 	for _, entry := range env.Entry {
 		for _, change := range entry.Changes {
 			v := change.Value
+			if change.Field == "account_update" && v.CoexistenceEvent == "PARTNER_REMOVED" && digits(v.WABAInfo.ID) {
+				if _, e = tx.Exec(ctx, `WITH disconnected AS (
+					UPDATE connections SET status='disconnected',secret=''
+					WHERE waba_id=$1 AND mode='live' AND account_type='coexistence' AND status='connected'
+					RETURNING workspace_id
+				) INSERT INTO audit(workspace_id,action)
+				SELECT workspace_id,'WhatsApp Business app disconnected' FROM disconnected`, v.WABAInfo.ID); e != nil {
+					return e
+				}
+				continue
+			}
 			workspace := workspaces[v.Metadata.Phone]
 			if workspace == "" {
 				continue
 			}
-			var mode string
-			e = tx.QueryRow(ctx, `SELECT mode FROM connections WHERE workspace_id=$1 AND phone_id=$2 AND status='connected'`, workspace, v.Metadata.Phone).Scan(&mode)
+			var mode, accountType, waba string
+			e = tx.QueryRow(ctx, `SELECT mode,account_type,waba_id FROM connections WHERE workspace_id=$1 AND phone_id=$2 AND status='connected'`, workspace, v.Metadata.Phone).Scan(&mode, &accountType, &waba)
 			if e == pgx.ErrNoRows {
 				continue
 			}
@@ -367,6 +392,18 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 				return e
 			}
 			if mode == "fake" && !s.Local {
+				continue
+			}
+			if mode == "live" && (entry.ID != "" || accountType == "coexistence") && entry.ID != waba {
+				continue
+			}
+			switch change.Field {
+			case "smb_message_echoes", "smb_app_state_sync", "history":
+				if mode == "live" && accountType == "coexistence" {
+					if e = s.processCoexistence(ctx, tx, workspace, change.Field, v); e != nil {
+						return e
+					}
+				}
 				continue
 			}
 			if mode == "live" && routablePhone(v.Metadata.DisplayPhone) != "" {
@@ -706,6 +743,10 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 			}
 			if e == nil {
 				payload["biz_opaque_callback_data"] = "support:" + j.Args.Message
+				version, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(s.GraphVersion, "v"), ".0"))
+				if version >= 27 && waba != "" {
+					payload["messaging_account_id"] = waba
+				}
 				b, _ := json.Marshal(payload)
 				var sent struct {
 					Messages []struct {

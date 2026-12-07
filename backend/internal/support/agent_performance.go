@@ -92,6 +92,7 @@ WITH period AS (
  LEFT JOIN LATERAL (
    SELECT happened_at FROM agent_report_events f
    WHERE f.workspace_id=$1 AND f.conversation_id=a.conversation_id AND f.kind='inbound'
+     AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=f.workspace_id AND m.id=f.message_id AND m.imported_history)
      AND f.id>a.id AND f.id<reply.id ORDER BY f.id LIMIT 1
  ) inbound ON true
  WHERE a.kind='assigned' GROUP BY a.agent_id

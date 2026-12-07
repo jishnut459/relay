@@ -14,10 +14,13 @@ import { Input } from "@/components/ui/input";
 
 type Attempt = {
   id: string;
+  signup_type: "dedicated" | "coexistence" | "v5";
+  signup_version?: "v5";
   state:
     | "waiting"
     | "exchanging"
     | "pending"
+    | "needs_pin"
     | "registering"
     | "retry_registration"
     | "registered"
@@ -48,13 +51,23 @@ type Facebook = {
       config_id: string;
       response_type: "code";
       override_default_response_type: true;
-      extras: { setup: object };
+      extras: {
+        version: "v5";
+        setup: object;
+        features?: { name: string; enabled: boolean }[];
+      };
     },
   ) => void;
 };
 type MetaWindow = Window & { FB?: Facebook; fbAsyncInit?: () => void };
 type SignupReturn =
-  { code: string } | { waba_id: string; phone_id: string } | { cancel: true };
+  | { code: string }
+  | {
+      messaging_account_ids: string[];
+      phone_id: string;
+      is_on_biz_app: boolean;
+    }
+  | { cancel: true };
 
 const metaOrigins = new Set([
   "https://www.facebook.com",
@@ -201,7 +214,7 @@ export function EmbeddedSignup({
     setError("");
     setBusy(true);
     const version = scope.current;
-    const prepared = api<Attempt>(endpoint, "POST");
+    const prepared = api<Attempt>(endpoint, "POST", { signup_type: "v5" });
     let popup: Window | null = null;
     let timeout: number;
     let alive = true;
@@ -232,7 +245,10 @@ export function EmbeddedSignup({
           );
           if (!alive) return;
           setAttempt(next);
-          if (next.state === "pending") stop();
+          if (next.state === "pending") {
+            stop();
+            await finish(next, "");
+          }
         })
         .catch((failure: unknown) => {
           if (!alive) return;
@@ -264,23 +280,40 @@ export function EmbeddedSignup({
         } else if (
           result.event === "ERROR" ||
           (typeof result.event === "string" &&
-            result.event.startsWith("FINISH_"))
+            result.event.startsWith("FINISH_") &&
+            result.event !== "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING")
         ) {
           cancel(
-            "Meta did not finish the dedicated-number flow. Choose a new dedicated number and review permissions in Meta.",
+            "Meta did not finish this WhatsApp connection. Review the selected account and permissions, then try again.",
           );
         } else if (
-          result.event === "FINISH" &&
           !hasAssets &&
-          typeof result.data?.waba_id === "string" &&
-          accountID.test(result.data.waba_id) &&
-          typeof result.data?.phone_number_id === "string" &&
-          accountID.test(result.data.phone_number_id)
+          (result.event === "FINISH" ||
+            result.event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING")
         ) {
+          const { messaging_account_ids, is_on_biz_app, phone_number_id } =
+            result.data ?? {};
+          if (
+            is_on_biz_app !==
+              (result.event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING") ||
+            !Array.isArray(messaging_account_ids) ||
+            messaging_account_ids.length === 0 ||
+            !messaging_account_ids.every(
+              (id) => typeof id === "string" && accountID.test(id),
+            ) ||
+            typeof phone_number_id !== "string" ||
+            !accountID.test(phone_number_id)
+          ) {
+            cancel(
+              "Meta returned incomplete WhatsApp account details. Start signup again.",
+            );
+            return;
+          }
           hasAssets = true;
           void submit({
-            waba_id: result.data.waba_id,
-            phone_id: result.data.phone_number_id,
+            messaging_account_ids,
+            is_on_biz_app,
+            phone_id: phone_number_id,
           });
         }
       } catch {
@@ -300,7 +333,7 @@ export function EmbeddedSignup({
           );
         } else {
           stop(
-            "Meta didn’t return the dedicated number. If the popup is closed, start again.",
+            "Meta didn’t return the WhatsApp account. If the popup is closed, start again.",
           );
         }
       }, delay);
@@ -337,7 +370,10 @@ export function EmbeddedSignup({
           config_id: setup.config_id,
           response_type: "code",
           override_default_response_type: true,
-          extras: { setup: {} },
+          extras: {
+            setup: {},
+            version: "v5",
+          },
         },
       );
       if (!popup)
@@ -361,8 +397,12 @@ export function EmbeddedSignup({
       form,
       (event.nativeEvent as SubmitEvent).submitter,
     );
-    const pin = data.has("check") ? "" : (data.get("pin") ?? "");
+    const pin = data.has("check") ? "" : String(data.get("pin") ?? "");
     form.reset();
+    await finish(attempt, pin);
+  }
+
+  async function finish(attempt: Attempt, pin: string) {
     const version = scope.current;
     setBusy(true);
     setError("");
@@ -385,9 +425,16 @@ export function EmbeddedSignup({
   }
 
   const needsPIN =
-    attempt?.state === "pending" || attempt?.state === "retry_registration";
+    attempt?.state === "needs_pin" ||
+    attempt?.state === "retry_registration" ||
+    (attempt?.state === "pending" &&
+      !attempt.signup_version &&
+      attempt.signup_type !== "coexistence");
   const checkRegistration =
     attempt?.state === "registering" || attempt?.state === "registered";
+  const retryConnection =
+    (attempt?.state === "pending" && !needsPIN) ||
+    (attempt?.signup_type === "coexistence" && checkRegistration);
   return (
     <div className="space-y-3">
       {error && (
@@ -438,7 +485,11 @@ export function EmbeddedSignup({
             <p role="status">WhatsApp connected.</p>
           )}
           {busy && <p role="status">Waiting for Meta…</p>}
-          {needsPIN || checkRegistration ? (
+          {retryConnection ? (
+            <Button disabled={busy} onClick={() => void finish(attempt, "")}>
+              Retry connection
+            </Button>
+          ) : needsPIN || checkRegistration ? (
             <form
               onSubmit={(event) => void complete(event)}
               className="space-y-3"
@@ -495,7 +546,7 @@ export function EmbeddedSignup({
                   ? "Restart Meta signup"
                   : replacing
                     ? "Connect a replacement number"
-                    : "Connect with Meta"}
+                    : "Connect WhatsApp"}
               </Button>
             )
           )}

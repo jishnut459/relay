@@ -27,12 +27,14 @@ func (s *Server) onboarding(w http.ResponseWriter, r *http.Request, a actor) {
 	out.Local = s.Local
 	e := s.Pool.QueryRow(r.Context(), `SELECT
 	 coalesce(nullif(trim(w.profile->>'business'),'') IS NOT NULL AND nullif(w.profile->>'timezone','') IS NOT NULL,false),
-	 coalesce(w.profile->>'connection_path',''),coalesce(c.mode,''),
+	 coalesce(CASE WHEN c.status='connected' AND c.mode='live' THEN
+	  CASE WHEN c.account_type='coexistence' THEN 'business_app' ELSE 'dedicated' END END,
+	  w.profile->>'connection_path',''),coalesce(c.mode,''),
 	 coalesce(c.status='connected' AND c.mode=$2,false),coalesce(c.display_phone,''),
 	 coalesce(i.conversation_id::text,''),coalesce(reply.state,''),coalesce(delivered.ok,false)
 	 FROM workspaces w LEFT JOIN connections c ON c.workspace_id=w.id
 	 LEFT JOIN LATERAL (SELECT m.conversation_id,m.position FROM messages m
-	 WHERE m.workspace_id=w.id AND m.direction='inbound' AND m.state='received'
+	 WHERE m.workspace_id=w.id AND m.direction='inbound' AND m.state='received' AND NOT m.imported_history
 	 AND m.connection_mode=c.mode AND m.connection_mode=$2 AND m.connection_phone_id=c.phone_id
 	 ORDER BY m.position LIMIT 1) i ON true
 	 LEFT JOIN LATERAL (SELECT m.state FROM messages m WHERE m.workspace_id=w.id

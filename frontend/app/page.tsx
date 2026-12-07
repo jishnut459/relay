@@ -1248,7 +1248,7 @@ function WorkspaceSettings({
           <CardDescription>
             {connection?.local
               ? "Use simulated WhatsApp to try the product without credentials."
-              : "Connect a dedicated number through Meta or use advanced manual setup."}
+              : "Connect a WhatsApp number through Meta or use advanced manual setup."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -1273,6 +1273,33 @@ function WorkspaceSettings({
                     ? "Use “Simulate message” to start a customer conversation."
                     : connection.phone_id}
                 </p>
+                {connection.account_type === "coexistence" && (
+                  <div className="mt-2 space-y-1 text-sm text-muted-foreground">
+                    <p>You can keep replying in the WhatsApp Business app.</p>
+                    {connection.history_sync === "pending" && (
+                      <p>
+                        Keep the app open while Meta checks or syncs your chat
+                        history.
+                      </p>
+                    )}
+                    {connection.history_sync === "complete" && (
+                      <p>Chat history sync completed.</p>
+                    )}
+                    {connection.history_sync === "declined" && (
+                      <p>You chose to keep your chat history in WhatsApp.</p>
+                    )}
+                    {connection.history_sync === "failed" && (
+                      <p>
+                        Meta did not confirm history sync. You can still use the
+                        connected number for new messages.
+                      </p>
+                    )}
+                    <p>
+                      To remove Meta access, open WhatsApp Business → Settings →
+                      Account → Business Platform → Disconnect Account.
+                    </p>
+                  </div>
+                )}
               </div>
               <Button
                 disabled={busy || !admin}

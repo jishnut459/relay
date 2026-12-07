@@ -26,7 +26,7 @@ Full report attribution for automatic routing is tracked separately after #114 i
 1. Register and create a workspace.
 2. Save business details and timezone; resume later without losing saved progress.
 3. Identify whether the business has a new dedicated number, an existing WhatsApp Business app number or a number with another API provider.
-4. Use the supported new dedicated-number path to connect through official Meta Embedded Signup v4. Existing-number paths explain their current availability without destructive account-deletion or migration instructions.
+4. Use Connect WhatsApp to launch official Meta Embedded Signup v5 for a new dedicated number or an eligible WhatsApp Business app number. Explain provider transfer availability without destructive account-deletion or migration instructions.
 5. Complete any required customer action in WhatsApp Manager, including direct Meta payment setup where applicable.
 6. Send a message to the business from a separate WhatsApp phone; see it in the correct shared inbox.
 7. Reply and confirm delivery. Track **Account connected**, **First message received** and **First reply delivered** independently using server evidence.
@@ -48,7 +48,7 @@ Local development remains credential-free and uses only the simulator. Simulatio
 - Customers own their Meta business assets and pay Meta messaging costs directly. SaaS subscription charges are separate.
 - Tenant, role and team access rules apply to setup, connections, messages and attachments.
 - Keep credentials encrypted and never commit tokens or customer data.
-- Use Embedded Signup v4 and verify current Meta requirements before implementation; operator/app approval and configuration prerequisites must be explicit.
+- Use Embedded Signup v5 and verify current Meta requirements before implementation; operator/app approval and configuration prerequisites must be explicit.
 - Coexistence, old-chat import, provider migration, multiple numbers, campaigns, chatbot/flow-builder work, SaaS billing implementation, production hosting and load testing are outside this delivery. Do not recreate the removed broad backlog as part of this work.
 
 ## Research behind the approach
@@ -58,7 +58,7 @@ Competitor documentation informed connection-path selection, prerequisite guidan
 - [WATI: connection options and Embedded Signup](https://support.wati.io/en/articles/11463151-how-to-connect-your-whatsapp-number-to-wati-via-embedded-signup-cloud-api)
 - [respond.io: eligibility and connection guidance](https://respond.io/help/whatsapp/whatsapp-api-quick-start)
 - [Chatwoot: guided and manual connection methods](https://www.chatwoot.com/hc/user-guide/articles/1677832735-how-to-setup-a-whats_app-channel)
-- [Meta: Embedded Signup v4](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/version-4)
+- [Meta: Embedded Signup v5](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/version-5)
 - [Meta: server completion, messaging checks and customer payment setup](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-customers-as-a-tech-provider)
 
 ## Working agreement

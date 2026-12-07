@@ -86,7 +86,7 @@ func TestSignupMetaContractRejectsUnverifiedAssetsAndCallbacks(t *testing.T) {
 			})}
 			ctx := context.Background()
 			a := signupAttempt{phone: "301", waba: "201"}
-			display, err := s.verifySignupAssets(ctx, a, "token")
+			display, err := s.verifySignupAssets(ctx, &a, "token")
 			switch name {
 			case "other app", "missing messaging scope", "older business account":
 				if !errors.Is(err, errSignupPermission) {
