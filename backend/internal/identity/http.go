@@ -101,8 +101,11 @@ func (h *HTTPHandler) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Email = NormalizeEmail(in.Email)
-	if !validEmail(in.Email) || len(in.Password) < 12 || len(in.Password) > 72 {
-		Problem(w, 400, "Use a valid email and a password of 12–72 bytes")
+	if !validEmail(in.Email) {
+		Problem(w, 400, "Enter a valid email address")
+		return
+	}
+	if !validateNewPassword(w, in.Password) {
 		return
 	}
 	if err := h.store.Register(r.Context(), in.Email, in.Password); err != nil {
@@ -198,10 +201,25 @@ func (h *HTTPHandler) confirmReset(w http.ResponseWriter, r *http.Request) {
 	if !Decode(w, r, &in) {
 		return
 	}
+	if !validateNewPassword(w, in.Password) {
+		return
+	}
 	if h.store.Reset(r.Context(), in.Token, in.Password) != nil {
-		Problem(w, 400, "Invalid or expired token, or password outside 12–72 bytes")
+		Problem(w, 400, "This password reset link is invalid or has expired")
 		return
 	}
 	h.cookie(w, "", -1)
 	w.WriteHeader(204)
+}
+
+func validateNewPassword(w http.ResponseWriter, password string) bool {
+	switch {
+	case len(password) < 12:
+		Problem(w, 400, "Use at least 12 characters")
+	case len(password) > 72:
+		Problem(w, 400, "Your password is too long. Use a shorter password, especially if it contains emoji or accented letters")
+	default:
+		return true
+	}
+	return false
 }

@@ -715,12 +715,16 @@ function Auth({
                     mode === "login" ? "current-password" : "new-password"
                   }
                   required
+                  aria-describedby={
+                    mode === "login" ? undefined : "password-hint"
+                  }
                   minLength={mode === "login" ? 1 : 12}
                   maxLength={72}
                 />
                 {mode !== "login" && (
-                  <p className="text-xs text-muted-foreground">
-                    Use 12–72 bytes.
+                  <p id="password-hint" className="text-xs text-muted-foreground">
+                    Use 12–72 characters. Emoji and accented letters can
+                    lower the maximum.
                   </p>
                 )}
               </div>
