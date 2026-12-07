@@ -38,7 +38,7 @@ test("signup shows field errors and lets users reveal both passwords", async ({
   await expect(chosen).toHaveAccessibleDescription(
     /Use at least 8 characters.*Add an uppercase letter.*Add a number.*Avoid using the same character three times in a row/,
   );
-  await expect(confirmation).toHaveAccessibleDescription(/Passwords don.t match/);
+  await expect(confirmation).toHaveAccessibleDescription(/Passwords do not match/);
 
   await expect(chosen).toHaveAttribute("type", "password");
   await expect(confirmation).toHaveAttribute("type", "password");

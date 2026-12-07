@@ -569,7 +569,7 @@ function newPasswordErrors(password: string) {
   if (!/\p{Lu}/u.test(password)) errors.push("Add an uppercase letter.");
   if (!/\p{Ll}/u.test(password)) errors.push("Add a lowercase letter.");
   if (!/\p{Nd}/u.test(password)) errors.push("Add a number.");
-  if (/(.)\1\1/su.test(password)) {
+  if (/([\s\S])\1\1/u.test(password)) {
     errors.push("Avoid using the same character three times in a row.");
   }
   return errors;
@@ -597,7 +597,7 @@ function validateNewPasswordForm(
     const confirmation = String(data.get("confirmPassword") ?? "");
     if (!confirmation) errors.confirmPassword = ["Re-enter your password."];
     else if (confirmation !== password) {
-      errors.confirmPassword = ["Passwords don?t match."];
+      errors.confirmPassword = ["Passwords do not match."];
     }
   }
   return errors;
