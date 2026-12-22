@@ -13,7 +13,7 @@ export function MetaPreparation({
 }) {
   return (
     <details className="rounded-xl border bg-white" open={!local}>
-      <summary className="cursor-pointer p-4 text-sm font-medium">
+      <summary className="cursor-pointer p-4 text-sm font-medium hover:bg-accent">
         Prepare a real WhatsApp connection
       </summary>
       <section
@@ -100,7 +100,7 @@ export function MetaPreparation({
           href="https://developers.facebook.com/docs/whatsapp/cloud-api/get-started"
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1.5 text-xs text-primary font-medium"
+          className="inline-flex items-center gap-1.5 text-xs text-primary font-medium underline-offset-4 hover:underline"
         >
           Official Meta setup guide <ExternalLink size={12} />
         </a>
