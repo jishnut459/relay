@@ -393,13 +393,13 @@ This loses working hours and offline times and restores team-wide visibility.
 
 Workspace owners and admins can open **Workspace settings → User Management → Teams → Routing**. Pick the policy for the team that already owns a conversation, or use the default team's policy for chats with no team. A team that never saved settings uses **Round robin** with a one-hour timeout; saved settings are not changed. Manual assignment and the inbox **Auto assign** button still work in every mode.
 
-- **Team queue** keeps inbound chats unassigned in the team. **Round robin** uses teammate UUID order and remembers its position. **Least open chats** counts open assignments across the workspace and breaks ties by teammate UUID.
+- **Team queue** keeps inbound chats unassigned in the team. Only owners and admins see them until they assign them, and the no-agent reply is sent when none of them is available. **Round robin** uses teammate UUID order and remembers its position. **Least open chats** counts open assignments across the workspace and breaks ties by teammate UUID.
 - Individual routing requires membership in the selected team and workspace. **Include owners and admins** admits those roles if they belong to the team; a team with no agents uses them anyway. Only agents who are available receive chats. A capacity of zero is unlimited.
 - Each person has their own working hours in the workspace timezone, with UTC as fallback. The start is inclusive and the end is exclusive.
 - A new inbound message triggers routing on a new chat or when reopening a closed one. You can retain the previous assignee if they still qualify. An optional no-agent reply is sent once per open cycle when no eligible teammate is available with capacity. The reply follows the existing free-form WhatsApp messaging window.
 - A sweep runs every minute. A customer message left unanswered for the timeout passes to the next eligible teammate, for first replies and follow-ups, in repeating rounds. With nobody else eligible the chat stays where it is. A chat stays with an assignee who is offline or off shift, and the timer restarts when their shift begins. A private note or the automatic message is not a reply.
 - The sweep also hands out unassigned waiting chats, oldest first, to the previous agent if eligible and otherwise the least busy.
-- A manual assignment or unassignment holds until the customer writes again. Closed chats, and chats whose 24-hour reply window has closed, are not moved.
+- A manual assignment or unassignment holds until the customer writes again. Closed chats, and assigned chats whose 24-hour reply window has closed, are not moved. Unassigned chats are still handed out for up to seven days.
 - For owners and administrators the inbox opens on **Mine**. The same menu shows **Unassigned** and **Everyone**, a notice counts open unassigned chats, and waiting chats show how long the customer has waited.
 
 ### Migration and rollback

@@ -3,8 +3,13 @@ package support
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/jishnut459/whatsapp-saas/backend/internal/identity"
 )
 
 func TestNextShift(t *testing.T) {
@@ -101,4 +106,77 @@ func TestMemberAvailable(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT member_available($1,gen_random_uuid(),now())`, workspace).Scan(&unknown); err != nil || unknown {
 		t.Fatal("unknown member available", err)
 	}
+}
+
+func TestAvailabilityAPI(t *testing.T) {
+	pool := database(t)
+	ctx := context.Background()
+	auth := identity.NewHTTPHandler(identity.NewStore(pool))
+	auth.Local = true
+	s := &Server{Pool: pool, Auth: auth, Local: true, Origin: "http://localhost:3000"}
+	mux := http.NewServeMux()
+	auth.Register(mux)
+	s.Register(mux)
+	server := httptest.NewServer(identity.Protect(s.Origin, mux))
+	defer server.Close()
+	owner := &testClient{t: t, url: server.URL}
+	owner.login("status-owner@example.test")
+	wid := owner.workspace("Status")
+	base := "/api/v1/workspaces/" + wid
+	agent := &testClient{t: t, url: server.URL}
+	agent.login("status-agent@example.test")
+	var user identity.User
+	json.Unmarshal(agent.request("GET", "/api/v1/auth/session", nil, 200), &user)
+	// One short shift, a few days from now, so the agent is off shift today.
+	day := time.Now().UTC().AddDate(0, 0, 3)
+	hours := []routingWindow{{int(day.Weekday()), 600, 660}}
+	raw, _ := json.Marshal(hours)
+	if _, err := pool.Exec(ctx, `INSERT INTO workspace_members(workspace_id,user_id,email,role,work_hours) VALUES($1,$2,$3,'agent',$4)`,
+		wid, user.ID, user.Email, raw); err != nil {
+		t.Fatal(err)
+	}
+	until := func(email string) string {
+		t.Helper()
+		var v string
+		if err := pool.QueryRow(ctx, `SELECT coalesce(to_char(offline_until AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI'),'online')
+			FROM workspace_members WHERE workspace_id=$1 AND email=$2`, wid, email).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(v, "infinity") {
+			return "infinity"
+		}
+		return v
+	}
+	path := base + "/availability"
+	agent.request("PATCH", path, map[string]any{"available": false}, 204)
+	want := time.Date(day.Year(), day.Month(), day.Day(), 10, 0, 0, 0, time.UTC).Format("2006-01-02 15:04")
+	if got := until(user.Email); got != want {
+		t.Fatalf("next shift: %s want %s", got, want)
+	}
+	if until("status-owner@example.test") != "online" {
+		t.Fatal("changed someone else")
+	}
+	later := time.Now().UTC().Add(48 * time.Hour).Truncate(time.Minute)
+	agent.request("PATCH", path, map[string]any{"available": false, "until": later}, 204)
+	if got := until(user.Email); got != later.Format("2006-01-02 15:04") {
+		t.Fatal("chosen time", got)
+	}
+	agent.request("PATCH", path, map[string]any{"available": false, "until": time.Now().Add(-time.Minute)}, 400)
+	agent.request("PATCH", path, map[string]any{"available": true, "until": later}, 400)
+	// Going online outside hours clears the offline time but not the schedule.
+	agent.request("PATCH", path, map[string]any{"available": true}, 204)
+	var online bool
+	if err := pool.QueryRow(ctx, `SELECT member_available($1,$2,now())`, wid, user.ID).Scan(&online); err != nil || online {
+		t.Fatal("available outside hours", err)
+	}
+	var offline bool
+	if err := pool.QueryRow(ctx, `SELECT coalesce(offline_until>now(),false) FROM workspace_members WHERE workspace_id=$1 AND user_id=$2`, wid, user.ID).Scan(&offline); err != nil || offline {
+		t.Fatal("still offline", err)
+	}
+	owner.request("PATCH", path, map[string]any{"available": false}, 204)
+	if until("status-owner@example.test") != "infinity" {
+		t.Fatal("no hours means offline until they return")
+	}
+	other := owner.workspace("Other status")
+	agent.request("PATCH", "/api/v1/workspaces/"+other+"/availability", map[string]any{"available": false}, 403)
 }

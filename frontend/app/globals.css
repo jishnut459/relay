@@ -1418,7 +1418,9 @@
   .inbox-search-toggle {
     display: inline-flex;
   }
-  .inbox-search-row,
+  .inbox-search-row {
+    display: none;
+  }
   .inbox-search-row.expanded {
     display: block;
   }

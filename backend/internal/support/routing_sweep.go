@@ -26,8 +26,9 @@ func (w *routingSweepWorker) Work(ctx context.Context, _ *river.Job[routingSweep
 }
 
 // waitingChats lists open chats whose customer is waiting on a person, oldest
-// first. The automatic no-agent message and failed sends are not answers, and
-// nothing is listed once the 24-hour reply window has closed.
+// first. The automatic no-agent message and failed sends are not answers.
+// Assigned chats drop off once the 24-hour reply window has closed. Unassigned
+// ones stay for a week, so a weekend of messages still reaches someone.
 const waitingChats = `
 SELECT c.workspace_id::text, c.id::text, coalesce(c.team_id::text,''), coalesce(c.assigned_to::text,''),
 	first.id::text, first.created_at, last.created_at,
@@ -56,7 +57,8 @@ LEFT JOIN LATERAL (
 	WHERE e.workspace_id=c.workspace_id AND e.conversation_id=c.id AND e.kind='assigned'
 	ORDER BY e.id DESC LIMIT 1
 ) a ON true
-WHERE c.status='open' AND c.last_inbound > $1::timestamptz - interval '24 hours'
+WHERE c.status='open' AND c.last_inbound > $1::timestamptz
+	- CASE WHEN c.assigned_to IS NULL THEN interval '7 days' ELSE interval '24 hours' END
 	-- A person who took the chat off someone keeps it unassigned until the
 	-- customer writes again. Losing access or membership does not count.
 	AND NOT (c.assigned_to IS NULL AND EXISTS(
@@ -163,8 +165,14 @@ func (s *Server) sweepChat(ctx context.Context, now time.Time, workspace, conver
 		}
 		// Their chats wait while they are away, and the timer starts with their shift.
 		var here bool
-		if err = tx.QueryRow(ctx, `SELECT member_available($1,$2,$3)`, workspace, current, now).Scan(&here); err != nil || !here {
+		var returned *time.Time
+		if err = tx.QueryRow(ctx, `SELECT member_available($1,$2,$3),
+			(SELECT CASE WHEN offline_until<=$3 THEN offline_until END FROM workspace_members WHERE workspace_id=$1 AND user_id=$2)`,
+			workspace, current, now).Scan(&here, &returned); err != nil || !here {
 			return err
+		}
+		if returned != nil && returned.After(since) {
+			since = *returned
 		}
 		hours, loc, err := memberHours(ctx, tx, workspace, current)
 		if err != nil {

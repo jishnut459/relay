@@ -214,7 +214,24 @@ func TestRoutingDefaultsAndSweep(t *testing.T) {
 	available(holder, false)
 	sweep(3 * time.Hour)
 	assigned("offline assignee keeps the chat", held, holder)
-	available(holder, true)
+	// The timer restarts when they come back.
+	execRouting(t, s, `UPDATE workspace_members SET offline_until=$3 WHERE workspace_id=$1 AND user_id=$2`,
+		wid, holder, time.Now().Add(3*time.Hour))
+	sweep(3*time.Hour + 30*time.Minute)
+	assigned("just back", held, holder)
+	sweep(4*time.Hour + 5*time.Minute)
+	assigned("unanswered after returning", held, other(holder))
+	closeAll()
+
+	// A chat nobody could take is still handed out after the reply window.
+	available(a, false)
+	available(b, false)
+	waited := receive("9308", "waited")
+	assigned("nobody to take it", waited, "")
+	available(a, true)
+	sweep(40 * time.Hour)
+	assigned("assigned after a weekend", waited, a)
+	available(b, true)
 	closeAll()
 
 	// A team queue is left for people to pick up.

@@ -141,6 +141,12 @@ export function TeamRouting({
                     ))}
                   </Select>
                 </div>
+                {settings.mode === "team_queue" && (
+                  <p className="text-xs text-muted-foreground">
+                    Queued chats are visible only to owners and admins until
+                    they assign them.
+                  </p>
+                )}
                 {individual && (
                   <>
                     {(

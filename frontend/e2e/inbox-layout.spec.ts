@@ -102,6 +102,7 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
     page.getByRole("button", { name: "2 unassigned chats", exact: true }),
   ).toBeVisible();
   await showChats(page, "Everyone");
+  await expect(page.locator("#conversation-search")).toBeHidden();
   await page.getByRole("button", { name: "Search chats", exact: true }).click();
   await page.getByLabel("Search conversations", { exact: true }).fill("Priya");
   await expect(page.getByRole("button", { name: /Aarav Sharma/ })).toHaveCount(

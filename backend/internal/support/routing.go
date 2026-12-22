@@ -188,22 +188,34 @@ func (s *Server) routeInbound(ctx context.Context, tx pgx.Tx, chat routingChat, 
 		}
 		if policy.Mode != routingDisabled {
 			team, assignee = policy.team, ""
-			retain := reopened && policy.RetainAssignee
-			choice, err := policy.pick(ctx, tx, chat, nil, retain, time.Now())
-			if err != nil {
-				return err
-			}
-			switch {
-			case choice == "":
-				reason, fallback = "no eligible teammate with capacity", true
-			case policy.Mode == routingQueue:
-				reason = "team queue" // Somebody is there to pick it up.
-			case retain && choice == chat.assignee:
-				assignee, reason = choice, "retained assignee on reopen"
-			case policy.Mode == routingRotation:
-				assignee, reason = choice, "round robin"
-			default:
-				assignee, reason = choice, "least open chats"
+			if policy.Mode == routingQueue {
+				// Only owners and admins can see a queued chat and hand it out.
+				var here bool
+				if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM workspace_members
+					WHERE workspace_id=$1 AND role<>'agent' AND member_available(workspace_id,user_id,now()))`, chat.workspace).Scan(&here); err != nil {
+					return err
+				}
+				if here {
+					reason = "team queue"
+				} else {
+					reason, fallback = "nobody available to assign", true
+				}
+			} else {
+				retain := reopened && policy.RetainAssignee
+				choice, err := policy.pick(ctx, tx, chat, nil, retain, time.Now())
+				if err != nil {
+					return err
+				}
+				switch {
+				case choice == "":
+					reason, fallback = "no eligible teammate with capacity", true
+				case retain && choice == chat.assignee:
+					assignee, reason = choice, "retained assignee on reopen"
+				case policy.Mode == routingRotation:
+					assignee, reason = choice, "round robin"
+				default:
+					assignee, reason = choice, "least open chats"
+				}
 			}
 		}
 	}
