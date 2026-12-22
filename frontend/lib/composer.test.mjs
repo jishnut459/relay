@@ -38,7 +38,11 @@ test("a reply needs content, an open window, a connection and no pending send", 
     { uncertain: true },
     { connected: false },
   ])
-    assert.equal(canSend({ ...ready, ...blocked }), false, JSON.stringify(blocked));
+    assert.equal(
+      canSend({ ...ready, ...blocked }),
+      false,
+      JSON.stringify(blocked),
+    );
 });
 
 test("a private note ignores reply window, delivery and connection state", () => {
