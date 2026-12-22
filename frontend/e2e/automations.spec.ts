@@ -56,9 +56,6 @@ test("owner reaches both pages with the sidebar expanded, collapsed and on mobil
   await setup(page);
   await open(page);
   await expect(heading(page, "Quick replies")).toBeVisible();
-  await page
-    .getByRole("button", { name: "Expand navigation", exact: true })
-    .click();
   await expect(
     nav(page).getByRole("button", { name: "Templates", exact: true }),
   ).toHaveCount(0);

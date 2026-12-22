@@ -176,6 +176,39 @@
   width: 20px;
   height: 20px;
 }
+/* Desktop: one labelled rail, no expand or collapse. Phones keep the drawer. */
+@media (min-width: 721px) {
+  .workspace-shell,
+  .workspace-shell.sidebar-expanded {
+    grid-template-columns: 92px minmax(0, 1fr);
+  }
+  .workspace-shell .sidebar {
+    padding: 12px 6px;
+  }
+  .workspace-shell .sidebar-heading,
+  .workspace-shell .sidebar .nav-item.active::after {
+    display: none;
+  }
+  .workspace-shell .sidebar .nav-item {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    height: auto;
+    min-height: 56px;
+    padding: 8px 2px;
+    font-size: 11px;
+    line-height: 1.25;
+    text-align: center;
+    white-space: normal;
+  }
+  .workspace-shell .sidebar .nav-item > span {
+    display: block;
+  }
+  .workspace-shell .sidebar .nav-item svg {
+    width: 20px;
+    height: 20px;
+  }
+}
 .account-avatar {
   display: grid;
   place-items: center;
@@ -1417,9 +1450,6 @@
   }
 }
 @media (max-width: 1000px) {
-  .workspace-shell.sidebar-expanded {
-    grid-template-columns: 220px minmax(0, 1fr);
-  }
   :root {
     --page-gutter: 24px;
   }
