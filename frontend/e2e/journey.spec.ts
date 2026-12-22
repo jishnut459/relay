@@ -129,9 +129,11 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
   await page
     .getByRole("button", { name: "User Management", exact: true })
     .click();
-  await page.getByRole("button", { name: "Add user", exact: true }).click();
-  await page.getByLabel("Full name").fill("Support Agent");
-  await page.getByRole("textbox", { name: "Teammate email" }).fill(agentEmail);
+  await page.getByRole("button", { name: "Add users", exact: true }).click();
+  await page.getByLabel("Full name 1").fill("Support Agent");
+  await page.getByRole("textbox", { name: "Email 1" }).fill(agentEmail);
+  // The run may happen outside the default working hours.
+  await page.getByRole("dialog").getByLabel("Always available").check();
   await page.getByRole("button", { name: "Send invitation" }).click();
   await expect(page.getByRole("status")).toContainText("Invitation sent");
   await page.screenshot({
@@ -312,6 +314,15 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
     page.getByRole("combobox", { name: "Conversation status", exact: true }),
   ).toHaveText("Closed");
   await conversationStatus(agent, "Open");
+  // Reassigning the chat closes the agent's open thread without an error.
+  await assignAgent(page, "You");
+  await expect(
+    agent.getByRole("button", { name: /Demo Customer/ }),
+  ).toHaveCount(0);
+  await expect(agent.getByLabel("Message history")).toHaveCount(0);
+  await expect(
+    agent.locator('[role="alert"]:not(#__next-route-announcer__)'),
+  ).toHaveCount(0);
   await page.setViewportSize({ width: 1536, height: 960 });
   await expect(
     page.getByRole("complementary", { name: "Customer overview" }),

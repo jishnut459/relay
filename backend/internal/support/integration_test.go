@@ -296,7 +296,12 @@ func TestLocalJourney(t *testing.T) {
 		t.Fatal("removed handover state exposed")
 	}
 	owner.request("PATCH", base+"/conversations/"+conv, map[string]any{"takeover": true}, 400)
-	agent.request("PATCH", base+"/conversations/"+conv, map[string]any{"auto": true, "tags": []string{"priority"}, "read": true}, 204)
+	// An unassigned chat is invisible to agents, so the owner hands it over.
+	agent.request("PATCH", base+"/conversations/"+conv, map[string]any{"read": true}, 404)
+	var teammate map[string]string
+	json.Unmarshal(agent.request("GET", "/api/v1/auth/session", nil, 200), &teammate)
+	owner.request("PATCH", base+"/conversations/"+conv, map[string]string{"assigned_to": teammate["id"]}, 204)
+	agent.request("PATCH", base+"/conversations/"+conv, map[string]any{"tags": []string{"priority"}, "read": true}, 204)
 	// Assignment history commits with the change, records both agents, and cannot
 	// be created or read through another tenant. Read receipts cannot evict it.
 	var ownerUser, agentUser, outsiderUser map[string]string

@@ -208,6 +208,7 @@ func TestRoutingDefaultsAndSweep(t *testing.T) {
 	closeAll()
 
 	// A chat stays with an agent who has gone offline.
+	setHours(nil)
 	held := receive("9307", "held")
 	holder := assignee(held)
 	available(holder, false)
@@ -217,7 +218,6 @@ func TestRoutingDefaultsAndSweep(t *testing.T) {
 	closeAll()
 
 	// A team queue is left for people to pick up.
-	setHours(nil)
 	policy.Mode, policy.TimeoutSeconds = routingQueue, 0
 	owner.request("PUT", path, policy, 200)
 	queued := receive("9306", "queued")

@@ -57,10 +57,10 @@ func TestInboxCounts(t *testing.T) {
 		json.Unmarshal(client.request("GET", base+"/conversations/counts"+query, nil, 200), &c)
 		return c
 	}
-	if got := counts(owner, ""); got != (inboxCounts{All: 60, Open: 59, Unread: 1, Closed: 1, Badge: 4}) {
+	if got := counts(owner, ""); got != (inboxCounts{All: 60, Open: 59, Unread: 1, Closed: 1, Badge: 0}) {
 		t.Fatalf("owner all: %+v", got)
 	}
-	if got := counts(owner, "?assigned=unassigned"); got.All != 58 || got.Badge != 4 {
+	if got := counts(owner, "?assigned=unassigned"); got.All != 58 || got.Badge != 0 {
 		t.Fatalf("owner unassigned: %+v", got)
 	}
 	if got := counts(agent, "?assigned=me"); got != (inboxCounts{All: 2, Open: 1, Unread: 1, Closed: 1, Badge: 4}) {

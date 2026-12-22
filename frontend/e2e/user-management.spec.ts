@@ -41,19 +41,17 @@ test("admin invites an agent into a team, manages access and revokes invitations
   await page.getByRole("button", { name: "Save team", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("Team saved");
   await page.getByRole("button", { name: "Users", exact: true }).click();
-  await page.getByRole("button", { name: "Add user", exact: true }).click();
-  await page.getByLabel("Full name").fill("Maya Support");
-  await page.getByLabel("Teammate email").fill(agentEmail);
+  await page.getByRole("button", { name: "Add users", exact: true }).click();
+  await page.getByLabel("Full name 1").fill("Maya Support");
+  await page.getByLabel("Email 1").fill(agentEmail);
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel(/Default team/).uncheck();
   await dialog.getByLabel("Support", { exact: true }).check();
-  await dialog.getByLabel("View only assigned conversations").check();
+  await expect(dialog).toContainText("0 of 10 agent places used");
   await dialog
     .getByRole("button", { name: "Send invitation", exact: true })
     .click();
-  await expect(page.getByRole("status")).toContainText(
-    `Invitation sent to ${agentEmail}`,
-  );
+  await expect(page.getByRole("status")).toContainText("Invitation sent");
   await expect(page.getByText("pending", { exact: true })).toBeVisible();
   await page.screenshot({
     path: "test-results/user-management-desktop.png",
@@ -106,6 +104,20 @@ test("admin invites an agent into a team, manages access and revokes invitations
   await expect(
     agent.getByRole("region", { name: "Shared inbox" }),
   ).toBeVisible();
+  // Agents have nothing but their own chats to filter.
+  await expect(
+    agent.getByRole("combobox", { name: "Filter assignment" }),
+  ).toHaveCount(0);
+  await agent.getByRole("button", { name: "Account menu" }).click();
+  await expect(agent.getByText("Mon to Sat, 09:00 to 18:00")).toBeVisible();
+  await agent.getByRole("menuitem", { name: "Go offline" }).click();
+  await agent
+    .getByRole("dialog")
+    .getByRole("button", { name: "Go offline" })
+    .click();
+  await agent.getByRole("button", { name: "Account menu" }).click();
+  await expect(agent.getByText(/^Until /)).toBeVisible();
+  await agent.keyboard.press("Escape");
   await expect
     .poll(async () => {
       const response = await page.request.get(
@@ -126,13 +138,13 @@ test("admin invites an agent into a team, manages access and revokes invitations
   const row = page.getByRole("row").filter({ hasText: agentEmail });
   await expect(row).toContainText("Maya Support");
   await expect(row).toContainText("Support");
-  await expect(row).toContainText("Assigned conversations only");
+  await expect(row).toContainText("Mon to Sat, 09:00 to 18:00");
   await row
     .getByRole("button", { name: `Edit ${agentEmail}`, exact: true })
     .click();
-  await page.getByLabel("View only assigned conversations").uncheck();
+  await page.getByRole("dialog").getByLabel("Always available").check();
   await page.getByRole("button", { name: "Save user", exact: true }).click();
-  await expect(row).toContainText("Team conversations");
+  await expect(row).toContainText("Always available");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 700 });
   expect(
@@ -140,9 +152,12 @@ test("admin invites an agent into a team, manages access and revokes invitations
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBeTruthy();
-  await page.getByRole("button", { name: "Add user", exact: true }).click();
-  await page.getByLabel("Full name").fill("Pending teammate");
-  await page.getByLabel("Teammate email").fill(`pending-${stamp}@example.test`);
+  await page.getByRole("button", { name: "Add users", exact: true }).click();
+  await page.getByLabel("Full name 1").fill("Pending teammate");
+  await page.getByLabel("Email 1").fill(`pending-${stamp}@example.test`);
+  // A second person in the same send, then taken out again.
+  await page.getByRole("button", { name: "+ Add another" }).click();
+  await page.getByRole("button", { name: "Remove row 2" }).click();
   await page.screenshot({
     path: "test-results/user-management-mobile.png",
     fullPage: true,
