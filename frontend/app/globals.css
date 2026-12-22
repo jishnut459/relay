@@ -395,31 +395,46 @@
   color: #8a6100;
   font-weight: 600;
 }
-.inbox-list-count {
-  margin-top: 4px;
-  font-size: 10px;
-  color: var(--secondary-text);
-}
 .inbox-status-tabs [data-slot="tabs-list"] {
-  padding: 0;
-  gap: 4px;
   height: auto;
-  background: transparent;
-  justify-content: flex-start;
+  padding: 3px;
+  gap: 0;
+  margin-top: 6px;
+  background: var(--quiet);
+  border-radius: 8px;
 }
 .inbox-status-tabs [data-slot="tabs-trigger"] {
-  border: 1px solid var(--divider);
-  border-radius: 999px;
-  padding: 2px 8px;
-  height: 23px;
-  font-size: 10px;
-  flex: 0 1 auto;
-  box-shadow: none;
+  position: relative;
+  height: 30px;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-size: 13px;
 }
 .inbox-status-tabs [data-slot="tabs-trigger"][data-active] {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: white;
+  background: #fff;
+  color: var(--foreground);
+  box-shadow: 0 1px 2px #0000001f;
+}
+.tab-count {
+  color: var(--secondary-text);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+/* The selected tab lifts its count into a corner badge. */
+.inbox-status-tabs [data-active] .tab-count {
+  position: absolute;
+  top: -9px;
+  right: -1px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #171717;
+  box-shadow: 0 0 0 2px #fff;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
 }
 .list-toolbar {
   background: #fff;
@@ -427,14 +442,6 @@
 }
 .inbox-search-toggle {
   display: none;
-}
-.list-summary {
-  flex-shrink: 0;
-  padding: 8px 16px;
-  border-block: 1px solid var(--color-border);
-  background: var(--background);
-  font-size: 11px;
-  color: var(--color-muted-foreground);
 }
 .conversation-row {
   width: 100%;
@@ -507,8 +514,8 @@
   height: 20px;
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--primary);
-  color: #ffffff;
+  background: #171717;
+  color: #fff;
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
@@ -1412,9 +1419,6 @@
     display: inline-flex;
   }
   .inbox-search-row,
-  .list-summary {
-    display: none;
-  }
   .inbox-search-row.expanded {
     display: block;
   }
@@ -1677,7 +1681,6 @@
 .conversation-time,
 .conversation-row-footer,
 .conversation-agent,
-.inbox-list-count,
 .thread-identity p,
 .thread-reply-window,
 .contact-note time {
@@ -1927,4 +1930,41 @@
 .inbox-page .bubble-outbound {
   background: #e2f5da;
   border-color: #cfe8c5;
+}
+.day-toggle {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  height: 36px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.day-toggle:has(:checked) {
+  background: var(--foreground);
+  border-color: var(--foreground);
+  color: #fff;
+}
+.day-toggle:has(:focus-visible) {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+.count-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #171717;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+.nav-item .count-badge {
+  position: absolute;
+  top: 4px;
+  right: 10px;
 }

@@ -54,6 +54,8 @@ import {
   type Conversation,
   type Message,
   type Team,
+  type InboxCounts,
+  type Workspace,
 } from "@/lib/api";
 type Run = (f: () => Promise<void>) => Promise<void>;
 function waited(ms: number) {
@@ -70,6 +72,7 @@ export function Inbox({
   revision,
   connected,
   canManageReplies,
+  role,
   run,
   busy,
   toolbarAction,
@@ -83,6 +86,7 @@ export function Inbox({
   revision: number;
   connected: boolean;
   canManageReplies: boolean;
+  role: Workspace["role"];
   run: Run;
   busy: boolean;
   toolbarAction?: ReactNode;
@@ -96,9 +100,9 @@ export function Inbox({
     [filter, setFilter] = useState("open"),
     [assigned, setAssigned] = useState("me"),
     [unassigned, setUnassigned] = useState(0),
+    [counts, setCounts] = useState<InboxCounts | null>(null),
     [search, setSearch] = useState(""),
     [searchExpanded, setSearchExpanded] = useState(false),
-    [unreadOnly, setUnreadOnly] = useState(false),
     [loading, setLoading] = useState(true),
     [loadingMessages, setLoadingMessages] = useState(false),
     [body, setBody] = useState(""),
@@ -114,6 +118,13 @@ export function Inbox({
     [audit, setAudit] = useState<AuditEvent[]>([]),
     [activity, setActivity] = useState<AuditEvent[]>([]),
     [tag, setTag] = useState("");
+  // Agents only ever see their own chats.
+  const agent = role === "agent";
+  const listQuery = useCallback(
+    (status: string, assignment: string) =>
+      `${base}/conversations?status=${status === "unread" ? "" : status}&assigned=${assignment}&limit=50${status === "unread" ? "&unread=true" : ""}`,
+    [base],
+  );
   const searchInput = useRef<HTMLInputElement>(null);
   const replyInput = useRef<HTMLTextAreaElement>(null);
   // Synchronous guard: `busy` only updates on the next render.
@@ -242,7 +253,8 @@ export function Inbox({
   useEffect(() => {
     if (selected && latestMessage)
       inboxRequest(path, "PATCH", { read: true }).catch((e) => {
-        if (currentSelection(base, selected)) setLoadError(e.message);
+        if (currentSelection(base, selected) && e.status !== 404)
+          setLoadError(e.message);
       });
   }, [selected, latestMessage, path, base, currentSelection, inboxRequest]);
   const load = useCallback(async () => {
@@ -250,26 +262,26 @@ export function Inbox({
     const request = ++listRequest.current;
     try {
       setLoadError("");
-      const cs = await inboxRequest<Conversation[]>(
-        `${base}/conversations?status=${filter}&assigned=${assigned}&limit=50`,
-      );
+      const [cs, totals, waiting] = await Promise.all([
+        inboxRequest<Conversation[]>(listQuery(filter, assigned)),
+        inboxRequest<InboxCounts>(
+          `${base}/conversations/counts?assigned=${assigned}`,
+        ),
+        !agent && assigned === "me"
+          ? inboxRequest<InboxCounts>(
+              `${base}/conversations/counts?assigned=unassigned`,
+            )
+          : null,
+      ]);
       if (
         request !== listRequest.current ||
         !currentList(base, filter, assigned)
       )
         return;
       setConversations(cs);
+      setCounts(totals);
+      setUnassigned(waiting?.open ?? 0);
       setHasMoreConversations(cs.length === 50);
-      if (assigned === "me") {
-        const waiting = await inboxRequest<Conversation[]>(
-          `${base}/conversations?status=open&assigned=unassigned&limit=50`,
-        );
-        if (
-          request === listRequest.current &&
-          currentList(base, filter, assigned)
-        )
-          setUnassigned(waiting.length);
-      }
     } catch (e) {
       if (
         request === listRequest.current &&
@@ -283,7 +295,7 @@ export function Inbox({
       )
         setLoading(false);
     }
-  }, [base, filter, assigned, currentList, inboxRequest]);
+  }, [base, filter, assigned, agent, listQuery, currentList, inboxRequest]);
   const loadSelected = useCallback(async () => {
     if (!selected || !currentSelection(base, selected)) return;
     const request = ++detailRequest.current;
@@ -335,7 +347,8 @@ export function Inbox({
     } catch (e) {
       if (
         request === messageRequest.current &&
-        currentSelection(base, selected)
+        currentSelection(base, selected) &&
+        ![403, 404].includes((e as Error & { status?: number }).status || 0)
       )
         setLoadError((e as Error).message);
     } finally {
@@ -431,10 +444,8 @@ export function Inbox({
       </Button>
     </form>
   );
-  const visibleConversations = conversations.filter(
-    (c) =>
-      (c.name + c.phone).toLowerCase().includes(search.toLowerCase()) &&
-      (!unreadOnly || c.unread > 0),
+  const visibleConversations = conversations.filter((c) =>
+    (c.name + c.phone).toLowerCase().includes(search.toLowerCase()),
   );
   return (
     <section
@@ -444,27 +455,23 @@ export function Inbox({
       <div className="thread-list border-r flex flex-col min-h-0">
         <div className="list-toolbar p-3 space-y-2">
           <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-sm font-semibold">Team Inbox</h1>
-              <p className="inbox-list-count">
-                {visibleConversations.length} chats ·{" "}
-                {conversations.reduce((total, c) => total + c.unread, 0)} unread
-              </p>
-            </div>
+            <h1 className="text-sm font-semibold">Team Inbox</h1>
             <div className="flex items-center gap-1">
-              <Select
-                aria-label="Filter assignment"
-                className="assignment-filter"
-                value={assigned}
-                onValueChange={(value) => {
-                  setAssigned(value);
-                  setSelected("");
-                }}
-              >
-                <SelectItem value="me">Mine</SelectItem>
-                <SelectItem value="unassigned">Unassigned</SelectItem>
-                <SelectItem value="">Everyone</SelectItem>
-              </Select>
+              {!agent && (
+                <Select
+                  aria-label="Filter assignment"
+                  className="assignment-filter"
+                  value={assigned}
+                  onValueChange={(value) => {
+                    setAssigned(value);
+                    setSelected("");
+                  }}
+                >
+                  <SelectItem value="me">Mine</SelectItem>
+                  <SelectItem value="unassigned">Unassigned</SelectItem>
+                  <SelectItem value="">Everyone</SelectItem>
+                </Select>
+              )}
               <Tooltip content="Search conversations" side="bottom">
                 <Button
                   className="inbox-search-toggle"
@@ -503,47 +510,46 @@ export function Inbox({
           </div>
           <Tabs
             className="inbox-status-tabs"
-            value={unreadOnly ? "unread" : filter}
+            value={filter}
             onValueChange={(v) => {
-              setUnreadOnly(v === "unread");
-              setFilter(v === "unread" ? "" : v);
+              setFilter(v);
               setSelected("");
             }}
           >
             <TabsList className="w-full">
-              <TabsTrigger value="" className="flex-1">
-                All
-              </TabsTrigger>
-              <TabsTrigger value="open" className="flex-1">
-                Open
-              </TabsTrigger>
-              <TabsTrigger value="unread" className="flex-1">
-                Unread
-              </TabsTrigger>
-              <TabsTrigger value="closed" className="flex-1">
-                Closed
-              </TabsTrigger>
+              {(
+                [
+                  ["", "All", counts?.all],
+                  ["open", "Open", counts?.open],
+                  ["unread", "Unread", counts?.unread],
+                  ["closed", "Closed", counts?.closed],
+                ] as const
+              ).map(([value, label, count]) => (
+                <TabsTrigger key={label} value={value} className="flex-1">
+                  {label}
+                  {count !== undefined && (
+                    <span className="tab-count">
+                      {count > 99 ? "99+" : count}
+                    </span>
+                  )}
+                </TabsTrigger>
+              ))}
             </TabsList>
           </Tabs>
         </div>
-        {assigned === "me" && unassigned > 0 && (
+        {!agent && assigned === "me" && unassigned > 0 && (
           <button
             type="button"
             className="unassigned-notice"
             onClick={() => {
               setAssigned("unassigned");
               setFilter("open");
-              setUnreadOnly(false);
               setSelected("");
             }}
           >
-            {unassigned === 50 ? "50+" : unassigned} unassigned{" "}
-            {unassigned === 1 ? "chat" : "chats"}
+            {unassigned} unassigned {unassigned === 1 ? "chat" : "chats"}
           </button>
         )}
-        <div className="list-summary">
-          Showing {visibleConversations.length} chats
-        </div>
         <div className="conversation-scroll flex-1">
           {loading ? (
             <p className="p-6 text-sm text-muted-foreground">
@@ -651,7 +657,7 @@ export function Inbox({
                 run(async () => {
                   const request = listRequest.current;
                   const more = await inboxRequest<Conversation[]>(
-                    `${base}/conversations?status=${filter}&assigned=${assigned}&limit=50&before=${conversations.at(-1)?.id}`,
+                    `${listQuery(filter, assigned)}&before=${conversations.at(-1)?.id}`,
                   );
                   if (
                     request !== listRequest.current ||

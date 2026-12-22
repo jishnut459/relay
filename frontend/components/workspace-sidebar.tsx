@@ -20,6 +20,7 @@ export function WorkspaceSidebar({
   navigate,
   canManageWorkspace,
   preview = false,
+  unread = 0,
 }: {
   view: string;
   sidebarExpanded: boolean;
@@ -27,6 +28,7 @@ export function WorkspaceSidebar({
   navigate: (view: string) => void;
   canManageWorkspace: boolean;
   preview?: boolean;
+  unread?: number;
 }) {
   return (
     <>
@@ -84,7 +86,7 @@ export function WorkspaceSidebar({
                 <Tooltip content={label as string} side="right">
                   <Button
                     variant={current ? "secondary" : "ghost"}
-                    className={`nav-item ${current ? "active" : ""}`}
+                    className={`nav-item relative ${current ? "active" : ""}`}
                     aria-current={current ? "page" : undefined}
                     aria-label={
                       preview && id !== "inbox"
@@ -102,6 +104,11 @@ export function WorkspaceSidebar({
                   >
                     {typeof Icon !== "string" && <Icon size={17} />}
                     <span>{label as string}</span>
+                    {id === "inbox" && unread > 0 && (
+                      <b className="count-badge">
+                        {unread > 99 ? "99+" : unread}
+                      </b>
+                    )}
                   </Button>
                 </Tooltip>
               </Fragment>

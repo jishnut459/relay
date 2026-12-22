@@ -47,6 +47,8 @@ export function InboxPreview() {
         onExpandNavigation={!expanded ? () => setExpanded(true) : undefined}
         onSettings={() => {}}
         onSignOut={() => {}}
+        onAvailability={() => {}}
+        onAccountOpen={() => {}}
         onInbox={() => setExpanded(false)}
       />
       <WorkspaceSidebar
@@ -68,6 +70,7 @@ export function InboxPreview() {
               revision={0}
               connected
               canManageReplies={false}
+              role="owner"
               run={run}
               busy={busy}
               initialConversation={initialConversation}
