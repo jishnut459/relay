@@ -68,7 +68,8 @@ func (s *Server) Queue(ctx context.Context, start bool) error {
 	river.AddWorker(workers, &sendWorker{s: s})
 	river.AddWorker(workers, &eventWorker{s: s})
 	river.AddWorker(workers, &mediaWorker{s: s})
-	river.AddWorker(workers, &routingTimeoutWorker{s: s})
+	river.AddWorker(workers, &routingTimeoutWorker{})
+	river.AddWorker(workers, &routingSweepWorker{s: s})
 	river.AddWorker(workers, &signupPruneWorker{s: s})
 	river.AddWorker(workers, &coexistenceSyncWorker{s: s})
 	cfg := &river.Config{Workers: workers}
@@ -76,7 +77,10 @@ func (s *Server) Queue(ctx context.Context, start bool) error {
 		cfg.Queues = map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}}
 		cfg.PeriodicJobs = []*river.PeriodicJob{river.NewPeriodicJob(river.PeriodicInterval(time.Minute),
 			func() (river.JobArgs, *river.InsertOpts) { return signupPruneArgs{}, nil },
-			&river.PeriodicJobOpts{RunOnStart: true})}
+			&river.PeriodicJobOpts{RunOnStart: true}),
+			river.NewPeriodicJob(river.PeriodicInterval(time.Minute),
+				func() (river.JobArgs, *river.InsertOpts) { return routingSweepArgs{}, nil },
+				&river.PeriodicJobOpts{RunOnStart: true})}
 	}
 	s.Jobs, e = river.NewClient(driver, cfg)
 	if e != nil {

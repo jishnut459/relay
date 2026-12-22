@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/jishnut459/whatsapp-saas/backend/internal/identity"
-	"github.com/riverqueue/river"
 )
 
 func TestRoutingWorkingHours(t *testing.T) {
@@ -90,14 +89,14 @@ func TestInboundRouting(t *testing.T) {
 	if err := json.Unmarshal(admin.request("GET", path, nil, 200), &defaults); err != nil {
 		t.Fatal(err)
 	}
-	if defaults.Mode != routingDisabled || !defaults.SkipAway || defaults.WorkingHours != nil {
+	if defaults.Mode != routingRotation || !defaults.SkipAway || defaults.WorkingHours != nil {
 		t.Fatalf("unexpected defaults: %+v", defaults)
 	}
 	invalid := defaults
 	invalid.WorkingHours = []routingWindow{{1, 540, 600}, {1, 599, 610}}
 	owner.request("PUT", path, invalid, 400)
 	invalid = defaults
-	invalid.TimeoutSeconds = 1
+	invalid.Mode, invalid.TimeoutSeconds = routingLeast, 1
 	owner.request("PUT", path, invalid, 400)
 
 	order := []string{agentID, secondID}
@@ -137,6 +136,9 @@ func TestInboundRouting(t *testing.T) {
 		}
 	}
 
+	disabled := defaults
+	disabled.Mode, disabled.TimeoutSeconds = routingDisabled, 0
+	owner.request("PUT", path, disabled, 200)
 	legacy := receive("9101", "legacy")
 	assigned(legacy, "")
 	if routingValue[bool](t, s, `SELECT team_id IS NULL FROM conversations WHERE id=$1`, legacy) != true {
@@ -145,6 +147,7 @@ func TestInboundRouting(t *testing.T) {
 	owner.request("PATCH", conversation(legacy), map[string]bool{"auto": true}, 204)
 
 	policy := defaults
+	policy.TimeoutSeconds = 0
 	policy.Mode, policy.NoAgentReply = routingRotation, "We will reply shortly."
 	admin.request("PUT", path, policy, 200)
 	first := receive("9102", "first")
@@ -254,48 +257,9 @@ func TestInboundRouting(t *testing.T) {
 	assigned(receive("9113", "least-tie"), order[0])
 	assigned(receive("9114", "least-lower-count"), order[1])
 
-	policy.Mode, policy.TimeoutSeconds = routingRotation, 60
+	// A reply or a manual change forgets who has already had a turn.
+	policy.Mode = routingRotation
 	owner.request("PUT", path, policy, 200)
-	currentAttempt := func(id string) routingTimeoutArgs {
-		t.Helper()
-		args := routingTimeoutArgs{Workspace: wid, Conversation: id}
-		if err := pool.QueryRow(ctx, `SELECT cycle_id,cardinality(tried) FROM conversation_routing WHERE conversation_id=$1`, id).
-			Scan(&args.Cycle, &args.Turn); err != nil {
-			t.Fatal(err)
-		}
-		return args
-	}
-	fire := func(args routingTimeoutArgs) {
-		t.Helper()
-		if err := (&routingTimeoutWorker{s: s}).Work(ctx, &river.Job[routingTimeoutArgs]{Args: args}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	timed := receive("9115", "timed")
-	turn1 := currentAttempt(timed)
-	if got := routingValue[int](t, s, `SELECT count(*) FROM river_job WHERE kind='support_routing_timeout' AND state='scheduled'
-		AND args->>'conversation'=$1 AND scheduled_at>now()`, timed); got != 1 {
-		t.Fatalf("expected one scheduled timeout, got %d", got)
-	}
-	owner.request("POST", conversation(timed)+"/messages", map[string]any{"note": true, "body": "Internal note", "client_key": "timed-note"}, 201)
-	execRouting(t, s, `INSERT INTO messages(workspace_id,conversation_id,direction,state,body) VALUES($1,$2,'outbound','sent','Automated reply')`, wid, timed)
-	before := routingValue[string](t, s, `SELECT assigned_to FROM conversations WHERE id=$1`, timed)
-	fire(turn1)
-	after := routingValue[string](t, s, `SELECT assigned_to FROM conversations WHERE id=$1`, timed)
-	if before == after {
-		t.Fatal("timeout should hand off to a different teammate after a note and automated reply")
-	}
-	turn2 := currentAttempt(timed)
-	if turn2.Turn != 2 {
-		t.Fatalf("expected second turn, got %d", turn2.Turn)
-	}
-	fire(turn1)
-	assigned(timed, after)
-	fire(turn2)
-	fire(turn2)
-	assigned(timed, "")
-	fallbacks(timed, 1)
-
 	for i, scenario := range []struct {
 		name   string
 		method string
@@ -310,24 +274,13 @@ func TestInboundRouting(t *testing.T) {
 		{"close", "PATCH", "", map[string]string{"status": "closed"}, 204},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
-			// Use a fresh phone and message for each independently cancelled cycle.
-			phone := fmt.Sprint(9200 + i)
-			id := receive(phone, "cancel-"+scenario.name)
-			attempt := currentAttempt(id)
+			id := receive(fmt.Sprint(9200+i), "cancel-"+scenario.name)
+			execRouting(t, s, `INSERT INTO conversation_routing VALUES($1,$2,gen_random_uuid(),ARRAY[$3::uuid])`, wid, id, agentID)
 			owner.request(scenario.method, conversation(id)+scenario.suffix, scenario.body, scenario.status)
-			fire(attempt)
 			if routingValue[bool](t, s, `SELECT EXISTS(SELECT 1 FROM conversation_routing WHERE conversation_id=$1)`, id) {
-				t.Fatal("routing timer should be cancelled")
+				t.Fatal("routing turns should be forgotten")
 			}
 			fallbacks(id, 0)
-			if scenario.name == "close" {
-				receive(phone, "reopen-after-cancel")
-				fresh := currentAttempt(id)
-				fire(attempt)
-				if got := currentAttempt(id); got != fresh || got.Cycle == attempt.Cycle {
-					t.Fatalf("old cycle changed the reopened conversation: %+v", got)
-				}
-			}
 		})
 	}
 }
