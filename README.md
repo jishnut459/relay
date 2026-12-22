@@ -1,191 +1,161 @@
-# WhatsApp SaaS
+# WhatsApp SaaS (Relay)
 
-A multi-tenant customer-support SaaS for businesses using the official WhatsApp Business Platform. The current delivery is a credential-free local support MVP with a shared inbox, team roles and durable message processing. Automations is a planned feature; its editor, simulator and bot runtime have been removed. Live Meta onboarding and account acceptance are still in progress.
+A multi-tenant, shared-inbox customer support app for businesses on the official WhatsApp Business Platform. The product UI is called **Relay**.
 
-## Product principles
+Each business gets its own workspace, connects its own WhatsApp Business Account (WABA) and pays Meta messaging charges directly. You can run the whole support journey locally with a built-in simulator, with no Meta account or credentials.
 
-- Each business owns its workspace and connects its own WhatsApp Business Account (WABA).
-- The customer pays Meta messaging charges directly; the SaaS subscription is separate.
-- Use Meta's official WhatsApp Cloud API only. The product does not automate WhatsApp Web.
-- Keep customer messages, credentials, jobs, and media scoped to the workspace that owns them.
-- Persist outbound messages before sending and make inbound processing idempotent and retryable.
-- Keep the local simulator separate from live mode so contributors can build without Meta credentials.
+> **Status:** the features below are built and exercised against the simulator and mocked Meta responses. Acceptance with a real Meta business account is still pending, and the project is not certified for production use.
 
-## Architecture at a glance
+## Features
 
-```mermaid
-flowchart LR
-  Browser["Browser<br/>React + shadcn/ui"]
-  Proxy["Same-origin API proxy<br/>Next.js route handler"]
-  API["Go API<br/>net/http + identity + support"]
-  DB[("PostgreSQL<br/>product data + River jobs")]
-  Workers["River workers<br/>embedded in API or optional worker process"]
-  Meta[Meta WhatsApp Cloud API]
-  Mail["SMTP<br/>Mailpit locally"]
-  Fake[Local fake adapter]
-  Browser -->|HTTPS / same-origin cookie| Proxy
-  Proxy -->|internal HTTP| API
-  API <-->|queries / transactions| DB
-  API -->|persist job with product row| DB
-  Workers -->|claim / retry jobs| DB
-  Workers -->|live send / media upload| Meta
-  Meta -->|signed webhook| API
-  API -->|password reset / invitation email| Mail
-  Workers -->|local simulation| Fake
-```
+**Shared inbox**
 
-The application is a **Go modular monolith**, not a set of independently deployed microservices. PostgreSQL is the durable system of record and also backs River's job queue. The API starts River workers by default; an optional worker container can add processing capacity. The Next.js server proxies browser API calls to the Go API, keeping browser requests same-origin and forwarding the session cookie and CSRF header.
+- Conversations with assignment, read/unread, close and reopen, and an activity timeline
+- Private notes and tags
+- PNG, JPEG and PDF attachments up to 5 MiB
+- Quick replies with `/` search and variables such as `{{name}}`
+- Live updates over Server-Sent Events
 
-## Main components
+**WhatsApp**
 
-| Component | Responsibility |
-|---|---|
-| `frontend/` | Next.js App Router, React, TypeScript, shadcn/ui components, shared inbox and workspace settings. |
-| `frontend/app/api/[...path]/route.ts` | Same-origin proxy to the internal Go API; forwards cookies, origin, CSRF and SSE resume headers; disables caching. |
-| `backend/cmd/api` | Loads configuration, connects to PostgreSQL, registers auth/support routes, starts River workers, and serves health checks. |
-| `backend/internal/identity` | Signup/login, password hashing, cookie sessions, logout/revocation, password reset, configurable sender and authenticated TLS SMTP, request validation and rate limiting. |
-| `backend/internal/support` | Workspace membership/roles, WhatsApp connection, webhook ingestion, inbox and media APIs, message processing and SSE. |
-| `backend/internal/tenancy` | Shared tenant-scope helpers and isolation tests. Tenant authorization is enforced in request handling and workspace-qualified SQL queries. |
-| `backend/cmd/worker` | Optional second River worker process using the same database and support adapters. |
-| `backend/db/migrations/` | Reversible PostgreSQL schema migrations. River maintains its own queue schema migration history. |
-| `compose.yaml` | Local PostgreSQL, migration job, Go API, Next.js frontend, Mailpit, and optional worker profile. Services bind to loopback for local use. |
+- Meta Embedded Signup v5, for a dedicated number or an eligible WhatsApp Business app number (Coexistence)
+- Manual connection for a number already registered with Cloud API
+- Utility template drafts, submission and review status, plus sending approved text templates
+- Enforcement of the 24-hour customer service window
+- Delivery states, retries and manual resolution of uncertain sends
 
-## Request and trust boundaries
+**Team and workspace**
 
-1. The browser calls `/api/v1/...` on the frontend origin. The Next.js route proxies the request to the API's internal URL and does not expose that URL to client code.
-2. The API validates the session cookie. Mutating browser requests also require the configured same-origin `Origin` and CSRF marker. Public Meta webhook routes are separate from workspace-authenticated routes.
-3. For a workspace route, the API checks that the authenticated user is a current member of the workspace in the path before passing that workspace scope to the handler. Owner/admin-only actions are checked on the server.
-4. Queries for conversations, messages, media, connections and audit history include the authorized workspace ID. IDs alone do not grant access.
-5. Live Meta credentials are encrypted at rest with AES-GCM using `CREDENTIAL_KEY`. They are not returned to the frontend. Logs and provider-facing errors must not expose tokens or raw provider response bodies.
+- Email signup, password reset and invitations
+- Owner, admin and agent roles, and teams
+- Automatic routing of inbound conversations by team policy
+- Agent performance reports
+- Guided, resumable onboarding
 
-Local development uses HTTP and a local cookie configuration. Outside local/test mode, the API requires an HTTPS app origin. Production deployment still needs a deliberate TLS termination, secret-management, database-backup, monitoring, and operational-security setup.
+**Planned, not available yet:** automations and chatbots, broadcast campaigns, contacts management, billing, commerce integrations and additional channels.
 
-## WhatsApp message lifecycle
+## Quick start
 
-### Incoming messages and delivery events
-
-```mermaid
-sequenceDiagram
-  participant Meta
-  participant API as Go API
-  participant DB as PostgreSQL
-  participant Q as River worker
-  participant UI as Inbox browser
-  Meta->>API: POST /webhooks/meta + X-Hub-Signature-256
-  API->>API: Validate HMAC against raw request bytes
-  API->>DB: Store accepted event + enqueue job in one transaction
-  API-->>Meta: Acknowledge accepted webhook
-  Q->>DB: Claim durable event job
-  Q->>DB: Deduplicate/provider-match and update contact, conversation, message or delivery state
-  UI->>API: Authenticated workspace SSE connection
-  API-->>UI: Workspace revision notification
-  UI->>API: Refetch current conversation data
-```
-
-Webhook events are size-bounded, signature-checked, persisted before acknowledgement, deduplicated, and processed asynchronously. A database-backed River job retries transient processing failures; replayed event bodies do not create duplicate conversations/messages. The SSE stream is workspace-authorized and tells the client to refetch current state rather than treating the event payload as a complete data snapshot.
-
-### Outgoing replies
-
-Browser/API arrows below are logical calls through the same-origin proxy. Private notes are stored locally in the inbox and are never queued for a provider send.
-
-```mermaid
-sequenceDiagram
-  participant UI as Inbox browser
-  participant API as Go API
-  participant DB as PostgreSQL
-  participant Q as River worker
-  participant Provider as Fake adapter or Meta Cloud API
-  UI->>API: Reply or attachment + client idempotency key
-  API->>API: Check membership, conversation, connection and policy
-  API->>DB: Persist message and enqueue outbound job in same transaction
-  API-->>UI: Queued message
-  Q->>DB: Load message and current connection
-  Q->>DB: Commit live send intent before the external POST
-  Q->>Provider: Send through selected adapter
-  Provider-->>Q: Provider message ID / error
-  Q->>DB: Persist sent, definite failure or uncertain outcome
-  Provider-->>API: Later delivery/read/failure webhook
-  API->>DB: Reconcile monotonic delivery state
-```
-
-Free-form customer replies are allowed only while the 24-hour service window is open. Outside that window, the backend requires a currently approved template. Body/footer templates support bounded positional text parameters with server-rendered history and approval checks before sending. Live sends commit intent before the external POST. Unknown outcomes stop automatic resend and require a matching callback or audited human confirmation; definite throttling remains retryable. Exactly-once external delivery cannot be guaranteed. Real-provider callback and recovery behavior still require live acceptance.
-
-## Fake and live provider modes
-
-- **Local/test:** workspace owners/admins can connect the deterministic fake adapter and use the **Simulate message** action. Fake inbound controls are registered only in local/test mode. No Meta credentials or real messages are used.
-- **Live credential connection:** outside local mode, an owner/admin can submit a phone number ID, WABA ID and access token after server readiness checks pass. The API verifies the phone under the selected WABA, confirms app subscription, encrypts the token, and stores connection metadata. Failed reconnection leaves the existing connection intact.
-- **Hosted customer onboarding:** Meta Embedded Signup is not implemented yet. Production customer onboarding needs an approved Meta app/configuration and acceptance of the authorization-code exchange, permission grants, cancel/retry behavior, webhook events and real sends.
-
-The live path has not yet been accepted against a real business account. See [Meta setup and live acceptance](docs/meta-setup.md) before configuring credentials. Never put real credentials in the local `.env` or local Compose stack.
-
-## Data and tenancy model
-
-The current schema is shared PostgreSQL tables with explicit workspace ownership. Important records include:
-
-- **Identity:** users, password-reset tokens and sessions.
-- **Workspace:** workspaces, workspace memberships/roles, business profile and invitations.
-- **WhatsApp:** one connection per workspace, encrypted credential, phone/WABA identifiers and status.
-- **Inbox:** contacts, conversations, ordered messages, media blobs, delivery events and append-style audit entries.
-- **Inbound processing:** accepted webhook payload/digest and River jobs; payload digest/provider IDs support deduplication.
-
-Migrations are under `backend/db/migrations/`. Tenant scoping is enforced in the application/API query layer; it is not currently a claim that every tenant table is guarded by PostgreSQL row-level security. Keep workspace scope explicit in any new query, job payload, cache key, file access, and event stream. Integration tests exercise cross-workspace denial.
-
-## Shared inbox behavior
-
-- Inbox APIs provide cursor-paginated conversations and message history, assignment/availability, read/unread, tags, notes, close/reopen, authenticated media access and delivery states.
-- Workspace updates use authenticated Server-Sent Events (SSE). Clients reconnect/refetch after a stream update; normal REST APIs remain the source of truth.
-- Selected thread details refresh independently of inbox filters. Request ordering and workspace/thread guards keep old responses from undoing a close or mixing customer histories.
-- Incoming messages go directly to the shared inbox without generating bot replies.
-- The Automations tab shows a planned-feature page. Workflow endpoints and storage are removed by migration 000011; see the upgrade and rollback notes in [the local MVP guide](docs/local-mvp.md).
-
-## Local development topology
-
-```mermaid
-flowchart TB
-  subgraph Compose[Docker Compose on loopback]
-    Web[Frontend :3000]
-    API[API :8080]
-    PG[(PostgreSQL :5432)]
-    MP["Mailpit UI :8025<br/>SMTP :1025"]
-    Mig[One-shot migration service]
-    Worker[Optional worker profile]
-  end
-  Web --> API
-  API --> PG
-  API --> MP
-  Mig --> PG
-  Mig -. schema ready before startup .-> API
-  Worker --> PG
-```
-
-Start the local stack:
+You need Docker with Compose v2.
 
 ```sh
+git clone https://github.com/jishnut459/whatsapp-saas.git
+cd whatsapp-saas
+cp .env.example .env
 docker compose up --build -d
 ```
 
-Open [http://localhost:3000](http://localhost:3000) and register. Password-reset and invitation mail is captured in [Mailpit](http://localhost:8025). PostgreSQL data persists in the `postgres_data` volume. To run an additional worker process, start the Compose `worker` profile. The API already runs workers by default.
+| Service | URL |
+|---|---|
+| App | http://localhost:3000 |
+| API health check | http://localhost:8080/healthz |
+| Captured email (Mailpit) | http://localhost:8025 |
 
-For real invitation and reset email, configure a verified sender and authenticated
-STARTTLS/implicit TLS SMTP using the [email setup guide](docs/live-infrastructure.md#configure-email-delivery).
-The password is mounted into API only. Private capture remains the default;
-external provider delivery requires separate acceptance.
+Then try the demo:
 
-Full demo steps, verification commands and recovery guidance are in [docs/local-mvp.md](docs/local-mvp.md). API contract: [docs/openapi.yaml](docs/openapi.yaml). Migration operations: [docs/database-migrations.md](docs/database-migrations.md).
+1. Create an account (password of 12 to 72 bytes) and a workspace.
+2. Follow **Set up your WhatsApp inbox** and connect simulated WhatsApp.
+3. Use **Simulate message**, open the conversation and reply.
+4. Invite an agent and open the invitation from Mailpit in a separate browser profile.
 
-An independent live-account infrastructure stack is available in
-[`deploy/compose.live.yaml`](deploy/compose.live.yaml), with HTTPS ingress, private
-database/API/workers, file-mounted secrets and encrypted backup/restore tooling.
-It starts without Meta credentials and keeps simulator endpoints disabled. See
-[live infrastructure setup and recovery](docs/live-infrastructure.md); real Meta
-acceptance and production launch review remain outstanding.
+The [local MVP guide](docs/local-mvp.md) has the full walkthrough, including simulated failures and templates.
 
-## Current status and roadmap boundary
+Stop with `docker compose down`. Adding `-v` deletes your local database.
 
-**Implemented locally:** authentication/reset, workspaces/memberships/invitations, fake WhatsApp integration, durable inbound/outbound processing, shared inbox, assignment, notes/tags/media and SSE updates. Feature verification evidence is recorded in the corresponding PRs.
+The default credentials are for local development only, and all ports bind to loopback. Never put real Meta credentials in the local `.env` or Compose stack.
 
-**Remaining for live WhatsApp acceptance:** hosted Embedded Signup, actual app/account permissions and credentials, public HTTPS webhook validation, real sends/media/templates/delivery callbacks, token expiry/revocation and credential rotation/recovery, and real-provider acceptance of ambiguous-send reconciliation. Positional text template parameters, inbound PNG/JPEG/PDF downloads up to 5 MiB, persisted send intent and uncertain-outcome controls are implemented with mocked-provider coverage. Named/richer template components, template-list pagination, other attachment formats and real provider behavior remain acceptance work.
+## Tech stack
 
-**Later product scope:** broadcast marketing campaigns, Shopify/Amazon Seller integrations, billing, additional channels, advanced AI, and production hosting are not part of the current local support MVP. The eventual architecture should add these behind explicit modules/adapters and workspace-scoped APIs, not imply they are already available.
+| Layer | Technology |
+|---|---|
+| Frontend | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4, Base UI, shadcn/ui |
+| Backend | Go 1.25 (`net/http`), pgx |
+| Database and jobs | PostgreSQL 17, River |
+| Testing | Go tests, Node test runner, Playwright |
+| Deployment | Docker Compose, Caddy, GitHub Actions |
 
-See [docs/HANDOFF.md](docs/HANDOFF.md) for engineering continuation notes and [GitHub issues](https://github.com/jishnut459/whatsapp-saas/issues) for the backlog.
+## Architecture
+
+```mermaid
+flowchart LR
+  Browser["Browser"] -->|same-origin cookie| Proxy["Next.js API proxy"]
+  Proxy --> API["Go API"]
+  Meta["Meta Cloud API"] -->|signed webhooks| API
+  API <--> DB[("PostgreSQL<br/>data + River jobs")]
+  Workers["River workers"] <--> DB
+  Workers -->|live sends| Meta
+  Workers -->|local mode| Fake["Simulator adapter"]
+  API -->|invitations, resets| Mail["SMTP"]
+```
+
+The backend is a Go modular monolith. The API runs River workers itself, and an optional `worker` Compose profile adds another worker process.
+
+- **Tenancy:** shared tables with explicit workspace ownership. Membership is checked on the server and queries are scoped by workspace ID. PostgreSQL row-level security is not used.
+- **Reliability:** webhooks are signature-checked, stored before acknowledgement and deduplicated. Outbound messages are persisted before sending. A send with an unknown outcome is never resent automatically.
+- **Secrets:** Meta access tokens are encrypted at rest with AES-GCM and never returned to the browser.
+
+## Project structure
+
+```text
+backend/
+  cmd/api, cmd/worker   entry points
+  internal/identity     accounts, sessions, email
+  internal/support      workspaces, WhatsApp, inbox, routing, templates
+  db/migrations/        SQL migrations
+frontend/
+  app/                  pages and the API proxy route
+  components/           inbox, onboarding, settings
+  e2e/                  Playwright journeys
+deploy/                 live and staging Compose, Caddy, systemd
+scripts/                live operations, backups, staging deploy
+docs/                   guides and API contract
+```
+
+## Development
+
+Outside Docker you need Go 1.25.3, Node 22.20.0 and npm 11.6.1. `make api`, `make worker` and `make frontend-dev` start the individual processes; see [configuration](docs/configuration.md) for the environment they need.
+
+```sh
+# backend/
+go test ./...
+go vet ./...
+
+# frontend/
+npm ci
+npm test
+npm run typecheck
+npm run lint
+npm run build
+npm run test:e2e   # needs the Compose stack running
+```
+
+Database integration tests use `TEST_DATABASE_URL`.
+
+Helpful targets: `make migrate-up`, `make migrate-down`, `make sqlc-generate`.
+
+## Deployment
+
+The live stack in [`deploy/compose.live.yaml`](deploy/compose.live.yaml) is separate from the local one: HTTPS through Caddy, private services, file-mounted secrets, encrypted backups and no simulator endpoints. Never combine it with `compose.yaml`.
+
+- [Live infrastructure setup and recovery](docs/live-infrastructure.md)
+- [Staging deployment](docs/staging-deploy.md), run manually from GitHub Actions
+- [Meta app setup and live acceptance](docs/meta-setup.md)
+
+Going live also needs external approvals: an eligible Meta app (Tech Provider or Solution Partner), the required permissions and a real email relay.
+
+## Documentation
+
+| Topic | Document |
+|---|---|
+| Local demo | [docs/local-mvp.md](docs/local-mvp.md) |
+| Configuration | [docs/configuration.md](docs/configuration.md) |
+| API contract | [docs/openapi.yaml](docs/openapi.yaml) |
+| Database migrations | [docs/database-migrations.md](docs/database-migrations.md) |
+| Authentication | [docs/authentication.md](docs/authentication.md) |
+| WhatsApp templates | [docs/whatsapp-templates.md](docs/whatsapp-templates.md) |
+| UI design | [docs/ui-design.md](docs/ui-design.md) |
+| Backlog | [docs/BACKLOG.md](docs/BACKLOG.md) and [GitHub issues](https://github.com/jishnut459/whatsapp-saas/issues) |
+
+## Contributing
+
+Work on a focused branch and open a pull request that references its issue with `Refs #<number>`. Add tests for new behavior, including failure and tenant isolation cases. Never commit secrets, access tokens or customer data.
