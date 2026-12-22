@@ -104,6 +104,10 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
     .getByRole("button", { name: "Workspace settings", exact: true })
     .click();
   await page
+    .getByRole("navigation", { name: "Settings sections" })
+    .getByRole("button", { name: "Team", exact: true })
+    .click();
+  await page
     .getByRole("button", { name: "User Management", exact: true })
     .click();
   await page.getByRole("button", { name: "Teams", exact: true }).click();

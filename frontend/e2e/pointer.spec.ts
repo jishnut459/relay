@@ -28,9 +28,7 @@ test("clickable controls show a pointer and a hover state", async ({
       "pointer",
     );
 
-  const connection = page.getByRole("button", {
-    name: "Manage WhatsApp connection",
-  });
+  const connection = page.getByRole("button", { name: "Reconnect WhatsApp" });
   const background = () =>
     connection.evaluate((node) => getComputedStyle(node).backgroundColor);
   const resting = await background();

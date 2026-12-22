@@ -13,6 +13,7 @@ import {
   Radio,
   Users,
   Building2,
+  TriangleAlert,
   ChevronRight,
   ShieldCheck,
   Sparkles,
@@ -200,7 +201,10 @@ export default function Home() {
     setWid(w.id);
     setView("setup");
   };
+  const [settingsSection, setSettingsSection] =
+    useState<SettingsSection>("business");
   const navigate = (nextView: string) => {
+    if (nextView === "settings") setSettingsSection("business");
     setView(nextView);
     if (window.matchMedia("(max-width: 720px)").matches) {
       setSidebarExpanded(false);
@@ -228,8 +232,6 @@ export default function Home() {
         user={user}
         role={workspace?.role}
         live={live}
-        connected={connection?.status === "connected"}
-        simulated={connection?.mode === "fake"}
         busy={busy}
         onExpandNavigation={
           (view === "inbox" || view === "setup") && !sidebarExpanded
@@ -245,8 +247,6 @@ export default function Home() {
             await refresh();
           })
         }
-        onSettings={() => navigate("settings")}
-        onInbox={() => navigate("inbox")}
         onSignOut={() =>
           run(async () => {
             await api("/auth/logout", "POST", {});
@@ -278,8 +278,8 @@ export default function Home() {
               workspace?.role !== "agent"
             )) ||
             !workspace) && (
-            <div className="page-heading">
-              <div>
+            <div className="page-heading flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
                 <h1 className="page-title">
                   {view === "inbox"
                     ? "Team Inbox"
@@ -295,7 +295,7 @@ export default function Home() {
                               ? "Quick replies"
                               : view === "templates"
                                 ? "WhatsApp templates"
-                                : "Your workspace"}
+                                : "Settings"}
                 </h1>
                 {view !== "templates" && view !== "quick-replies" && (
                   <p className="mt-2 text-base text-muted-foreground">
@@ -307,33 +307,35 @@ export default function Home() {
                           ? "A home for your customer relationships."
                           : view === "automation"
                             ? "Automated replies and workflow tools are planned for a future release."
-                            : "Set up your business, invite teammates and connect WhatsApp."}
+                            : view === "settings" && workspace
+                              ? `${workspace.name} workspace`
+                              : "Set up your business, invite teammates and connect WhatsApp."}
                   </p>
                 )}
               </div>
-            </div>
-          )}
-          {(view === "settings" || view === "users") && (
-            <div className="workspace-controls mb-5 flex items-center gap-2 min-w-0">
-              <Select
-                aria-label="Switch workspace"
-                value={wid}
-                onValueChange={(value) => {
-                  setWid(value);
-                  setView("inbox");
-                }}
-                className="workspace-select"
-              >
-                {!workspaces.length && (
-                  <SelectItem value="">No workspace</SelectItem>
-                )}
-                {workspaces.map((w) => (
-                  <SelectItem key={w.id} value={w.id}>
-                    {w.name}
-                  </SelectItem>
-                ))}
-              </Select>
-              <CreateWorkspace create={create} run={run} busy={busy} />
+              {(view === "settings" || view === "users") && (
+                <div className="workspace-controls flex items-center gap-2 min-w-0">
+                  <Select
+                    aria-label="Switch workspace"
+                    value={wid}
+                    onValueChange={(value) => {
+                      setWid(value);
+                      setView("inbox");
+                    }}
+                    className="workspace-select"
+                  >
+                    {!workspaces.length && (
+                      <SelectItem value="">No workspace</SelectItem>
+                    )}
+                    {workspaces.map((w) => (
+                      <SelectItem key={w.id} value={w.id}>
+                        {w.name}
+                      </SelectItem>
+                    ))}
+                  </Select>
+                  <CreateWorkspace create={create} run={run} busy={busy} />
+                </div>
+              )}
             </div>
           )}
           {error && (
@@ -471,27 +473,24 @@ export default function Home() {
               onNavigate={navigate}
             />
           ) : view === "settings" ? (
-            <>
-              {workspace.role !== "agent" && (
-                <Button className="mb-5" onClick={() => navigate("setup")}>
-                  Start guided setup
-                </Button>
-              )}
-              <WorkspaceSettings
-                key={wid}
-                onUsers={() => setView("users")}
-                workspace={workspace}
-                connection={connection}
-                members={members}
-                base={base}
-                run={run}
-                busy={busy}
-                refresh={async () => {
-                  await refresh();
-                  await loadWorkspaces();
-                }}
-              />
-            </>
+            <WorkspaceSettings
+              key={wid}
+              onGuidedSetup={() => navigate("setup")}
+              section={settingsSection}
+              setSection={setSettingsSection}
+              onUsers={() => setView("users")}
+              userId={user.id}
+              workspace={workspace}
+              connection={connection}
+              members={members}
+              base={base}
+              run={run}
+              busy={busy}
+              refresh={async () => {
+                await refresh();
+                await loadWorkspaces();
+              }}
+            />
           ) : view === "campaigns" || view === "contacts" ? (
             <UpcomingSection section={view} onInbox={() => setView("inbox")} />
           ) : view === "automation" ||
@@ -501,6 +500,35 @@ export default function Home() {
               section="automation"
               onInbox={() => setView("inbox")}
             />
+          ) : connection && connection.status !== "connected" ? (
+            <section
+              aria-label="WhatsApp connection"
+              className="m-auto max-w-lg px-4 py-16 text-center"
+            >
+              <h1 className="sr-only">Team Inbox</h1>
+              <div className="mx-auto mb-4 grid size-14 place-items-center rounded-full bg-red-100 text-red-700">
+                <TriangleAlert aria-hidden="true" className="size-6" />
+              </div>
+              <h2 className="text-xl font-semibold">
+                Connect WhatsApp to start receiving messages
+              </h2>
+              <p className="mt-2 text-muted-foreground">
+                Your inbox is paused until a number is connected.
+                {workspace.role === "agent" &&
+                  " Ask an owner or admin to reconnect."}
+              </p>
+              {workspace.role !== "agent" && (
+                <Button
+                  className="mt-5 bg-foreground hover:bg-foreground/90"
+                  onClick={() => {
+                    navigate("settings");
+                    setSettingsSection("whatsapp");
+                  }}
+                >
+                  Reconnect WhatsApp
+                </Button>
+              )}
+            </section>
           ) : (
             <>
               <Inbox
@@ -1150,7 +1178,17 @@ function FakeMessage({
   );
 }
 
+const settingsSections = [
+  ["business", "Business"],
+  ["team", "Team"],
+  ["whatsapp", "WhatsApp"],
+] as const;
+type SettingsSection = (typeof settingsSections)[number][0];
+
 function WorkspaceSettings({
+  section,
+  setSection,
+  onGuidedSetup,
   onUsers,
   workspace,
   connection,
@@ -1159,8 +1197,13 @@ function WorkspaceSettings({
   run,
   busy,
   refresh,
+  userId,
 }: {
+  section: SettingsSection;
+  setSection: (section: SettingsSection) => void;
+  onGuidedSetup: () => void;
   onUsers: () => void;
+  userId: string;
   workspace: Workspace;
   connection: Connection | null;
   members: Member[];
@@ -1188,238 +1231,287 @@ function WorkspaceSettings({
     };
   }, [base, admin]);
   return (
-    <div className="workspace-settings grid xl:grid-cols-2 gap-6 max-w-6xl">
-      <BusinessProfile workspace={workspace} base={base} refresh={refresh} />
-      <Card>
-        <CardHeader>
-          <div className="flex gap-3 items-center">
-            <span className="settings-icon">
-              <Users size={19} />
-            </span>
-            <CardTitle>2. Bring your team</CardTitle>
-          </div>
-          <CardDescription>
-            Invite an admin or agent to share the inbox.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <div className="space-y-3">
-            {members.map((m) => (
-              <div key={m.id} className="flex items-center gap-3 text-sm">
-                <span className="h-8 w-8 rounded-full bg-muted grid place-items-center text-xs font-semibold">
-                  {m.email.slice(0, 2).toUpperCase()}
-                </span>
-                <span className="flex-1 truncate">{m.email}</span>
-                <Badge variant="outline">{m.role}</Badge>
-                <span
-                  className={`h-2 w-2 rounded-full ${m.available ? "bg-green-500" : "bg-slate-300"}`}
-                />
-              </div>
-            ))}
-          </div>
-          {admin && (
-            <Button onClick={onUsers}>
-              <Users size={16} />
-              User Management
-            </Button>
-          )}
-        </CardContent>
-      </Card>
-      <Card className="xl:col-span-2">
-        <CardHeader>
-          <div className="flex gap-3 items-center">
-            <span className="settings-icon">
-              <WhatsAppIcon size={19} />
-            </span>
-            <CardTitle>3. Connect WhatsApp</CardTitle>
-            <Badge className="ml-auto" variant="secondary">
-              {connection?.status || "Loading…"}
-            </Badge>
-          </div>
-          <CardDescription>
-            {connection?.local
-              ? "Use simulated WhatsApp to try the product without credentials."
-              : "Connect a WhatsApp number through Meta or use advanced manual setup."}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {admin && connection && !connection.local && (
-            <EmbeddedSignup
-              key={`${base}:${connection.status}`}
-              base={base}
-              replacing={connection.status === "connected"}
-              onConnected={refresh}
-            />
-          )}
-          {connection?.status === "connected" ? (
-            <div className="flex flex-wrap gap-4 items-center justify-between rounded-xl border bg-muted/50 p-5">
-              <div>
-                <p className="font-medium">
-                  {connection.mode === "fake"
-                    ? "Your simulated number is ready"
-                    : "Meta WhatsApp connected"}
-                </p>
-                <p className="text-sm text-muted-foreground mt-1">
-                  {connection.mode === "fake"
-                    ? "Use “Simulate message” to start a customer conversation."
-                    : connection.phone_id}
-                </p>
-                {connection.account_type === "coexistence" && (
-                  <div className="mt-2 space-y-1 text-sm text-muted-foreground">
-                    <p>You can keep replying in the WhatsApp Business app.</p>
-                    {connection.history_sync === "pending" && (
-                      <p>
-                        Keep the app open while Meta checks or syncs your chat
-                        history.
-                      </p>
-                    )}
-                    {connection.history_sync === "complete" && (
-                      <p>Chat history sync completed.</p>
-                    )}
-                    {connection.history_sync === "declined" && (
-                      <p>You chose to keep your chat history in WhatsApp.</p>
-                    )}
-                    {connection.history_sync === "failed" && (
-                      <p>
-                        Meta did not confirm history sync. You can still use the
-                        connected number for new messages.
-                      </p>
-                    )}
-                    <p>
-                      To remove Meta access, open WhatsApp Business → Settings →
-                      Account → Business Platform → Disconnect Account.
-                    </p>
-                  </div>
-                )}
-              </div>
-              <Button
-                disabled={busy || !admin}
-                variant="outline"
-                onClick={() =>
-                  run(async () => {
-                    await api(`${base}/connection`, "DELETE");
-                    await refresh();
-                  })
-                }
-              >
-                Disconnect
-              </Button>
-            </div>
-          ) : connection?.local ? (
+    <div className="workspace-settings flex max-w-4xl flex-col gap-6 md:flex-row">
+      <div className="shrink-0 space-y-3 md:w-44">
+        <nav
+          aria-label="Settings sections"
+          className="flex flex-wrap gap-1 md:flex-col"
+        >
+          {settingsSections.map(([id, label]) => (
             <Button
-              disabled={busy || !admin}
-              onClick={() =>
-                run(async () => {
-                  await api(`${base}/connection`, "PUT", { mode: "fake" });
-                  await refresh();
-                  setNotice(
-                    "WhatsApp simulator connected. Open the inbox to get started.",
-                  );
-                })
-              }
+              key={id}
+              variant={section === id ? "secondary" : "ghost"}
+              className="justify-start"
+              aria-current={section === id ? "page" : undefined}
+              onClick={() => setSection(id)}
             >
-              <Radio size={16} />
-              Connect simulated WhatsApp
+              {label}
             </Button>
-          ) : (
-            connection &&
-            (admin && !setup?.ready ? (
-              <p className="rounded-lg border bg-muted p-4 text-sm">
-                {setupError
-                  ? "Service configuration could not be checked."
-                  : setup
-                    ? "Live connection isn’t ready yet. Review the setup checklist below before entering credentials."
-                    : "Checking live connection setup…"}
-              </p>
-            ) : (
-              <details className="rounded-lg border p-4">
-                <summary className="cursor-pointer text-sm font-medium">
-                  Advanced manual connection
-                </summary>
-                <form
-                  className="mt-4 grid md:grid-cols-2 gap-4"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const form = e.currentTarget,
-                      d = new FormData(form);
-                    run(async () => {
-                      await api(`${base}/connection`, "PUT", {
-                        mode: "live",
-                        phone_id: d.get("phone"),
-                        waba_id: d.get("waba"),
-                        token: d.get("token"),
-                      });
-                      await refresh();
-                      form.reset();
-                    });
-                  }}
-                >
-                  <label className="space-y-2">
-                    Phone number ID
-                    <Input
-                      name="phone"
-                      required
-                      disabled={!admin}
-                      inputMode="numeric"
-                      pattern="[0-9]{1,40}"
-                      maxLength={40}
+          ))}
+        </nav>
+        {admin && (
+          <Button
+            variant={connection?.status === "connected" ? "link" : "outline"}
+            onClick={onGuidedSetup}
+          >
+            Start guided setup
+          </Button>
+        )}
+      </div>
+      {/* Sections stay mounted so unsaved input survives switching. */}
+      <div className="min-w-0 flex-1 space-y-4">
+        <div hidden={section !== "business"}>
+          <BusinessProfile
+            workspace={workspace}
+            base={base}
+            refresh={refresh}
+          />
+        </div>
+        <div hidden={section !== "team"}>
+          <Card>
+            <CardHeader>
+              <div className="flex gap-3 items-center">
+                <span className="settings-icon">
+                  <Users size={19} />
+                </span>
+                <CardTitle>Team</CardTitle>
+              </div>
+              <CardDescription>
+                Invite an admin or agent to share the inbox.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <div className="space-y-3">
+                {members.map((m) => (
+                  <div key={m.id} className="flex items-center gap-3 text-sm">
+                    <span className="h-8 w-8 rounded-full bg-muted grid place-items-center text-xs font-semibold">
+                      {m.email.slice(0, 2).toUpperCase()}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {m.email}
+                      {m.id === userId && (
+                        <span className="text-muted-foreground"> (you)</span>
+                      )}
+                    </span>
+                    <Badge variant="outline">{m.role}</Badge>
+                    <span
+                      className={`h-2 w-2 rounded-full ${m.available ? "bg-green-500" : "bg-slate-300"}`}
                     />
-                  </label>
-                  <label className="space-y-2">
-                    WhatsApp business account ID
-                    <Input
-                      name="waba"
-                      required
-                      disabled={!admin}
-                      inputMode="numeric"
-                      pattern="[0-9]{1,40}"
-                      maxLength={40}
-                    />
-                  </label>
-                  <label className="space-y-2 md:col-span-2">
-                    System user access token
-                    <Input
-                      name="token"
-                      type="password"
-                      required
-                      disabled={!admin}
-                      autoComplete="off"
-                      minLength={20}
-                      maxLength={4096}
-                    />
-                  </label>
-                  <div>
-                    <Button disabled={busy || !admin}>
-                      Verify and connect Meta
-                    </Button>
                   </div>
-                </form>
-              </details>
-            ))
-          )}
-          {admin && connection && (
-            <MetaPreparation
-              setup={setup}
-              error={setupError}
-              local={connection.local}
-            />
-          )}
-          <p className="text-xs text-muted-foreground">
-            Your business owns its Meta account. Live Meta usage charges are
-            billed separately by Meta.
+                ))}
+              </div>
+              {admin && (
+                <Button onClick={onUsers}>
+                  <Users size={16} />
+                  User Management
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+        <div hidden={section !== "whatsapp"}>
+          <Card>
+            <CardHeader>
+              <div className="flex gap-3 items-center">
+                <span className="settings-icon">
+                  <WhatsAppIcon size={19} />
+                </span>
+                <CardTitle>WhatsApp</CardTitle>
+                <Badge className="ml-auto" variant="secondary">
+                  {connection?.status || "Loading…"}
+                </Badge>
+              </div>
+              <CardDescription>
+                {connection?.local
+                  ? "Use simulated WhatsApp to try the product without credentials."
+                  : "Connect a WhatsApp number through Meta or use advanced manual setup."}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {connection?.status === "connected" ? (
+                <div className="flex flex-wrap gap-4 items-center justify-between rounded-xl border bg-muted/50 p-5">
+                  <div>
+                    <p className="font-medium">
+                      {connection.mode === "fake"
+                        ? "Your simulated number is ready"
+                        : "Meta WhatsApp connected"}
+                    </p>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      {connection.mode === "fake"
+                        ? "Use “Simulate message” to start a customer conversation."
+                        : connection.phone_id}
+                    </p>
+                    {connection.account_type === "coexistence" && (
+                      <div className="mt-2 space-y-1 text-sm text-muted-foreground">
+                        <p>
+                          You can keep replying in the WhatsApp Business app.
+                        </p>
+                        {connection.history_sync === "pending" && (
+                          <p>
+                            Keep the app open while Meta checks or syncs your
+                            chat history.
+                          </p>
+                        )}
+                        {connection.history_sync === "complete" && (
+                          <p>Chat history sync completed.</p>
+                        )}
+                        {connection.history_sync === "declined" && (
+                          <p>
+                            You chose to keep your chat history in WhatsApp.
+                          </p>
+                        )}
+                        {connection.history_sync === "failed" && (
+                          <p>
+                            Meta did not confirm history sync. You can still use
+                            the connected number for new messages.
+                          </p>
+                        )}
+                        <p>
+                          To remove Meta access, open WhatsApp Business →
+                          Settings → Account → Business Platform → Disconnect
+                          Account.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                  <Button
+                    disabled={busy || !admin}
+                    variant="outline"
+                    onClick={() =>
+                      run(async () => {
+                        await api(`${base}/connection`, "DELETE");
+                        await refresh();
+                      })
+                    }
+                  >
+                    Disconnect
+                  </Button>
+                </div>
+              ) : connection?.local ? (
+                <Button
+                  disabled={busy || !admin}
+                  onClick={() =>
+                    run(async () => {
+                      await api(`${base}/connection`, "PUT", { mode: "fake" });
+                      await refresh();
+                      setNotice(
+                        "WhatsApp simulator connected. Open the inbox to get started.",
+                      );
+                    })
+                  }
+                >
+                  <Radio size={16} />
+                  Connect simulated WhatsApp
+                </Button>
+              ) : (
+                connection &&
+                (admin && !setup?.ready ? (
+                  <p className="rounded-lg border bg-muted p-4 text-sm">
+                    {setupError
+                      ? "Service configuration could not be checked."
+                      : setup
+                        ? "Live connection isn’t ready yet. Review the setup checklist below before entering credentials."
+                        : "Checking live connection setup…"}
+                  </p>
+                ) : (
+                  <details className="rounded-lg border p-4">
+                    <summary className="cursor-pointer text-sm font-medium">
+                      Advanced manual connection
+                    </summary>
+                    <form
+                      className="mt-4 grid md:grid-cols-2 gap-4"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const form = e.currentTarget,
+                          d = new FormData(form);
+                        run(async () => {
+                          await api(`${base}/connection`, "PUT", {
+                            mode: "live",
+                            phone_id: d.get("phone"),
+                            waba_id: d.get("waba"),
+                            token: d.get("token"),
+                          });
+                          await refresh();
+                          form.reset();
+                        });
+                      }}
+                    >
+                      <label className="space-y-2">
+                        Phone number ID
+                        <Input
+                          name="phone"
+                          required
+                          disabled={!admin}
+                          inputMode="numeric"
+                          pattern="[0-9]{1,40}"
+                          maxLength={40}
+                        />
+                      </label>
+                      <label className="space-y-2">
+                        WhatsApp business account ID
+                        <Input
+                          name="waba"
+                          required
+                          disabled={!admin}
+                          inputMode="numeric"
+                          pattern="[0-9]{1,40}"
+                          maxLength={40}
+                        />
+                      </label>
+                      <label className="space-y-2 md:col-span-2">
+                        System user access token
+                        <Input
+                          name="token"
+                          type="password"
+                          required
+                          disabled={!admin}
+                          autoComplete="off"
+                          minLength={20}
+                          maxLength={4096}
+                        />
+                      </label>
+                      <div>
+                        <Button disabled={busy || !admin}>
+                          Verify and connect Meta
+                        </Button>
+                      </div>
+                    </form>
+                  </details>
+                ))
+              )}
+              {admin && connection && !connection.local && (
+                <EmbeddedSignup
+                  key={`${base}:${connection.status}`}
+                  base={base}
+                  replacing={connection.status === "connected"}
+                  onConnected={refresh}
+                />
+              )}
+              {admin && connection && (
+                <MetaPreparation
+                  setup={setup}
+                  error={setupError}
+                  local={connection.local}
+                />
+              )}
+              <p className="text-xs text-muted-foreground">
+                Your business owns its Meta account. Live Meta usage charges are
+                billed separately by Meta.
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+        {notice && (
+          <p role="status" className="text-sm text-primary">
+            {notice}
           </p>
-        </CardContent>
-      </Card>
-      {notice && (
-        <p role="status" className="text-sm text-primary xl:col-span-2">
-          {notice}
-        </p>
-      )}
-      {!admin && (
-        <p className="text-sm text-muted-foreground">
-          An owner or admin can update workspace settings.
-        </p>
-      )}
+        )}
+        {!admin && (
+          <p className="text-sm text-muted-foreground">
+            An owner or admin can update workspace settings.
+          </p>
+        )}
+      </div>
     </div>
   );
 }

@@ -231,25 +231,6 @@
   gap: 8px;
   color: var(--secondary-text);
 }
-.connection-summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  margin-right: 8px;
-  border-right: 1px solid var(--color-border);
-  font-size: 12px;
-}
-.connection-summary strong {
-  margin-left: 5px;
-  color: var(--color-accent-foreground);
-  font-weight: 600;
-}
-.connection-summary > i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
 .account-menu-trigger {
   position: relative;
   border-radius: 50%;
@@ -1510,9 +1491,6 @@
   .app-topbar > div {
     gap: 4px;
   }
-  .connection-summary {
-    display: none;
-  }
   .topbar-account [data-slot="button"] {
     width: 30px;
     height: 30px;
@@ -1586,10 +1564,7 @@
   .upcoming-section h2 {
     font-size: 20px;
   }
-  .workspace-settings {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .workspace-settings > [data-slot="card"] {
+  .workspace-settings [data-slot="card"] {
     min-width: 0;
   }
   .workspace-settings [data-slot="card-header"],
@@ -1909,7 +1884,6 @@
     cursor: pointer;
   }
 }
-.connection-summary:hover,
 .composer-attach:hover,
 .contact-card-heading:hover {
   background-color: var(--quiet);
