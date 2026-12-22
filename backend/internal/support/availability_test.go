@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -138,12 +137,10 @@ func TestAvailabilityAPI(t *testing.T) {
 	until := func(email string) string {
 		t.Helper()
 		var v string
-		if err := pool.QueryRow(ctx, `SELECT coalesce(to_char(offline_until AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI'),'online')
+		if err := pool.QueryRow(ctx, `SELECT CASE WHEN offline_until IS NULL THEN 'online' WHEN NOT isfinite(offline_until) THEN 'infinity'
+			ELSE to_char(offline_until AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI') END
 			FROM workspace_members WHERE workspace_id=$1 AND email=$2`, wid, email).Scan(&v); err != nil {
 			t.Fatal(err)
-		}
-		if strings.HasPrefix(v, "infinity") {
-			return "infinity"
 		}
 		return v
 	}
