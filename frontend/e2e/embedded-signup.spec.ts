@@ -82,6 +82,10 @@ for (const [order, coexistence] of [
             },
           ],
         });
+      if (path.endsWith("/connection/setup"))
+        return route.fulfill({
+          json: { ready: true, signup_ready: true, checks: [] },
+        });
       if (path.endsWith("/connection"))
         return route.fulfill({
           json: {

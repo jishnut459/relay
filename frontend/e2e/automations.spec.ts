@@ -34,8 +34,19 @@ async function setup(page: Page) {
 
 const nav = (page: Page) =>
   page.getByRole("navigation", { name: "Main navigation" });
-const open = (page: Page) =>
-  nav(page).getByRole("button", { name: "Automations", exact: true }).click();
+async function open(page: Page) {
+  const button = nav(page).getByRole("button", {
+    name: "Automations",
+    exact: true,
+  });
+  // Phones hide the sidebar until it is expanded.
+  if (!(await button.isVisible()))
+    await page
+      .getByRole("button", { name: "Expand navigation", exact: true })
+      .filter({ visible: true })
+      .click();
+  await button.click();
+}
 const heading = (page: Page, name: string) =>
   page.getByRole("heading", { name, exact: true, level: 1 });
 
