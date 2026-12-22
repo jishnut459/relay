@@ -65,7 +65,7 @@ WHERE c.status='open' AND c.last_inbound > $1::timestamptz - interval '24 hours'
 			ORDER BY e.id DESC LIMIT 1) latest
 		WHERE latest.kind='unassigned' AND latest.actor_id IS NOT NULL AND latest.happened_at>=last.created_at
 			AND EXISTS(SELECT 1 FROM workspace_members w WHERE w.workspace_id=c.workspace_id AND w.user_id=latest.agent_id)
-			AND can_access_conversation(c.workspace_id,latest.agent_id,c.id)))
+			AND in_conversation_team(c.workspace_id,latest.agent_id,c.id)))
 	AND ($2='' OR c.id=nullif($2,'')::uuid)
 ORDER BY first.created_at, c.id`
 
