@@ -102,10 +102,8 @@ function entryDefinition(entry: LibraryEntry): Definition {
 
 export function WhatsAppTemplateLibrary({
   base,
-  onBack,
 }: {
   base: string;
-  onBack: () => void;
 }) {
   const [library, setLibrary] = useState<Library | null>(null);
   const [revision, setRevision] = useState(0);
@@ -204,9 +202,6 @@ export function WhatsAppTemplateLibrary({
   return (
     <section className="max-w-6xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="outline" onClick={onBack}>
-          Back to workspace settings
-        </Button>
         <Button variant="outline" onClick={refresh} disabled={loading}>
           {library?.simulated
             ? "Refresh simulated catalog"

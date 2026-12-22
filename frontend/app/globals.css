@@ -149,6 +149,14 @@
   transform: rotate(45deg);
   margin-left: auto;
 }
+.nav-item.nav-sub {
+  height: 40px;
+  padding-left: 42px;
+  font-size: 13px;
+}
+.nav-item.nav-sub.active::after {
+  display: none;
+}
 .channel-card {
   background: var(--background);
   border: 1px solid var(--color-border);
