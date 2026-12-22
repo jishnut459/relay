@@ -20,6 +20,12 @@ test("business navigation stays on the left on desktop and mobile", async ({
     data: { name: "Navigation checks" },
   });
   expect(workspace.ok()).toBeTruthy();
+  // Team Inbox shows its controls only once a number is connected.
+  const connection = await page.request.put(
+    `/api/v1/workspaces/${(await workspace.json()).id}/connection`,
+    { headers: { Origin: origin, "X-CSRF": "1" }, data: { mode: "fake" } },
+  );
+  expect(connection.ok()).toBeTruthy();
   await page.goto("/");
   const nav = page.getByRole("navigation", {
     name: "Main navigation",
