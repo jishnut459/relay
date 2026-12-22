@@ -1,7 +1,10 @@
+import { freshAuthWindow } from "./auth-window";
 import { assignAgent, conversationStatus } from "./chat-controls";
 import { verifyEmailPreview } from "./email-preview";
 import { test, expect, type Page } from "@playwright/test";
 const password = "Qa7-correct-horse-battery-staple";
+freshAuthWindow();
+
 async function signup(page: Page, email: string) {
   await page.goto("/");
   await page
@@ -31,23 +34,35 @@ test("signup shows field errors and lets users reveal both passwords", async ({
   await email.fill("invalid-email");
   await chosen.fill("aaa");
   await confirmation.fill("different");
-  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
 
   await expect(email).toBeFocused();
-  await expect(email).toHaveAccessibleDescription("Enter a valid email address.");
+  await expect(email).toHaveAccessibleDescription(
+    "Enter a valid email address.",
+  );
   await expect(chosen).toHaveAccessibleDescription(
     /Use at least 8 characters.*Add an uppercase letter.*Add a number.*Avoid using the same character three times in a row/,
   );
-  await expect(confirmation).toHaveAccessibleDescription(/Passwords do not match/);
+  await expect(confirmation).toHaveAccessibleDescription(
+    /Passwords do not match/,
+  );
 
   await expect(chosen).toHaveAttribute("type", "password");
   await expect(confirmation).toHaveAttribute("type", "password");
-  await page.getByRole("button", { name: "Show password", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Show password", exact: true })
+    .click();
   await expect(chosen).toHaveAttribute("type", "text");
   await expect(confirmation).toHaveAttribute("type", "password");
-  await page.getByRole("button", { name: "Show password confirmation" }).click();
+  await page
+    .getByRole("button", { name: "Show password confirmation" })
+    .click();
   await expect(confirmation).toHaveAttribute("type", "text");
-  await page.getByRole("button", { name: "Hide password", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Hide password", exact: true })
+    .click();
   await expect(chosen).toHaveAttribute("type", "password");
 
   await chosen.fill(password);
