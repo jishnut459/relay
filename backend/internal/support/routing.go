@@ -37,7 +37,8 @@ type routingSettings struct {
 }
 
 func defaultRouting() routingSettings {
-	return routingSettings{Mode: routingDisabled, SkipAway: true}
+	// A team that never saved settings rotates chats and moves unanswered ones.
+	return routingSettings{Mode: routingRotation, SkipAway: true, TimeoutSeconds: 3600}
 }
 
 func (r routingSettings) validationError() string {
@@ -128,6 +129,7 @@ func (s *Server) teamRouting(w http.ResponseWriter, r *http.Request, a actor) {
 	}
 
 	settings := defaultRouting()
+	settings.TimeoutSeconds = 0 // Only round robin takes a timeout, so never imply one.
 	if !decode(w, r, &settings) {
 		return
 	}
@@ -194,7 +196,10 @@ func (p routingPolicy) pick(ctx context.Context, tx pgx.Tx, chat routingChat, tr
 		CROSS JOIN LATERAL (SELECT count(*) AS open_chats FROM conversations c
 			WHERE c.workspace_id=m.workspace_id AND c.assigned_to=m.user_id AND c.status='open' AND c.id<>$3) load
 		WHERE tm.workspace_id=$1 AND tm.team_id=$2
-			AND ($4 OR m.role='agent') AND (NOT $5 OR m.available)
+			-- A team with no agents falls back to its owner and admins.
+			AND ($4 OR m.role='agent' OR NOT EXISTS(SELECT 1 FROM team_members x
+				JOIN workspace_members y USING(workspace_id,user_id)
+				WHERE x.workspace_id=$1 AND x.team_id=$2 AND y.role='agent')) AND (NOT $5 OR m.available)
 			AND ($6=0 OR load.open_chats<$6)
 			AND m.user_id::text<>ALL($7::text[])
 		ORDER BY ($8 AND m.user_id::text=$9) DESC,
@@ -267,9 +272,6 @@ func (s *Server) routeInbound(ctx context.Context, tx pgx.Tx, chat routingChat, 
 				return err
 			}
 		}
-		if policy.TimeoutSeconds > 0 {
-			return s.scheduleRouting(ctx, tx, chat, cycle, []string{assignee}, policy.TimeoutSeconds)
-		}
 	}
 	return nil
 }
@@ -305,6 +307,8 @@ func (s *Server) queueNoAgentReply(ctx context.Context, tx pgx.Tx, chat routingC
 	return s.enqueueSend(ctx, tx, chat.workspace, chat.id, id, "")
 }
 
+// routingTimeoutArgs is the old one-job-per-chat timer. The worker only drains
+// jobs queued before the periodic sweep replaced it.
 type routingTimeoutArgs struct {
 	Workspace    string `json:"workspace"`
 	Conversation string `json:"conversation"`
@@ -319,88 +323,10 @@ func cancelRouting(ctx context.Context, tx pgx.Tx, workspace, conversation strin
 	return err
 }
 
-func (s *Server) scheduleRouting(ctx context.Context, tx pgx.Tx, chat routingChat, cycle string, tried []string, seconds int) error {
-	_, err := tx.Exec(ctx, `INSERT INTO conversation_routing(workspace_id,conversation_id,cycle_id,tried)
-		VALUES($1,$2,$3,$4::text[]::uuid[])
-		ON CONFLICT(workspace_id,conversation_id) DO UPDATE SET cycle_id=excluded.cycle_id,tried=excluded.tried`,
-		chat.workspace, chat.id, cycle, tried)
-	if err != nil {
-		return err
-	}
-	_, err = s.Jobs.InsertTx(ctx, tx, routingTimeoutArgs{chat.workspace, chat.id, cycle, len(tried)},
-		&river.InsertOpts{ScheduledAt: time.Now().Add(time.Duration(seconds) * time.Second)})
-	return err
-}
-
 type routingTimeoutWorker struct {
 	river.WorkerDefaults[routingTimeoutArgs]
-	s *Server
 }
 
-func (w *routingTimeoutWorker) Work(ctx context.Context, job *river.Job[routingTimeoutArgs]) error {
-	s, args := w.s, job.Args
-	tx, err := s.Pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-	if err = lockWorkspace(ctx, tx, args.Workspace); err != nil {
-		return err
-	}
-	chat := routingChat{workspace: args.Workspace, id: args.Conversation}
-	var tried []string
-	err = tx.QueryRow(ctx, `SELECT coalesce(c.team_id::text,''),coalesce(c.assigned_to::text,''),r.tried::text[]
-		FROM conversations c JOIN conversation_routing r ON (r.workspace_id,r.conversation_id)=(c.workspace_id,c.id)
-		WHERE c.workspace_id=$1 AND c.id=$2 AND c.status='open' AND r.cycle_id=$3 AND cardinality(r.tried)=$4
-		FOR UPDATE OF c`, chat.workspace, chat.id, args.Cycle, args.Turn).Scan(&chat.team, &chat.assignee, &tried)
-	if err == pgx.ErrNoRows {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	policy, err := loadRoutingPolicy(ctx, tx, chat)
-	if err != nil {
-		return err
-	}
-	if policy.Mode != routingRotation || policy.TimeoutSeconds == 0 {
-		if err = cancelRouting(ctx, tx, chat.workspace, chat.id); err != nil {
-			return err
-		}
-		return tx.Commit(ctx)
-	}
-	var next string
-	reason := "round-robin timeout outside working hours"
-	if policy.withinHours(time.Now(), policy.timezone) {
-		next, err = policy.pick(ctx, tx, chat, tried, false)
-		if err != nil {
-			return err
-		}
-		reason = "round-robin timeout: no remaining eligible teammate with capacity"
-		if next != "" {
-			reason = "round-robin timeout handoff"
-		}
-	}
-	if _, err = tx.Exec(ctx, `UPDATE conversations SET assigned_to=nullif($3,'')::uuid,updated_at=now()
-		WHERE workspace_id=$1 AND id=$2`, chat.workspace, chat.id, next); err != nil {
-		return err
-	}
-	if err = s.auditRouting(ctx, tx, chat, next, reason); err != nil {
-		return err
-	}
-	if next == "" {
-		if err = cancelRouting(ctx, tx, chat.workspace, chat.id); err != nil {
-			return err
-		}
-		err = s.queueNoAgentReply(ctx, tx, chat, args.Cycle, policy.NoAgentReply)
-	} else {
-		if err = advanceRotation(ctx, tx, chat.workspace, policy.team, next); err != nil {
-			return err
-		}
-		err = s.scheduleRouting(ctx, tx, chat, args.Cycle, append(tried, next), policy.TimeoutSeconds)
-	}
-	if err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+func (w *routingTimeoutWorker) Work(context.Context, *river.Job[routingTimeoutArgs]) error {
+	return nil
 }

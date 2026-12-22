@@ -16,7 +16,7 @@ type Draft = {
   media_id: string;
   content_type: string;
 };
-const empty: Draft = {
+export const emptyQuickReply: Draft = {
   id: "",
   name: "",
   body: "",
@@ -78,7 +78,7 @@ export function useQuickReplyLibrary({
     formGeneration.current++;
     draftOriginal.current = next.id
       ? replies.find((reply) => reply.id === next.id) || next
-      : empty;
+      : emptyQuickReply;
     setDraft(savedDrafts[next.id || "new"] || next);
     setError("");
     setDeleting(null);
@@ -213,7 +213,11 @@ export function QuickReplyTools({
             onChange={(e) => setSearch(e.target.value)}
           />
           {canManage && (
-            <Button type="button" size="sm" onClick={() => edit({ ...empty })}>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => edit({ ...emptyQuickReply })}
+            >
               Create
             </Button>
           )}

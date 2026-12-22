@@ -1,27 +1,48 @@
 "use client";
 
+import type { ReactNode } from "react";
 import {
+  emptyQuickReply,
   QuickReplyBody,
   QuickReplyTools,
   useQuickReplyLibrary,
 } from "@/components/quick-reply-library";
 import { WhatsAppTemplateLibrary } from "@/components/whatsapp-template-library";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  AutomationHeader,
+  type AutomationView,
+} from "@/components/automation-header";
+import { Button } from "@/components/ui/button";
 
-export type AutomationView = "quick-replies" | "templates";
+export type { AutomationView };
 
-function QuickReplies({ base }: { base: string }) {
+function QuickReplies({
+  base,
+  header,
+}: {
+  base: string;
+  header: (actions: ReactNode) => ReactNode;
+}) {
   const library = useQuickReplyLibrary({ base });
   return (
-    <section aria-label="Quick replies" className="max-w-4xl space-y-4">
-      <QuickReplyTools library={library} canManage />
-      {library.error && (
-        <p role="alert" className="quick-response-error">
-          {library.error}
-        </p>
+    <>
+      {header(
+        !library.draft && !library.deleting && (
+          <Button onClick={() => library.edit({ ...emptyQuickReply })}>
+            Create
+          </Button>
+        ),
       )}
-      <QuickReplyBody library={library} canManage />
-    </section>
+      <section aria-label="Quick replies" className="max-w-4xl space-y-4">
+        <QuickReplyTools library={library} canManage={false} />
+        {library.error && (
+          <p role="alert" className="quick-response-error">
+            {library.error}
+          </p>
+        )}
+        <QuickReplyBody library={library} canManage />
+      </section>
+    </>
   );
 }
 
@@ -34,24 +55,20 @@ export function AutomationsPage({
   base: string;
   onNavigate: (view: AutomationView) => void;
 }) {
+  const header = (actions: ReactNode) => (
+    <AutomationHeader
+      title={view === "templates" ? "WhatsApp templates" : "Quick replies"}
+      actions={actions}
+      view={view}
+      onNavigate={onNavigate}
+    />
+  );
   return (
     <div className="space-y-4">
-      <Tabs
-        value={view}
-        onValueChange={(next) => onNavigate(next as AutomationView)}
-      >
-        <TabsList aria-label="Automations">
-          <TabsTrigger value="quick-replies">Quick replies</TabsTrigger>
-          <TabsTrigger value="templates">Templates</TabsTrigger>
-        </TabsList>
-      </Tabs>
-      <p className="text-sm text-muted-foreground">
-        Automatic sending is coming soon
-      </p>
       {view === "templates" ? (
-        <WhatsAppTemplateLibrary base={base} />
+        <WhatsAppTemplateLibrary base={base} header={header} />
       ) : (
-        <QuickReplies base={base} />
+        <QuickReplies base={base} header={header} />
       )}
     </div>
   );

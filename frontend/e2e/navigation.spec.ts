@@ -40,8 +40,15 @@ test("business navigation stays on the left on desktop and mobile", async ({
   });
   for (const width of [1440, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(expand).toHaveAttribute("aria-expanded", "false");
-    await expect(nav.getByText("Team Inbox", { exact: true })).toBeHidden();
+    // Desktop has one labelled rail; only phones expand and collapse.
+    const phone = width <= 720;
+    if (phone) {
+      await expect(expand).toHaveAttribute("aria-expanded", "false");
+      await expect(nav.getByText("Team Inbox", { exact: true })).toBeHidden();
+    } else {
+      await expect(expand).toBeHidden();
+      await expect(nav.getByText("Team Inbox", { exact: true })).toBeVisible();
+    }
     const topbarBox = await topbar.boundingBox();
     expect(topbarBox!.x).toBe(0);
     expect(topbarBox!.width).toBe(width);
@@ -90,13 +97,13 @@ test("business navigation stays on the left on desktop and mobile", async ({
       .getByRole("button", { name: "Open Team Inbox", exact: true })
       .click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expand.click();
-    const collapse = page.getByRole("button", {
-      name: "Collapse navigation",
-      exact: true,
-    });
-    await expect(collapse).toHaveAttribute("aria-expanded", "true");
-    await expect(nav.getByText("Team Inbox", { exact: true })).toBeVisible();
+    if (phone) {
+      await expand.click();
+      await expect(
+        page.getByRole("button", { name: "Collapse navigation", exact: true }),
+      ).toHaveAttribute("aria-expanded", "true");
+      await expect(nav.getByText("Team Inbox", { exact: true })).toBeVisible();
+    }
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -106,7 +113,7 @@ test("business navigation stays on the left on desktop and mobile", async ({
       path: `test-results/navigation-expanded-${width}.png`,
       fullPage: true,
     });
-    if (width <= 720) {
+    if (phone) {
       await page
         .getByRole("button", { name: "Close navigation", exact: true })
         .click({ position: { x: width - 10, y: 100 } });
@@ -115,10 +122,8 @@ test("business navigation stays on the left on desktop and mobile", async ({
       await nav
         .getByRole("button", { name: "Team Inbox", exact: true })
         .click();
-    } else {
-      await collapse.click();
+      await expect(expand).toHaveAttribute("aria-expanded", "false");
     }
-    await expect(expand).toHaveAttribute("aria-expanded", "false");
     for (const label of [
       "Team Inbox",
       "Campaigns",
@@ -146,20 +151,7 @@ test("business navigation stays on the left on desktop and mobile", async ({
           level: 1,
         }),
       ).toBeVisible();
-      if (label === "Team Inbox" && width >= 1280) {
-        const views = page.getByRole("complementary", { name: "Inbox views" });
-        await expect(views).toBeVisible();
-        await views
-          .getByRole("button", { name: "Assigned to me", exact: true })
-          .click();
-        await expect(
-          views.getByRole("button", { name: "Assigned to me", exact: true }),
-        ).toHaveAttribute("aria-pressed", "true");
-        await views
-          .getByRole("button", { name: "All chats", exact: true })
-          .click();
-      }
-      if (label === "Team Inbox" && width < 1280) {
+      if (label === "Team Inbox") {
         const filter = page.getByRole("combobox", {
           name: "Filter assignment",
         });
@@ -179,22 +171,20 @@ test("business navigation stays on the left on desktop and mobile", async ({
         await page.keyboard.press("Escape");
         await filter.press("ArrowDown");
         await expect(
-          page.getByRole("option", { name: "All teammates", exact: true }),
+          page.getByRole("option", { name: "Mine", exact: true }),
         ).toBeFocused();
-        await page.keyboard.press("End");
+        await page.keyboard.press("ArrowDown");
         await expect(
           page.getByRole("option", { name: "Unassigned", exact: true }),
         ).toBeFocused();
         await page.keyboard.press("Enter");
         await expect(filter).toHaveText("Unassigned");
         await filter.click();
-        await page
-          .getByRole("option", { name: "All teammates", exact: true })
-          .click();
-        await expect(filter).toHaveText("All teammates");
+        await page.getByRole("option", { name: "Mine", exact: true }).click();
+        await expect(filter).toHaveText("Mine");
         await filter.click();
         await expect(
-          page.getByRole("option", { name: "All teammates", exact: true }),
+          page.getByRole("option", { name: "Mine", exact: true }),
         ).toBeFocused();
         await page.keyboard.press("Escape");
         await expect(page.getByRole("listbox")).toHaveCount(0);

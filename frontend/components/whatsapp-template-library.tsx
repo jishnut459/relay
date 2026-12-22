@@ -1,6 +1,7 @@
 ﻿"use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Plus, RefreshCw } from "lucide-react";
 import { InboxDialogContent } from "@/components/inbox-dialog";
 import { WhatsAppTemplatePreview } from "@/components/whatsapp-template-picker";
 import { Badge } from "@/components/ui/badge";
@@ -63,7 +64,7 @@ const starters: Record<string, Partial<Definition>> = {
       appointment_date: "Tuesday at 10 am",
     },
   },
-  "Start from scratch": { name: "utility_update" },
+  Blank: { name: "utility_update" },
 };
 
 function statusLabel(status: string) {
@@ -102,8 +103,10 @@ function entryDefinition(entry: LibraryEntry): Definition {
 
 export function WhatsAppTemplateLibrary({
   base,
+  header,
 }: {
   base: string;
+  header: (actions: ReactNode) => ReactNode;
 }) {
   const [library, setLibrary] = useState<Library | null>(null);
   const [revision, setRevision] = useState(0);
@@ -115,6 +118,8 @@ export function WhatsAppTemplateLibrary({
   const [status, setStatus] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [retrying, setRetrying] = useState("");
+  const [choosing, setChoosing] = useState(false);
+  const [viewing, setViewing] = useState("");
 
   function refresh() {
     setLoading(true);
@@ -199,184 +204,276 @@ export function WhatsAppTemplateLibrary({
     }
   }
 
-  return (
-    <section className="max-w-6xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="outline" onClick={refresh} disabled={loading}>
-          {library?.simulated
-            ? "Refresh simulated catalog"
-            : "Refresh from Meta"}
-        </Button>
+  const entryKey = (entry: LibraryEntry) =>
+    entry.id || `${entry.name}:${entry.language}`;
+  const viewed = entries.find((entry) => entryKey(entry) === viewing);
+
+  function badges(item: LibraryEntry) {
+    return (
+      <div className="flex flex-wrap gap-2">
+        <Badge variant="secondary">{statusLabel(item.status)}</Badge>
+        {item.category && (
+          <Badge variant="outline">{statusLabel(item.category)}</Badge>
+        )}
       </div>
-      {library?.simulated && (
-        <Badge variant="secondary">Simulated review and delivery</Badge>
-      )}
-      <div className="flex flex-wrap gap-2" aria-label="Create template">
-        {Object.entries(starters).map(([label, definition]) => (
+    );
+  }
+
+  // Shared by the card and the detail dialog; an action closes the dialog first.
+  function actions(item: LibraryEntry) {
+    const open = () => {
+      setViewing("");
+      openDraft(item);
+    };
+    return (
+      <>
+        {item.editable && (
+          <Button variant="outline" size="sm" onClick={open}>
+            Edit draft
+          </Button>
+        )}
+        {item.status === "REJECTED" && !item.unsupported && (
+          <Button variant="outline" size="sm" onClick={open}>
+            Duplicate as draft
+          </Button>
+        )}
+        {item.can_retry && (
           <Button
-            key={label}
-            variant={label === "Start from scratch" ? "default" : "outline"}
+            size="sm"
+            variant="outline"
+            disabled={!!retrying}
             onClick={() => {
-              setNotice("");
-              setDraft(startDraft(definition));
+              setViewing("");
+              void retry(item);
             }}
           >
-            {label}
+            Check and retry
           </Button>
-        ))}
-      </div>
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,2fr)_1fr_1fr]">
-        <Input
-          aria-label="Search template library"
-          placeholder="Search by name or message"
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <Select
-          aria-label="Filter templates by language"
-          value={language}
-          onValueChange={setLanguage}
+        )}
+      </>
+    );
+  }
+
+  const refreshLabel = library?.simulated
+    ? "Refresh simulated catalog"
+    : "Refresh from Meta";
+
+  return (
+    <>
+      {header(
+        <>
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label={refreshLabel}
+            title={refreshLabel}
+            onClick={refresh}
+            disabled={loading}
+          >
+            <RefreshCw size={16} />
+          </Button>
+          <Button onClick={() => setChoosing(true)}>
+            <Plus size={16} /> New template
+          </Button>
+        </>,
+      )}
+      <section className="max-w-6xl space-y-4">
+        {library?.simulated && (
+          <Badge variant="secondary">Simulated review and delivery</Badge>
+        )}
+        <div className="grid gap-2 sm:grid-cols-[minmax(0,2fr)_1fr_1fr]">
+          <Input
+            aria-label="Search template library"
+            placeholder="Search by name or message"
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <Select
+            aria-label="Filter templates by language"
+            value={language}
+            onValueChange={setLanguage}
+          >
+            <SelectItem value="">All languages</SelectItem>
+            {languageOptions.map((item) => (
+              <SelectItem key={item} value={item}>
+                {languageLabel(item)}
+              </SelectItem>
+            ))}
+          </Select>
+          <Select
+            aria-label="Filter templates by status"
+            value={status}
+            onValueChange={setStatus}
+          >
+            <SelectItem value="">All statuses</SelectItem>
+            {statusOptions.map((item) => (
+              <SelectItem key={item} value={item}>
+                {statusLabel(item)}
+              </SelectItem>
+            ))}
+          </Select>
+        </div>
+        {loading && (
+          <p role="status" className="text-sm">
+            Loading template library…
+          </p>
+        )}
+        {notice && (
+          <p role="status" className="text-sm">
+            {notice}
+          </p>
+        )}
+        {(loadError || library?.catalog_error) && (
+          <p role="alert" className="text-sm text-red-700">
+            {loadError || library?.catalog_error}
+          </p>
+        )}
+        {!loading &&
+          !matches.length &&
+          !loadError &&
+          !library?.catalog_error && (
+            <p className="text-sm text-muted-foreground">
+              {entries.length
+                ? "No templates match your filters."
+                : "Your template library is empty. Create a draft to get started."}
+            </p>
+          )}
+        <ul
+          className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
+          aria-label="Template library"
         >
-          <SelectItem value="">All languages</SelectItem>
-          {languageOptions.map((item) => (
-            <SelectItem key={item} value={item}>
-              {languageLabel(item)}
-            </SelectItem>
-          ))}
-        </Select>
-        <Select
-          aria-label="Filter templates by status"
-          value={status}
-          onValueChange={setStatus}
-        >
-          <SelectItem value="">All statuses</SelectItem>
-          {statusOptions.map((item) => (
-            <SelectItem key={item} value={item}>
-              {statusLabel(item)}
-            </SelectItem>
-          ))}
-        </Select>
-      </div>
-      {loading && (
-        <p role="status" className="text-sm">
-          Loading template library…
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="text-sm">
-          {notice}
-        </p>
-      )}
-      {(loadError || library?.catalog_error) && (
-        <p role="alert" className="text-sm text-red-700">
-          {loadError || library?.catalog_error}
-        </p>
-      )}
-      {!loading && !matches.length && !loadError && !library?.catalog_error && (
-        <p className="text-sm text-muted-foreground">
-          {entries.length
-            ? "No templates match your filters."
-            : "Your template library is empty. Create a draft to get started."}
-        </p>
-      )}
-      <ul className="space-y-3" aria-label="Template library">
-        {matches.map((item) => (
-          <li key={item.id || `${item.name}:${item.language}`}>
-            <Card className="gap-3 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="break-all font-semibold">
-                  {item.name || "Untitled draft"}
-                </h2>
-                <div className="flex flex-wrap gap-2">
-                  <Badge variant="secondary">{statusLabel(item.status)}</Badge>
-                  {item.category && (
-                    <Badge variant="outline">
-                      {statusLabel(item.category)}
-                    </Badge>
+          {matches.map((item) => {
+            const note =
+              (item.status === "REJECTED" && item.rejection) ||
+              item.unsupported ||
+              item.notice;
+            return (
+              <li key={entryKey(item)} className="min-w-0">
+                <Card className="relative h-72 gap-2 sm:h-64 overflow-hidden p-4 hover:border-foreground/30">
+                  <h2 className="shrink-0 font-semibold">
+                    {/* The ::after overlay makes the whole card open the detail. */}
+                    <button
+                      type="button"
+                      className="block w-full truncate text-left after:absolute after:inset-0"
+                      onClick={() => setViewing(entryKey(item))}
+                    >
+                      {item.name || "Untitled draft"}
+                    </button>
+                  </h2>
+                  <div className="shrink-0">{badges(item)}</div>
+                  {item.language && (
+                    <p className="shrink-0 text-xs text-muted-foreground">
+                      {languageLabel(item.language)}
+                    </p>
                   )}
-                </div>
-              </div>
-              {item.language && (
-                <p className="text-xs text-muted-foreground">
-                  {languageLabel(item.language)}
-                </p>
-              )}
-              {item.body && (
-                <p className="whitespace-pre-wrap break-words text-sm">
-                  {item.body}
-                </p>
-              )}
-              {item.footer && (
-                <p className="text-xs text-muted-foreground">{item.footer}</p>
-              )}
-              {item.status === "REJECTED" && item.rejection && (
-                <p className="break-words text-sm text-red-700">
-                  {item.rejection}
-                </p>
-              )}
-              {item.unsupported && (
-                <p className="text-sm text-muted-foreground">
-                  {item.unsupported}
-                </p>
-              )}
-              {item.notice && (
-                <p className="text-sm text-muted-foreground">{item.notice}</p>
-              )}
-              <div className="flex flex-wrap gap-2">
-                {item.editable && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => openDraft(item)}
-                  >
-                    Edit draft
-                  </Button>
+                  {item.body && (
+                    <p className="line-clamp-3 shrink-0 whitespace-pre-wrap break-words text-sm">
+                      {item.body}
+                    </p>
+                  )}
+                  {note && (
+                    <p
+                      className={`line-clamp-1 shrink-0 break-words text-sm ${item.status === "REJECTED" && item.rejection ? "text-red-700" : "text-muted-foreground"}`}
+                    >
+                      {note}
+                    </p>
+                  )}
+                  <div className="relative z-10 mt-auto flex shrink-0 flex-wrap gap-2 empty:hidden">
+                    {actions(item)}
+                  </div>
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+        {viewed && (
+          <Dialog open onOpenChange={(open) => !open && setViewing("")}>
+            <InboxDialogContent className="sm:max-w-xl">
+              <DialogHeader>
+                <DialogTitle className="break-all">
+                  {viewed.name || "Untitled draft"}
+                </DialogTitle>
+                <DialogDescription>
+                  {viewed.language
+                    ? languageLabel(viewed.language)
+                    : "No language"}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="inbox-dialog-body space-y-3 text-sm">
+                {badges(viewed)}
+                <p className="whitespace-pre-wrap break-words">{viewed.body}</p>
+                {viewed.footer && (
+                  <p className="break-words text-xs text-muted-foreground">
+                    {viewed.footer}
+                  </p>
                 )}
-                {item.status === "REJECTED" && !item.unsupported && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => openDraft(item)}
-                  >
-                    Duplicate as draft
-                  </Button>
+                {viewed.status === "REJECTED" && viewed.rejection && (
+                  <p className="break-words text-red-700">{viewed.rejection}</p>
                 )}
-                {item.can_retry && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={!!retrying}
-                    onClick={() => void retry(item)}
-                  >
-                    Check and retry submission
-                  </Button>
+                {viewed.unsupported && (
+                  <p className="text-muted-foreground">{viewed.unsupported}</p>
+                )}
+                {viewed.notice && (
+                  <p className="text-muted-foreground">{viewed.notice}</p>
                 )}
               </div>
-            </Card>
-          </li>
-        ))}
-      </ul>
-      {draft && (
-        <TemplateEditor
-          base={base}
-          initial={draft}
-          simulated={!!library?.simulated}
-          connected={!!library?.connected}
-          onClose={() => setDraft(null)}
-          onSaved={(message) => {
-            if (message) {
-              setDraft(null);
-              setNotice(message);
-              setSearch("");
-              setLanguage("");
-              setStatus("");
-            }
-            refresh();
-          }}
-        />
-      )}
-    </section>
+              <div className="flex shrink-0 flex-wrap justify-end gap-2 empty:hidden">
+                {actions(viewed)}
+              </div>
+            </InboxDialogContent>
+          </Dialog>
+        )}
+        {choosing && (
+          <Dialog open onOpenChange={setChoosing}>
+            <InboxDialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>New template</DialogTitle>
+                <DialogDescription>Choose a starting point.</DialogDescription>
+              </DialogHeader>
+              <div className="inbox-dialog-body space-y-2">
+                {Object.entries(starters).map(([label, definition]) => (
+                  <Button
+                    key={label}
+                    variant="outline"
+                    className="h-auto w-full min-w-0 flex-col items-start gap-1 py-3 text-left"
+                    onClick={() => {
+                      setChoosing(false);
+                      setNotice("");
+                      setDraft(startDraft(definition));
+                    }}
+                  >
+                    <span>{label}</span>
+                    <span className="block w-full truncate text-xs font-normal text-muted-foreground">
+                      {definition.body ?? "Write your own message"}
+                    </span>
+                  </Button>
+                ))}
+              </div>
+            </InboxDialogContent>
+          </Dialog>
+        )}
+        {draft && (
+          <TemplateEditor
+            base={base}
+            initial={draft}
+            simulated={!!library?.simulated}
+            connected={!!library?.connected}
+            onClose={() => setDraft(null)}
+            onSaved={(message) => {
+              if (message) {
+                setDraft(null);
+                setNotice(message);
+                setSearch("");
+                setLanguage("");
+                setStatus("");
+              }
+              refresh();
+            }}
+          />
+        )}
+      </section>
+    </>
   );
 }
 

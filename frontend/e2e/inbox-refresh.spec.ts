@@ -153,9 +153,9 @@ test("stale inbox responses cannot undo close or mix selected threads and filter
   );
   await startStale("list");
   await page.getByRole("tab", { name: "Closed", exact: true }).click();
-  await expect(page.getByText("No conversations here yet.")).toBeVisible();
+  await expect(page.getByText("No chats assigned to you.")).toBeVisible();
   await finishStale();
-  await expect(page.getByText("No conversations here yet.")).toBeVisible();
+  await expect(page.getByText("No chats assigned to you.")).toBeVisible();
   await expect(
     page.getByRole("button", { name: /Alpha Customer|Beta Customer/ }),
   ).toHaveCount(0);

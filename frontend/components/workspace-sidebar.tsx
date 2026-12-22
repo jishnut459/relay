@@ -104,24 +104,6 @@ export function WorkspaceSidebar({
                     <span>{label as string}</span>
                   </Button>
                 </Tooltip>
-                {automation &&
-                  sidebarExpanded &&
-                  canManageWorkspace &&
-                  !preview &&
-                  [
-                    ["quick-replies", "Quick replies"],
-                    ["templates", "Templates"],
-                  ].map(([sub, name]) => (
-                    <Button
-                      key={sub}
-                      variant="ghost"
-                      className={`nav-item nav-sub ${view === sub ? "active" : ""}`}
-                      aria-current={view === sub ? "page" : undefined}
-                      onClick={() => navigate(sub)}
-                    >
-                      <span>{name}</span>
-                    </Button>
-                  ))}
               </Fragment>
             );
           })}

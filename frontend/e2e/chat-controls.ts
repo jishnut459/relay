@@ -20,3 +20,12 @@ export async function conversationStatus(
     .click();
   await page.getByRole("option", { name: status, exact: true }).click();
 }
+
+/** The inbox opens on the signed-in person's chats. */
+export async function showChats(
+  page: Page,
+  view: "Mine" | "Unassigned" | "Everyone",
+) {
+  await page.getByRole("combobox", { name: "Filter assignment" }).click();
+  await page.getByRole("option", { name: view, exact: true }).click();
+}

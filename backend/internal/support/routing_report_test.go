@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/jishnut459/whatsapp-saas/backend/internal/identity"
-	"github.com/riverqueue/river"
 )
 
 func TestAutomaticRoutingAgentPerformance(t *testing.T) {
@@ -73,13 +72,8 @@ func TestAutomaticRoutingAgentPerformance(t *testing.T) {
 	chat := receive("911701", "report-inbound")
 	first := assignee(chat)
 	receive("911701", "report-inbound") // Replay the provider ID in another webhook.
-	timeout := routingTimeoutArgs{Workspace: workspace, Conversation: chat, Turn: 1}
-	timeout.Cycle = routingValue[string](t, s, `SELECT cycle_id FROM conversation_routing WHERE conversation_id=$1`, chat)
-	worker := &routingTimeoutWorker{s: s}
-	for range 2 {
-		if err := worker.Work(ctx, &river.Job[routingTimeoutArgs]{Args: timeout}); err != nil {
-			t.Fatal(err)
-		}
+	if err := s.sweepRouting(ctx, time.Now().Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
 	}
 	second := assignee(chat)
 	if agents[first] == nil || agents[second] == nil || first == second {

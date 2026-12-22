@@ -39,6 +39,18 @@ async function open(page: Page) {
     name: "Automations",
     exact: true,
   });
+  // Wait for the workspace: Reports only appears once the owner role loads.
+  await page
+    .getByRole("navigation", {
+      name: "Main navigation",
+      includeHidden: true,
+    })
+    .getByRole("button", {
+      name: "Reports",
+      exact: true,
+      includeHidden: true,
+    })
+    .waitFor({ state: "attached" });
   // Phones hide the sidebar until it is expanded.
   if (!(await button.isVisible()))
     await page
@@ -56,16 +68,14 @@ test("owner reaches both pages with the sidebar expanded, collapsed and on mobil
   await setup(page);
   await open(page);
   await expect(heading(page, "Quick replies")).toBeVisible();
-  await page
-    .getByRole("button", { name: "Expand navigation", exact: true })
-    .click();
-  await nav(page)
-    .getByRole("button", { name: "Templates", exact: true })
-    .click();
-  await expect(heading(page, "WhatsApp templates")).toBeVisible();
   await expect(
-    page.getByText("Automatic sending is coming soon"),
-  ).toBeVisible();
+    nav(page).getByRole("button", { name: "Templates", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("tab", { name: "Templates" }).click();
+  await expect(heading(page, "WhatsApp templates")).toBeVisible();
+  await expect(page.getByText("Automatic sending is coming soon")).toHaveCount(
+    0,
+  );
   await page.setViewportSize({ width: 320, height: 700 });
   await page.reload();
   await open(page);

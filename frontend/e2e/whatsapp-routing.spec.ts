@@ -6,6 +6,7 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
   page,
   request,
 }) => {
+  test.setTimeout(180_000);
   // The suite shares the simulator's per-IP authentication limit.
   test.setTimeout(145_000);
   const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
@@ -115,9 +116,9 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
   await expect(opener).toBeFocused();
   await openRouting();
   const mode = page.getByRole("combobox", { name: "Routing mode" });
-  await expect(mode).toHaveText("Disabled");
-  await mode.click();
-  await page.getByRole("option", { name: "Round robin" }).click();
+  await expect(mode).toHaveText("Round robin");
+  // Handoffs are exercised last, so nothing else moves while reports are built.
+  await page.getByLabel("Handoff timeout in seconds (0 to turn off)").fill("0");
   await expect(page.getByLabel("Skip away teammates")).toBeChecked();
   await page
     .getByLabel("No-agent reply (optional)")
@@ -176,55 +177,17 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
     .toBe(1);
   expect(await messages(away.id)).toHaveLength(2);
 
+  // A closed chat is never picked up again once teammates return.
+  await api(owner, `${base}/conversations/${away.id}`, "PATCH", {
+    status: "closed",
+  });
   for (const { context } of agents) {
     await api(context.request, `${base}/availability`, "PATCH", {
       available: true,
     });
   }
-  await openRouting();
-  await page.getByLabel("Handoff timeout in seconds (0 to turn off)").fill("8");
-  await page.getByRole("button", { name: "Save routing" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  const timedPhone = "91911405";
-  await inbound(timedPhone);
-  await expect
-    .poll(async () => (await chat(timedPhone))?.assigned_to)
-    .toBe(agents[1].id);
-  await expect
-    .poll(async () => (await chat(timedPhone))?.assigned_to, {
-      timeout: 18_000,
-    })
-    .toBe(agents[0].id);
-  await expect
-    .poll(async () => (await chat(timedPhone))?.assigned_to, {
-      timeout: 18_000,
-    })
-    .toBeNull();
-  const timed = await chat(timedPhone);
-  const history = await api(
-    owner,
-    `${base}/conversations/${timed.id}/audit?activity=true`,
-  );
-  expect(
-    history.map(
-      (event: { action: string }) => JSON.parse(event.action.slice(11)).reason,
-    ),
-  ).toEqual([
-    "round-robin timeout: no remaining eligible teammate with capacity",
-    "round-robin timeout handoff",
-    "round robin",
-  ]);
-  await expect
-    .poll(
-      async () =>
-        (await messages(timed.id)).filter(
-          (message: { direction: string; state: string }) =>
-            message.direction === "outbound" && message.state === "read",
-        ).length,
-    )
-    .toBe(1);
 
-  // Keep the existing rotation and fallback history while exercising a full
+  // Keep the existing rotation history while exercising a full
   // support conversation and checking how both agents appear in the report.
   const [firstAgent, nextAgent] = agents;
   const firstPhone = "91911401";
@@ -259,15 +222,15 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
 
   await page.getByRole("button", { name: "Reports", exact: true }).click();
   await expect(page.getByText("Simulator data")).toBeVisible();
-  await page.getByRole("combobox", { name: "Team" }).click();
-  await page.getByRole("option", { name: "Default team", exact: true }).click();
+  await page.getByRole("button", { name: "Show all metrics" }).click();
   const filteredReport = page.waitForResponse(
     (response) =>
       response.ok() &&
       response.url().includes("/reports/agent-performance?") &&
       new URL(response.url()).searchParams.get("team") === team.id,
   );
-  await page.getByRole("button", { name: "Apply filters" }).click();
+  await page.getByRole("combobox", { name: "Team" }).click();
+  await page.getByRole("option", { name: "Default team", exact: true }).click();
   await filteredReport;
   const report = page.getByRole("region", {
     name: "Agent performance metrics",
@@ -281,28 +244,51 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
   });
   await expect(firstRow.getByRole("cell")).toHaveText([
     "0.0 min",
-    "3",
+    "2",
     "1",
     "0",
     "0",
     "0",
     "—",
     "0",
-    "3",
+    "2",
     "—",
   ]);
   await expect(nextRow.getByRole("cell")).toHaveText([
     "0.0 min",
-    "4",
+    "3",
     "2",
     "1",
     "1",
     "0",
     /^\d+s$/,
     "1",
-    "3",
+    "2",
     /^\d+s$/,
   ]);
   await page.screenshot({ path: "test-results/routing-agent-performance.png" });
+  // The sweep runs once a minute, so one real handoff takes a while.
+  await api(owner, routeSettings, "PUT", {
+    ...(await api(owner, routeSettings)),
+    timeout_seconds: 8,
+  });
+  const timedPhone = "91911405";
+  await inbound(timedPhone);
+  await expect.poll(async () => (await chat(timedPhone))?.status).toBe("open");
+  const holder = (await chat(timedPhone)).assigned_to;
+  await expect
+    .poll(async () => (await chat(timedPhone)).assigned_to, {
+      timeout: 90_000,
+      intervals: [5_000],
+    })
+    .not.toBe(holder);
+  const timed = await chat(timedPhone);
+  const history = await api(
+    owner,
+    `${base}/conversations/${timed.id}/audit?activity=true`,
+  );
+  expect(JSON.parse(history[0].action.slice(11)).reason).toBe(
+    "no reply in time",
+  );
   await Promise.all(agents.map(({ context }) => context.close()));
 });

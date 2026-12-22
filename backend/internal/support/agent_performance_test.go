@@ -53,6 +53,9 @@ func TestAgentPerformanceSimulator(t *testing.T) {
 	base := "/api/v1/workspaces/" + workspace
 	owner.request("PUT", base+"/connection", map[string]string{"mode": "fake"}, 204)
 	owner.request("PATCH", base, map[string]string{"timezone": "Asia/Kolkata"}, 204)
+	// Attribution is asserted against manual assignment only.
+	defaultTeam := routingValue[string](t, s, `SELECT id FROM teams WHERE workspace_id=$1 AND is_default`, workspace)
+	owner.request("PUT", base+"/teams/"+defaultTeam+"/routing", routingSettings{Mode: routingDisabled}, 200)
 	client := func(email, role string) (*testClient, string) {
 		c := &testClient{t: t, url: server.URL}
 		c.login(email)
@@ -96,6 +99,7 @@ func TestAgentPerformanceSimulator(t *testing.T) {
 	if err := json.Unmarshal(owner.request("POST", base+"/teams", map[string]string{"name": "Escalations"}, 201), &team); err != nil {
 		t.Fatal(err)
 	}
+	owner.request("PUT", base+"/teams/"+team["id"]+"/routing", routingSettings{Mode: routingDisabled}, 200)
 	owner.request("PATCH", path, map[string]string{"team_id": team["id"], "assigned_to": secondID}, 204)
 	second.request("POST", path+"/messages", map[string]any{"body": "Private", "note": true, "client_key": "report-private"}, 201)
 	second.request("POST", path+"/messages", map[string]string{"body": "[fail] rejected", "client_key": "report-failed"}, 201)

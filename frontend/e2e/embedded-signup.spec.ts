@@ -196,12 +196,6 @@ for (const [order, coexistence] of [
       if (
         !(await page.getByRole("region", { name: "Inbox setup" }).isVisible())
       ) {
-        if (!(await launch.isVisible())) {
-          await page
-            .getByRole("button", { name: "Expand navigation", exact: true })
-            .filter({ visible: true })
-            .click();
-        }
         await launch.click();
         await page
           .getByRole("button", { name: "Start guided setup", exact: true })

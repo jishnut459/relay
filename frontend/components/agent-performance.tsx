@@ -50,6 +50,29 @@ const columns = [
 
 type Column = (typeof columns)[number][0];
 
+// The rest of the columns sit behind "Show all metrics".
+const mainColumns: Column[] = [
+  "name",
+  "open",
+  "resolved",
+  "first_reply_seconds",
+  "unanswered",
+  "resolve_seconds",
+];
+
+const ranges = [
+  ["Today", 1],
+  ["7 days", 7],
+  ["30 days", 30],
+] as const;
+
+// Report dates are calendar days in the workspace timezone, so shift in UTC.
+function daysBefore(date: string, days: number) {
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() - days);
+  return value.toISOString().slice(0, 10);
+}
+
 function elapsed(seconds: number | null) {
   if (seconds === null) return "—";
   if (seconds < 60) return `${Math.floor(seconds)}s`;
@@ -68,6 +91,9 @@ export function AgentPerformance({ base }: { base: string }) {
   const [from, setFrom] = useState("");
   const [through, setThrough] = useState("");
   const [team, setTeam] = useState("");
+  const [today, setToday] = useState("");
+  const [range, setRange] = useState("7 days");
+  const [allMetrics, setAllMetrics] = useState(false);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<{ key: Column; descending: boolean }>({
     key: "name",
@@ -94,7 +120,10 @@ export function AgentPerformance({ base }: { base: string }) {
       .then((data) => {
         if (!current) return;
         setReport(data);
-        if (!request.query) {
+        // A team picked before the first report leaves the dates empty.
+        if (!data.from || !data.through) return;
+        if (!new URLSearchParams(request.query).get("through")) {
+          setToday(data.through);
           setFrom((value) => value || data.from);
           setThrough((value) => value || data.through);
         }
@@ -115,6 +144,50 @@ export function AgentPerformance({ base }: { base: string }) {
     setLoading(true);
     setRequest({ query });
   }
+
+  function show(nextFrom: string, nextThrough: string, nextTeam: string) {
+    load(
+      new URLSearchParams({
+        ...(nextFrom && { from: nextFrom }),
+        ...(nextThrough && { through: nextThrough }),
+        team: nextTeam,
+      }).toString(),
+    );
+  }
+
+  function pick(label: string, days: number) {
+    const start = daysBefore(today, days - 1);
+    setRange(label);
+    setFrom(start);
+    setThrough(today);
+    show(start, today, team);
+  }
+
+  const cell: Record<Column, (agent: Agent) => React.ReactNode> = {
+    name: (agent) => agent.name,
+    active_seconds: (agent) => `${(agent.active_seconds / 60).toFixed(1)} min`,
+    assigned: (agent) => agent.assigned,
+    open: (agent) => report?.open_now[agent.agent_id] ?? 0,
+    replied: (agent) => agent.replied,
+    resolved: (agent) => agent.resolved,
+    without_reply: (agent) => agent.without_reply,
+    first_reply_seconds: (agent) => elapsed(agent.first_reply_seconds),
+    first_reply_samples: (agent) => agent.first_reply_samples,
+    unanswered: (agent) => agent.unanswered,
+    resolve_seconds: (agent) => elapsed(agent.resolve_seconds),
+  };
+  const shown = columns.filter(
+    ([key]) => allMetrics || mainColumns.includes(key),
+  );
+  const everyone = report?.agents ?? [];
+  const sum = (count: (agent: Agent) => number) =>
+    everyone.reduce((total, agent) => total + count(agent), 0);
+  const totals = [
+    ["Open, assigned", sum((a) => report?.open_now[a.agent_id] ?? 0)],
+    ["Unanswered", sum((a) => a.unanswered)],
+    ["Assigned", sum((a) => a.assigned)],
+    ["Resolved", sum((a) => a.resolved)],
+  ] as const;
 
   const needle = search.trim().toLowerCase();
   const agents =
@@ -141,69 +214,104 @@ export function AgentPerformance({ base }: { base: string }) {
   });
 
   return (
-    <section aria-labelledby="agent-performance-heading" className="space-y-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 id="agent-performance-heading" className="page-title">
-          Agent performance
-        </h1>
-        {report?.simulator && <Badge variant="secondary">Simulator data</Badge>}
+    <section aria-labelledby="agent-performance-heading" className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 id="agent-performance-heading" className="page-title">
+            Team performance
+          </h1>
+          {report?.simulator && (
+            <Badge variant="secondary">Simulator data</Badge>
+          )}
+        </div>
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="Refresh report"
+          title="Refresh report"
+          disabled={loading}
+          onClick={() => load(request.query)}
+        >
+          <RefreshCw size={16} />
+        </Button>
       </div>
-      <form
-        className="flex flex-wrap items-end gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          load(new URLSearchParams({ from, through, team }).toString());
-        }}
-      >
-        <label className="grid gap-2 text-sm">
-          From
-          <Input
-            required
-            type="date"
-            value={from}
-            max={through || undefined}
-            onChange={(event) => setFrom(event.target.value)}
-          />
-        </label>
-        <label className="grid gap-2 text-sm">
-          Through
-          <Input
-            required
-            type="date"
-            value={through}
-            min={from || undefined}
-            onChange={(event) => setThrough(event.target.value)}
-          />
-        </label>
-        <label className="grid gap-2 text-sm">
-          Team
-          <Select
-            aria-label="Team"
-            value={team || "all"}
-            onValueChange={(value) => setTeam(value === "all" ? "" : value)}
-          >
-            <SelectItem value="all">All teams</SelectItem>
-            {teams.map((item) => (
-              <SelectItem key={item.id} value={item.id}>
-                {item.name}
-              </SelectItem>
-            ))}
-          </Select>
-        </label>
-        <div className="flex w-full flex-wrap gap-2 lg:w-auto">
-          <Button type="submit" disabled={loading}>
-            Apply filters
-          </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <div
+          role="group"
+          aria-label="Date range"
+          className="flex flex-wrap gap-1"
+        >
+          {ranges.map(([label, days]) => (
+            <Button
+              key={label}
+              size="sm"
+              variant={range === label ? "default" : "outline"}
+              aria-pressed={range === label}
+              disabled={!today}
+              onClick={() => pick(label, days)}
+            >
+              {label}
+            </Button>
+          ))}
           <Button
-            type="button"
-            variant="outline"
-            disabled={loading}
-            onClick={() => load(request.query)}
+            size="sm"
+            variant={range === "Custom" ? "default" : "outline"}
+            aria-pressed={range === "Custom"}
+            onClick={() => setRange("Custom")}
           >
-            <RefreshCw size={15} /> Refresh report
+            Custom
           </Button>
         </div>
-      </form>
+        <Select
+          aria-label="Team"
+          value={team || "all"}
+          onValueChange={(value) => {
+            const next = value === "all" ? "" : value;
+            setTeam(next);
+            show(from, through, next);
+          }}
+        >
+          <SelectItem value="all">All teams</SelectItem>
+          {teams.map((item) => (
+            <SelectItem key={item.id} value={item.id}>
+              {item.name}
+            </SelectItem>
+          ))}
+        </Select>
+      </div>
+      {range === "Custom" && (
+        <form
+          className="flex flex-wrap items-end gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            show(from, through, team);
+          }}
+        >
+          <label className="grid gap-2 text-sm">
+            From
+            <Input
+              required
+              type="date"
+              value={from}
+              max={through || undefined}
+              onChange={(event) => setFrom(event.target.value)}
+            />
+          </label>
+          <label className="grid gap-2 text-sm">
+            Through
+            <Input
+              required
+              type="date"
+              value={through}
+              min={from || undefined}
+              onChange={(event) => setThrough(event.target.value)}
+            />
+          </label>
+          <Button type="submit" disabled={loading}>
+            Apply
+          </Button>
+        </form>
+      )}
       {teamError && (
         <p role="alert" className="text-sm">
           {teamError}
@@ -219,18 +327,23 @@ export function AgentPerformance({ base }: { base: string }) {
       </p>
       {report && (
         <>
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="space-y-1 text-sm text-muted-foreground">
-              <p>
-                {report.from} through {report.through} · {report.timezone} ·
-                Reporting began {report.reporting_started}
-              </p>
-              <p>
-                Open now is a live snapshot. Unanswered counts assignments
-                without an accepted reply by the end of the selected period.
-              </p>
-            </div>
-            <label className="grid gap-2 text-sm">
+          <div
+            role="group"
+            aria-label="Totals"
+            className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+          >
+            {totals.map(([label, total]) => (
+              <div
+                key={label}
+                className={`rounded-xl border p-4 ${label === "Unanswered" && total ? "border-amber-400 bg-amber-50" : "bg-white"}`}
+              >
+                <p className="text-sm text-muted-foreground">{label}</p>
+                <p className="text-2xl font-bold tabular-nums">{total}</p>
+              </div>
+            ))}
+          </div>
+          {(everyone.length > 6 || search) && (
+            <label className="grid max-w-xs gap-2 text-sm">
               Search teammates
               <Input
                 type="search"
@@ -239,7 +352,7 @@ export function AgentPerformance({ base }: { base: string }) {
                 placeholder="Name or email"
               />
             </label>
-          </div>
+          )}
           <p
             id="metrics-scroll-hint"
             className="text-sm text-muted-foreground lg:sr-only"
@@ -247,7 +360,7 @@ export function AgentPerformance({ base }: { base: string }) {
             Scroll the table sideways to see more metrics.
           </p>
           <div
-            className="overflow-x-auto rounded-lg border"
+            className="overflow-x-auto rounded-lg border bg-white"
             tabIndex={0}
             role="region"
             aria-label="Agent performance metrics"
@@ -257,7 +370,7 @@ export function AgentPerformance({ base }: { base: string }) {
             <table className="w-full text-sm">
               <thead className="bg-muted/60">
                 <tr>
-                  {columns.map(([key, label]) => {
+                  {shown.map(([key, label]) => {
                     const SortIcon =
                       key !== sort.key
                         ? ArrowUpDown
@@ -300,41 +413,26 @@ export function AgentPerformance({ base }: { base: string }) {
               <tbody>
                 {agents.map((agent) => (
                   <tr key={agent.agent_id} className="border-t">
-                    <th
-                      scope="row"
-                      className="min-w-44 px-4 py-3 text-left font-medium"
-                    >
-                      {agent.name}
-                      {agent.former && (
-                        <span className="block text-xs text-muted-foreground">
-                          Former teammate
-                        </span>
-                      )}
-                    </th>
-                    <td className="px-4 py-3 tabular-nums">
-                      {(agent.active_seconds / 60).toFixed(1)} min
-                    </td>
-                    <td className="px-4 py-3 tabular-nums">{agent.assigned}</td>
-                    <td className="px-4 py-3 tabular-nums">
-                      {report.open_now[agent.agent_id] ?? 0}
-                    </td>
-                    <td className="px-4 py-3 tabular-nums">{agent.replied}</td>
-                    <td className="px-4 py-3 tabular-nums">{agent.resolved}</td>
-                    <td className="px-4 py-3 tabular-nums">
-                      {agent.without_reply}
-                    </td>
-                    <td className="px-4 py-3 tabular-nums">
-                      {elapsed(agent.first_reply_seconds)}
-                    </td>
-                    <td className="px-4 py-3 tabular-nums">
-                      {agent.first_reply_samples}
-                    </td>
-                    <td className="px-4 py-3 tabular-nums">
-                      {agent.unanswered}
-                    </td>
-                    <td className="px-4 py-3 tabular-nums">
-                      {elapsed(agent.resolve_seconds)}
-                    </td>
+                    {shown.map(([key]) =>
+                      key === "name" ? (
+                        <th
+                          key={key}
+                          scope="row"
+                          className="min-w-32 px-4 py-3 text-left font-medium"
+                        >
+                          {agent.name}
+                          {agent.former && (
+                            <span className="block text-xs text-muted-foreground">
+                              Former teammate
+                            </span>
+                          )}
+                        </th>
+                      ) : (
+                        <td key={key} className="px-4 py-3 tabular-nums">
+                          {cell[key](agent)}
+                        </td>
+                      ),
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -345,6 +443,25 @@ export function AgentPerformance({ base }: { base: string }) {
               </p>
             )}
           </div>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-expanded={allMetrics}
+            onClick={() => {
+              // A hidden column must not keep sorting the table.
+              if (allMetrics && !mainColumns.includes(sort.key))
+                setSort({ key: "name", descending: false });
+              setAllMetrics(!allMetrics);
+            }}
+          >
+            {allMetrics ? "Show fewer metrics" : "Show all metrics"}
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            {report.from} through {report.through} · {report.timezone} ·
+            Reporting began {report.reporting_started}. Open counts are live and
+            exclude unassigned chats. Unanswered counts assignments without an
+            accepted reply by the end of the period.
+          </p>
         </>
       )}
     </section>

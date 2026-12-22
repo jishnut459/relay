@@ -89,11 +89,12 @@ test("agent performance filters and focused activity sampling", async ({
 
   await page.getByRole("button", { name: "Reports", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Agent performance" }),
+    page.getByRole("heading", { name: "Team performance" }),
   ).toBeVisible();
   await expect(page.getByText("Simulator data")).toBeVisible();
   await expect(page.getByText(/Asia\/Kolkata.*Reporting began/)).toBeVisible();
   const row = page.getByRole("row", { name: new RegExp(credentials.email) });
+  await page.getByRole("button", { name: "Show all metrics" }).click();
   await expect(row.getByRole("cell").nth(1)).toHaveText("1");
   await expect(row.getByRole("cell").nth(2)).toHaveText("1");
   await expect(row.getByRole("cell").nth(6)).toHaveText("—");
@@ -101,17 +102,12 @@ test("agent performance filters and focused activity sampling", async ({
   await expect(
     page.getByRole("columnheader", { name: "Assigned", exact: true }),
   ).toHaveAttribute("aria-sort", "descending");
-  await page
-    .getByRole("searchbox", { name: "Search teammates" })
-    .fill("Unknown person");
-  await expect(
-    page.getByText("No teammates match these filters."),
-  ).toBeVisible();
-  await page.getByRole("searchbox", { name: "Search teammates" }).clear();
-  await page.getByLabel("From", { exact: true }).fill("2025-01-01");
-  await page.getByLabel("Through", { exact: true }).fill("2025-01-01");
+  await page.getByRole("button", { name: "Custom", exact: true }).click();
   await page.getByRole("combobox", { name: "Team" }).click();
   await page.getByRole("option", { name: "Default team", exact: true }).click();
+  await expect(page.getByText("Refreshing report…")).toHaveCount(0);
+  await page.getByLabel("From", { exact: true }).fill("2025-01-01");
+  await page.getByLabel("Through", { exact: true }).fill("2025-01-01");
   let finishRefresh: () => void = () => {};
   const pendingRefresh = new Promise<void>((done) => {
     finishRefresh = done;
@@ -124,12 +120,9 @@ test("agent performance filters and focused activity sampling", async ({
     },
     { times: 1 },
   );
-  await page.getByRole("button", { name: "Apply filters" }).click();
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.getByText("Refreshing report…")).toBeVisible();
   await expect(row.getByRole("cell").nth(1)).toHaveText("1");
-  await expect(
-    page.getByRole("searchbox", { name: "Search teammates" }),
-  ).toBeVisible();
   finishRefresh();
   await expect(row.getByRole("cell").nth(1)).toHaveText("0");
   await expect(row.getByRole("cell").nth(2)).toHaveText("1");

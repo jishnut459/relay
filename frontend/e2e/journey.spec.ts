@@ -1,5 +1,5 @@
 import { freshAuthWindow } from "./auth-window";
-import { assignAgent, conversationStatus } from "./chat-controls";
+import { assignAgent, conversationStatus, showChats } from "./chat-controls";
 import { verifyEmailPreview } from "./email-preview";
 import { test, expect, type Page } from "@playwright/test";
 const password = "Qa7-correct-horse-battery-staple";
@@ -172,6 +172,8 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
     .getByRole("textbox", { name: "Message", exact: true })
     .fill("Hello there");
   await page.getByRole("button", { name: "Receive message" }).click();
+  // With an agent on the team the chat goes to them, not to the owner.
+  await showChats(page, "Everyone");
   await page.getByRole("button", { name: /Demo Customer/ }).click();
   await expect(page.getByLabel("Message history")).toContainText("Hello there");
   await page.getByRole("button", { name: "Simulate message" }).click();
@@ -225,6 +227,7 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
   ).toBeVisible();
   await assignAgent(page, agentEmail);
   await page.reload();
+  await showChats(page, "Everyone");
   await page.getByRole("button", { name: /Demo Customer/ }).click();
   await expect(
     page

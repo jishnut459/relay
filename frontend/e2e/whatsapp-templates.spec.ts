@@ -51,6 +51,7 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   await api(page.request, `${base}/connection`, "PUT", { mode: "fake" });
 
   async function openLibrary() {
+    await page.getByRole("button", { name: "Reports", exact: true }).waitFor();
     await page
       .getByRole("button", { name: "Automations", exact: true })
       .click();
@@ -59,7 +60,8 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   }
   await page.goto("/");
   await openLibrary();
-  await page.getByRole("button", { name: "Start from scratch" }).click();
+  await page.getByRole("button", { name: "New template" }).click();
+  await page.getByRole("button", { name: /^Blank/ }).click();
   const editor = page.getByRole("dialog");
   await editor.getByLabel("Template name").fill("unfinished_delivery_draft");
   await editor.getByRole("button", { name: "Save draft" }).click();
@@ -76,7 +78,8 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   await expect(editor.getByLabel("Message body")).toHaveValue("");
   await editor.getByRole("button", { name: "Close" }).click();
 
-  await page.getByRole("button", { name: "Appointment reminder" }).click();
+  await page.getByRole("button", { name: "New template" }).click();
+  await page.getByRole("button", { name: /^Appointment reminder/ }).click();
   await editor
     .getByLabel("Template name")
     .fill("simulate_rejection_appointment");
@@ -264,4 +267,111 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   } finally {
     await agentContext.close();
   }
+});
+
+test("template cards stay the same size and open in full", async ({ page }) => {
+  const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
+  async function api(path: string, method: string, data: unknown) {
+    const response = await page.request.fetch(`/api/v1${path}`, {
+      method,
+      data,
+      headers: { Origin: origin, "X-CSRF": "1" },
+    });
+    expect(response.ok(), `${method} ${path}`).toBeTruthy();
+    const text = await response.text();
+    return text ? JSON.parse(text) : undefined;
+  }
+  const credentials = {
+    email: `template-cards-${Date.now()}@example.test`,
+    password: "Qa7-whatsapp-template-test-password",
+  };
+  await api("/auth/signup", "POST", credentials);
+  await api("/auth/login", "POST", credentials);
+  const { id } = await api("/workspaces", "POST", { name: "Cards" });
+  const base = `/workspaces/${id}`;
+  await api(base, "PATCH", {
+    business: "Support",
+    timezone: "UTC",
+    team_done: true,
+  });
+  await api(`${base}/connection`, "PUT", { mode: "fake" });
+  const long = "x".repeat(200);
+  for (const [name, body, footer] of [
+    ["", "", ""],
+    [long, "long ".repeat(800), "Footer only in dialog"],
+  ])
+    await api(`${base}/template-drafts`, "POST", {
+      name,
+      body,
+      footer,
+      language: "en_US",
+      parameter_format: "NAMED",
+      examples: {},
+      revision: 0,
+    });
+
+  async function openLibrary() {
+    const automations = page.getByRole("button", {
+      name: "Automations",
+      exact: true,
+    });
+    const expand = page
+      .getByRole("button", { name: "Expand navigation", exact: true })
+      .filter({ visible: true });
+    await page
+      .getByRole("button", {
+        name: "Reports",
+        exact: true,
+        includeHidden: true,
+      })
+      .waitFor({ state: "attached" });
+    if (!(await automations.isVisible())) await expand.click();
+    await automations.click();
+    await page.getByRole("tab", { name: "Templates" }).click();
+  }
+  const cards = page
+    .getByRole("list", { name: "Template library" })
+    .getByRole("listitem");
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    await openLibrary();
+    await expect(cards.filter({ hasText: "Untitled draft" })).toHaveCount(1);
+    const heights = await cards.evaluateAll((els) =>
+      els.map((el) => Math.round(el.getBoundingClientRect().height)),
+    );
+    expect(new Set(heights).size).toBe(1);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBeTruthy();
+  }
+  await cards
+    .filter({ hasText: long })
+    .getByRole("button", { name: "Edit draft" })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Edit WhatsApp template draft" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: long }).click();
+  await expect(page.getByRole("dialog")).toContainText("Footer only in dialog");
+  await page.keyboard.press("Escape");
+
+  await page.route("**/template-library", (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ detail: "Library unavailable" }),
+    }),
+  );
+  await page.reload();
+  await openLibrary();
+  await expect(page.getByText("Library unavailable")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "New template" }),
+  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Quick replies" })).toBeVisible();
 });

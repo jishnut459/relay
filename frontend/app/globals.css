@@ -149,14 +149,6 @@
   transform: rotate(45deg);
   margin-left: auto;
 }
-.nav-item.nav-sub {
-  height: 40px;
-  padding-left: 42px;
-  font-size: 13px;
-}
-.nav-item.nav-sub.active::after {
-  display: none;
-}
 .channel-card {
   background: var(--background);
   border: 1px solid var(--color-border);
@@ -183,6 +175,39 @@
 .sidebar-collapsed .nav-item svg {
   width: 20px;
   height: 20px;
+}
+/* Desktop: one labelled rail, no expand or collapse. Phones keep the drawer. */
+@media (min-width: 721px) {
+  .workspace-shell,
+  .workspace-shell.sidebar-expanded {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+  .workspace-shell .sidebar {
+    padding: 12px 6px;
+  }
+  .workspace-shell .sidebar-heading,
+  .workspace-shell .sidebar .nav-item.active::after {
+    display: none;
+  }
+  .workspace-shell .sidebar .nav-item {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    height: auto;
+    min-height: 56px;
+    padding: 8px 2px;
+    font-size: 11px;
+    line-height: 1.25;
+    text-align: center;
+    white-space: normal;
+  }
+  .workspace-shell .sidebar .nav-item > span {
+    display: block;
+  }
+  .workspace-shell .sidebar .nav-item svg {
+    width: 20px;
+    height: 20px;
+  }
 }
 .account-avatar {
   display: grid;
@@ -353,50 +378,21 @@
   background: white;
   overflow: hidden;
 }
-.inbox-views {
-  display: none;
-  border-right: 1px solid var(--color-border);
-  background: var(--background);
-  padding: 20px 10px;
-  overflow-y: auto;
+.assignment-filter {
+  height: 30px;
+  font-size: 12px;
 }
-.inbox-views-title {
-  font-size: 13px;
-  font-weight: 600;
-  padding: 0 8px 22px;
-}
-.inbox-views-caption {
-  font-size: 10px;
-  color: var(--secondary-text);
-  padding: 0 8px;
-  margin-bottom: 10px;
-}
-.inbox-channel {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px;
-  font-size: 11px;
-  color: var(--foreground);
-  background: var(--quiet);
-  border-radius: 5px;
-}
-.inbox-view {
-  display: block;
-  width: 100%;
-  padding: 8px;
-  margin-bottom: 3px;
-  border-radius: 5px;
+.unassigned-notice {
+  flex-shrink: 0;
+  padding: 8px 16px;
   text-align: left;
-  font-size: 11px;
-  color: var(--secondary-text);
+  font-size: 12px;
+  font-weight: 600;
+  background: #fff8e1;
+  border-top: 1px solid #e7b93e;
 }
-.inbox-view:hover {
-  background: var(--quiet);
-}
-.inbox-view.active {
-  color: var(--foreground);
-  background: var(--quiet);
+.conversation-waiting {
+  color: #8a6100;
   font-weight: 600;
 }
 .inbox-list-count {
@@ -714,6 +710,21 @@
   flex-shrink: 0;
   padding: 12px;
 }
+.composer-box {
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: white;
+}
+.composer-box:focus-within {
+  border-color: var(--foreground);
+}
+/* The box border shows focus, so the textarea draws no ring of its own. */
+.message-composer .composer-box textarea:focus-visible,
+.message-composer .composer-box textarea {
+  outline: none;
+  background: transparent;
+  padding-inline: 14px;
+}
 .message-composer textarea {
   min-height: 52px;
   max-height: 160px;
@@ -754,20 +765,19 @@
   outline: 2px solid var(--primary);
   border-radius: 4px;
 }
-.composer-actions .composer-template-trigger {
-  border-right: 1px solid var(--color-border);
-  margin-right: 2px;
-  width: 34px;
-  padding-right: 10px;
-}
 .composer-footer {
   flex-wrap: nowrap;
+  padding: 0 8px 8px;
 }
 .composer-footer > button {
   margin-left: auto;
 }
-.message-composer.note-mode {
-  background: #fffdf6;
+.note-mode .composer-box {
+  background: #fff8e1;
+  border-color: #e7b93e;
+}
+.note-mode .composer-box:focus-within {
+  border-color: #8a6100;
 }
 .quick-reply-editor {
   position: relative;
@@ -1181,11 +1191,6 @@
     width: 32px;
     padding: 3px;
   }
-  .composer-actions .composer-template-trigger {
-    width: 32px;
-    padding-right: 5px;
-    margin-right: 0;
-  }
 }
 
 .conversation-scroll {
@@ -1246,19 +1251,24 @@
   color: #854d0e;
 }
 .composer-mode {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 8px;
+  display: inline-flex;
+  gap: 2px;
+  margin: 8px 8px 0;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--quiet);
+}
+.composer-mode [data-slot="button"] {
+  height: 28px;
+  border-radius: 8px;
+  font-size: 13px;
 }
 .composer-mode [aria-pressed="true"] {
-  border-color: currentColor;
-  background: var(--selected);
-}
-.note-mode .composer-mode [aria-pressed="true"] {
-  background: #fef3c7;
+  background: white;
+  box-shadow: 0 1px 3px #17171726;
 }
 @media (forced-colors: active) {
+  .composer-box:focus-within,
   .composer-mode [aria-pressed="true"],
   .inbox-status-tabs [data-slot="tabs-trigger"][data-active] {
     outline: 1px solid Highlight;
@@ -1349,7 +1359,7 @@
 .message-composer button[type="submit"] {
   background: var(--primary);
   color: white;
-  border-radius: 4px;
+  border-radius: 8px;
 }
 .contact-facts dt {
   color: var(--color-muted-foreground);
@@ -1396,13 +1406,7 @@
 }
 @media (min-width: 1280px) {
   .inbox-grid {
-    grid-template-columns: 140px 270px minmax(0, 1fr) 260px;
-  }
-  .inbox-views {
-    display: block;
-  }
-  .assignment-filter {
-    display: none;
+    grid-template-columns: 300px minmax(0, 1fr) 260px;
   }
   .inbox-search-toggle {
     display: inline-flex;
@@ -1418,16 +1422,13 @@
     display: block;
   }
   .inbox-grid.details-hidden {
-    grid-template-columns: 140px 270px minmax(0, 1fr);
+    grid-template-columns: 300px minmax(0, 1fr);
   }
   .inbox-grid.details-hidden > .contact-panel {
     display: none;
   }
 }
 @media (max-width: 1000px) {
-  .workspace-shell.sidebar-expanded {
-    grid-template-columns: 220px minmax(0, 1fr);
-  }
   :root {
     --page-gutter: 24px;
   }
@@ -1677,7 +1678,6 @@
 .conversation-row-footer,
 .conversation-agent,
 .inbox-list-count,
-.inbox-views-caption,
 .thread-identity p,
 .thread-reply-window,
 .contact-note time {
@@ -1694,6 +1694,9 @@
 }
 .message-composer button[type="submit"]:hover {
   background: var(--color-accent-foreground);
+}
+.message-composer.note-mode button[type="submit"] {
+  background: #8a6100;
 }
 .message-timeline {
   overflow-anchor: none;
@@ -1729,7 +1732,7 @@
 .template-mode .composer-footer {
   position: sticky;
   bottom: 0;
-  background: white;
+  background: inherit;
   padding-top: 4px;
 }
 .contact-card-heading:focus-visible {
@@ -1871,8 +1874,15 @@
   }
 }
 
+/* Narrowest phones: keep one toolbar row; Send keeps its accessible name. */
 @media (max-width: 360px) {
-  .composer-footer > button[type="submit"] > svg {
+  .composer-footer {
+    flex-wrap: nowrap;
+  }
+  .composer-actions {
+    gap: 8px;
+  }
+  .composer-footer .composer-send-label {
     display: none;
   }
 }
