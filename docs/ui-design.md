@@ -83,9 +83,10 @@ tokens so changes reach shared components consistently.
 | Focus outline on light surfaces | `#404040` |
 
 Use a near-black primary button with white text. Show navigation and
-conversation selection with a gray surface and a clear marker. Use a solid
+conversation selection with a gray surface and a clear marker. Team Inbox is
+the exception described below. Use a solid
 border to separate panels and a restrained shadow for overlays. Give
-inbound messages a white surface, outbound messages a gray surface and
+inbound messages a white surface, outbound messages a pale green surface and
 private notes a distinct inset card with an amber border. Pair success,
 warning and error colors with text or a named icon. Verify contrast on each
 surface and keep disabled controls visually distinct.
@@ -93,7 +94,8 @@ surface and keep disabled controls visually distinct.
 ## Team Inbox
 
 - Left-align customer messages in white bubbles and show the customer?s name or **Customer**.
-- Right-align team replies in neutral gray bubbles. Show **Team reply** and the delivery status when available.
+- Borrow WhatsApp's cues inside Team Inbox only: green `#0F7A5F` for actions, unread counts and selection, a warm `#F6F4F0` thread and blue read ticks.
+- Right-align team replies in pale green (`#E2F5DA`) bubbles. Show **Team reply** and the delivery status when available.
 - Place private notes in chronological order in an inset amber card. Use a lock, **Private note** and **Only your team can see this**. Preserve the distinction in grayscale and forced colors.
 - Keep **Reply** and **Private note** visible above the editor, with **Send reply** or **Add note** as the corresponding action. Give note mode an amber accent and team-only helper text. Keep each mode?s text and attachment draft independent.
 

@@ -1,4 +1,7 @@
+import { freshAuthWindow } from "./auth-window";
 import { test, expect } from "@playwright/test";
+
+freshAuthWindow();
 
 test("WATI quick replies are managed in the inbox and inserted as editable drafts", async ({
   page,

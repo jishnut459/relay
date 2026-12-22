@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
+import { TimezoneSelect } from "@/components/ui/timezone-select";
 import { api, type Workspace } from "@/lib/api";
 export function BusinessProfile({
   workspace,
@@ -98,20 +98,17 @@ export function BusinessProfile({
                 required={setup}
               />
             </label>
-            <label className="block space-y-2">
-              Business timezone
-              <Input
+            <div className="space-y-2">
+              <label htmlFor="business-timezone" className="block">
+                Business timezone
+              </label>
+              <TimezoneSelect
+                id="business-timezone"
                 name="timezone"
-                defaultValue={
-                  workspace.profile.timezone ||
-                  (setup
-                    ? Intl.DateTimeFormat().resolvedOptions().timeZone
-                    : "Asia/Kolkata")
-                }
+                saved={workspace.profile.timezone}
                 disabled={!admin}
-                required
               />
-            </label>
+            </div>
             {setup && (
               <p className="text-sm text-muted-foreground">
                 Choose the timezone your support team uses.

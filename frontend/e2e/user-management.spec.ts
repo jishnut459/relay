@@ -1,5 +1,8 @@
+import { freshAuthWindow } from "./auth-window";
 import { test, expect } from "@playwright/test";
 import { verifyEmailPreview } from "./email-preview";
+
+freshAuthWindow();
 
 test("admin invites an agent into a team, manages access and revokes invitations", async ({
   page,

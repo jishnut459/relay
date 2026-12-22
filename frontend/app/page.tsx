@@ -62,7 +62,7 @@ import { WorkspaceSidebar } from "@/components/workspace-sidebar";
 import { MetaPreparation } from "@/components/meta-preparation";
 import { EmbeddedSignup } from "@/components/embedded-signup";
 import { InboxDialogContent } from "@/components/inbox-dialog";
-import { WhatsAppTemplateLibrary } from "@/components/whatsapp-template-library";
+import { AutomationsPage } from "@/components/automations-page";
 
 type Run = (fn: () => Promise<void>) => Promise<void>;
 function notifySessionChange() {
@@ -270,11 +270,13 @@ export default function Home() {
                           ? "Automations"
                           : view === "users"
                             ? "User Management"
-                            : view === "templates"
-                              ? "WhatsApp templates"
-                              : "Your workspace"}
+                            : view === "quick-replies"
+                              ? "Quick replies"
+                              : view === "templates"
+                                ? "WhatsApp templates"
+                                : "Your workspace"}
                 </h1>
-                {view !== "templates" && (
+                {view !== "templates" && view !== "quick-replies" && (
                   <p className="mt-2 text-base text-muted-foreground">
                     {view === "inbox"
                       ? "Every conversation. One connected team."
@@ -439,13 +441,15 @@ export default function Home() {
                 await loadWorkspaces();
               }}
             />
-          ) : view === "templates" && workspace.role !== "agent" ? (
-            <WhatsAppTemplateLibrary
+          ) : (view === "quick-replies" || view === "templates") &&
+            workspace.role !== "agent" ? (
+            <AutomationsPage
               key={wid}
+              view={view}
               base={base}
-              onBack={() => navigate("settings")}
+              onNavigate={navigate}
             />
-          ) : view === "settings" || view === "templates" ? (
+          ) : view === "settings" ? (
             <>
               {workspace.role !== "agent" && (
                 <Button className="mb-5" onClick={() => navigate("setup")}>
@@ -455,7 +459,6 @@ export default function Home() {
               <WorkspaceSettings
                 key={wid}
                 onUsers={() => setView("users")}
-                onTemplates={() => navigate("templates")}
                 userId={user.id}
                 workspace={workspace}
                 connection={connection}
@@ -471,7 +474,9 @@ export default function Home() {
             </>
           ) : view === "campaigns" || view === "contacts" ? (
             <UpcomingSection section={view} onInbox={() => setView("inbox")} />
-          ) : view === "automation" ? (
+          ) : view === "automation" ||
+            view === "quick-replies" ||
+            view === "templates" ? (
             <UpcomingSection
               section="automation"
               onInbox={() => setView("inbox")}
@@ -1126,7 +1131,6 @@ function FakeMessage({
 
 function WorkspaceSettings({
   onUsers,
-  onTemplates,
   workspace,
   connection,
   members,
@@ -1137,7 +1141,6 @@ function WorkspaceSettings({
   userId,
 }: {
   onUsers: () => void;
-  onTemplates: () => void;
   userId: string;
   workspace: Workspace;
   connection: Connection | null;
@@ -1168,21 +1171,6 @@ function WorkspaceSettings({
   return (
     <div className="workspace-settings grid xl:grid-cols-2 gap-6 max-w-6xl">
       <BusinessProfile workspace={workspace} base={base} refresh={refresh} />
-      {admin && (
-        <Card>
-          <CardHeader>
-            <CardTitle>WhatsApp templates</CardTitle>
-            <CardDescription>
-              Create drafts, submit them to Meta and track review.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button variant="outline" onClick={onTemplates}>
-              WhatsApp templates
-            </Button>
-          </CardContent>
-        </Card>
-      )}
       <Card>
         <CardHeader>
           <div className="flex gap-3 items-center">

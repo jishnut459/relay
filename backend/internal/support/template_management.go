@@ -266,9 +266,17 @@ type templateLibrary struct {
 	CatalogError string                 `json:"catalog_error,omitempty"`
 }
 
+// rejectionReason drops Meta's "NONE" placeholder, which means not rejected.
+func rejectionReason(value string) string {
+	if strings.EqualFold(value, "NONE") {
+		return ""
+	}
+	return value
+}
+
 func (m metaTemplate) libraryEntry(a templateAccount) templateLibraryEntry {
 	t, reason := m.definition(a)
-	return templateLibraryEntry{Template: t, ID: m.ID, Status: m.Status, Rejection: m.Rejection,
+	return templateLibraryEntry{Template: t, ID: m.ID, Status: m.Status, Rejection: rejectionReason(m.Rejection),
 		Unsupported: reason, Examples: draftFromMeta(m, t).Examples}
 }
 
@@ -353,7 +361,7 @@ func (s *Server) templateLibrary(w http.ResponseWriter, r *http.Request, actor a
 		}
 		if x.active() {
 			item.Simulated = x.Mode == "fake"
-			item.Status, item.Rejection = "SUBMISSION_UNCONFIRMED", x.Rejection
+			item.Status, item.Rejection = "SUBMISSION_UNCONFIRMED", rejectionReason(x.Rejection)
 			if x.State == "submitted" {
 				item.Status = x.Status
 			}

@@ -13,7 +13,10 @@ async function openSetup(page: Page) {
   if (await headerExpand.isVisible()) await headerExpand.click();
   else if (await sidebarExpand.isVisible()) await sidebarExpand.click();
   await page
-    .getByRole("button", { name: "Finish setting up your inbox", exact: true })
+    .getByRole("button", { name: "Workspace settings", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Start guided setup", exact: true })
     .click();
   await expect(page.getByRole("region", { name: "Inbox setup" })).toBeVisible();
 }
@@ -59,23 +62,37 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
     "",
   );
   await page.getByLabel("Business profile").fill("Friendly customer support");
-  await page.getByLabel("Business timezone").fill("Asia/Kolkata");
+  const timezone = page.getByRole("combobox", { name: "Business timezone" });
+  const before = await timezone.inputValue();
+  await timezone.fill("nowhere at all");
+  await expect(page.getByText("No matching timezone")).toBeVisible();
+  await timezone.press("Escape");
+  await timezone.blur();
+  await expect(timezone).toHaveValue(before);
+  await timezone.fill("kolkata");
+  await page
+    .getByRole("option", { name: /Kolkata/ })
+    .first()
+    .click();
+  await expect(timezone).toHaveValue(/Kolkata \(UTC\+05:30\)/);
   await page.getByRole("button", { name: "Save and continue" }).click();
   await expect(setup).toContainText("Step 2 of 4");
   await page
     .getByRole("radio", { name: "I use the WhatsApp Business app" })
     .check();
-  await expect(setup).toContainText("WhatsApp Business app connection unavailable");
+  await expect(setup).toContainText(
+    "WhatsApp Business app connection unavailable",
+  );
   await expect(
     page.getByRole("button", { name: "Connect simulated WhatsApp" }),
   ).toHaveCount(0);
   await page.getByRole("radio", { name: "I use another API provider" }).check();
-  await expect(setup).toContainText(
-    "Provider migration unavailable",
-  );
+  await expect(setup).toContainText("Provider migration unavailable");
   await page.reload();
   await openSetup(page);
-  const businessStep = milestones.getByRole("button", { name: "Your business" });
+  const businessStep = milestones.getByRole("button", {
+    name: "Your business",
+  });
   await businessStep.click();
   await expect(milestones.getByRole("listitem").first()).toHaveAttribute(
     "aria-current",

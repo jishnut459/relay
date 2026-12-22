@@ -195,4 +195,11 @@ func TestTemplateLibrarySubmissionRecoveryAndIsolation(t *testing.T) {
 	if out := getLibrary(); !strings.Contains(out.Entries[0].Notice, "original") || out.Entries[0].Status != "REJECTED" {
 		t.Fatal(out.Entries[0])
 	}
+	// Rows stored before normalisation must not surface Meta's placeholder.
+	if _, err := pool.Exec(ctx, `UPDATE whatsapp_template_attempts SET rejection='NONE' WHERE draft_id=$1`, draft.ID); err != nil {
+		t.Fatal(err)
+	}
+	if out := getLibrary(); out.Entries[0].Rejection != "" {
+		t.Fatal(out.Entries[0])
+	}
 }

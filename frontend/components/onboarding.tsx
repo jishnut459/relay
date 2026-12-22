@@ -13,6 +13,7 @@ import {
   ChevronRight,
   ExternalLink,
   RefreshCw,
+  Settings,
 } from "lucide-react";
 import { api, type Workspace } from "@/lib/api";
 import { BusinessProfile } from "@/components/business-profile";
@@ -298,11 +299,9 @@ export function Onboarding({
                   <span
                     aria-hidden="true"
                     className={`flex size-8 items-center justify-center rounded-full border text-xs font-semibold ${
-                      active
+                      active || done
                         ? "border-primary bg-primary text-primary-foreground"
-                        : done
-                          ? "border-primary bg-background text-primary"
-                          : "border-border bg-muted text-muted-foreground"
+                        : "border-border bg-muted text-muted-foreground"
                     }`}
                   >
                     {done && !active ? <Check size={16} /> : index + 1}
@@ -473,8 +472,12 @@ export function Onboarding({
                             await load();
                           }}
                         />
-                        <details>
-                          <summary className="cursor-pointer text-sm">
+                        <details className="group">
+                          <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-md text-sm underline-offset-4 hover:underline max-md:min-h-11 [&::-webkit-details-marker]:hidden">
+                            <ChevronRight
+                              aria-hidden="true"
+                              className="size-4 motion-safe:transition-transform group-open:rotate-90"
+                            />
                             Already using another provider?
                           </summary>
                           <p className="mt-2 text-sm text-muted-foreground">
@@ -484,10 +487,12 @@ export function Onboarding({
                           </p>
                         </details>
                         <Button
-                          variant="link"
-                          className="px-0"
+                          variant="outline"
+                          size="sm"
+                          className="cursor-pointer"
                           onClick={onSettings}
                         >
+                          <Settings aria-hidden="true" />
                           Advanced connection settings
                         </Button>
                       </>

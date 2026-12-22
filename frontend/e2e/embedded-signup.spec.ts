@@ -82,6 +82,10 @@ for (const [order, coexistence] of [
             },
           ],
         });
+      if (path.endsWith("/connection/setup"))
+        return route.fulfill({
+          json: { ready: true, signup_ready: true, checks: [] },
+        });
       if (path.endsWith("/connection"))
         return route.fulfill({
           json: {
@@ -186,7 +190,7 @@ for (const [order, coexistence] of [
 
     async function openSetup() {
       const launch = page.getByRole("button", {
-        name: "Finish setting up your inbox",
+        name: "Workspace settings",
         exact: true,
       });
       if (
@@ -199,11 +203,18 @@ for (const [order, coexistence] of [
             .click();
         }
         await launch.click();
+        await page
+          .getByRole("button", { name: "Start guided setup", exact: true })
+          .click();
       }
     }
 
     await page.goto("/");
     await openSetup();
+    // Secondary, but recognisable as a control without hovering.
+    await expect(
+      page.getByRole("button", { name: "Advanced connection settings" }),
+    ).toHaveAttribute("data-variant", "outline");
     if (order === "code first") {
       await page.evaluate(() =>
         Object.assign(window, { mockMetaOutcome: "blocked" }),

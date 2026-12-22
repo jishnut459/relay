@@ -52,11 +52,9 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
 
   async function openLibrary() {
     await page
-      .getByRole("button", { name: "Workspace settings", exact: true })
+      .getByRole("button", { name: "Automations", exact: true })
       .click();
-    await page
-      .getByRole("button", { name: "WhatsApp templates", exact: true })
-      .click();
+    await page.getByRole("tab", { name: "Templates" }).click();
     await expect(page.getByText("Simulated review and delivery")).toBeVisible();
   }
   await page.goto("/");

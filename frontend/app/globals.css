@@ -149,6 +149,14 @@
   transform: rotate(45deg);
   margin-left: auto;
 }
+.nav-item.nav-sub {
+  height: 40px;
+  padding-left: 42px;
+  font-size: 13px;
+}
+.nav-item.nav-sub.active::after {
+  display: none;
+}
 .channel-card {
   background: var(--background);
   border: 1px solid var(--color-border);
@@ -650,7 +658,7 @@
   padding: 8px 10px;
   border-radius: 5px;
   font-size: 12px;
-  cursor: default;
+  cursor: pointer;
   outline: none;
 }
 .thread-menu-item[data-highlighted] {
@@ -1867,4 +1875,46 @@
   .composer-footer > button[type="submit"] > svg {
     display: none;
   }
+}
+
+/* Tailwind 4 leaves the arrow cursor on buttons and other controls. */
+@layer base {
+  :is(
+    button,
+    summary,
+    select,
+    input[type="checkbox"],
+    input[type="radio"],
+    [role="button"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="option"],
+    label:has(input[type="checkbox"], input[type="radio"], input[type="file"])
+  ):not(:disabled, [aria-disabled="true"], [data-disabled], :has(:disabled)) {
+    cursor: pointer;
+  }
+}
+.connection-summary:hover,
+.composer-attach:hover,
+.contact-card-heading:hover {
+  background-color: var(--quiet);
+}
+.account-menu-trigger:hover .account-avatar {
+  box-shadow: 0 0 0 2px var(--divider);
+}
+
+/* Team Inbox borrows WhatsApp's cues. The rest of Relay stays neutral. */
+.inbox-page {
+  --primary: #0f7a5f;
+}
+.inbox-page .conversation-row.active {
+  background: #eef7f3;
+  box-shadow: inset 3px 0 var(--primary);
+}
+.inbox-page .message-timeline {
+  background: #f6f4f0;
+}
+.inbox-page .bubble-outbound {
+  background: #e2f5da;
+  border-color: #cfe8c5;
 }

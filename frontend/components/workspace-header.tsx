@@ -212,7 +212,7 @@ export function WorkspaceHeader({
               <DropdownMenu.Item
                 disabled={busy}
                 onClick={onSignOut}
-                className="flex cursor-default items-center gap-2 rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-accent data-[disabled]:opacity-50"
+                className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-accent data-[disabled]:opacity-50"
               >
                 <LogOut size={15} />
                 Sign out

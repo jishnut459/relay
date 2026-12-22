@@ -2,7 +2,6 @@
 
 import {
   ChartNoAxesColumn,
-  Check,
   ContactRound,
   Inbox as InboxIcon,
   Megaphone,
@@ -10,6 +9,7 @@ import {
   Settings,
   Workflow,
 } from "lucide-react";
+import { Fragment } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 
@@ -73,50 +73,67 @@ export function WorkspaceSidebar({
             ...(canManageWorkspace
               ? [["reports", "Reports", ChartNoAxesColumn]]
               : []),
-          ].map(([id, label, Icon]) => (
-            <Tooltip key={id as string} content={label as string} side="right">
-              <Button
-                variant={view === id ? "secondary" : "ghost"}
-                className={`nav-item ${view === id ? "active" : ""}`}
-                aria-current={view === id ? "page" : undefined}
-                aria-label={
-                  preview && id !== "inbox"
-                    ? label + " (unavailable in preview)"
-                    : (label as string)
-                }
-                disabled={preview && id !== "inbox"}
-                onClick={() => navigate(id as string)}
-              >
-                {typeof Icon !== "string" && <Icon size={17} />}
-                <span>{label as string}</span>
-              </Button>
-            </Tooltip>
-          ))}
+          ].map(([id, label, Icon]) => {
+            const automation = id === "automation";
+            const current =
+              view === id ||
+              (automation &&
+                (view === "quick-replies" || view === "templates"));
+            return (
+              <Fragment key={id as string}>
+                <Tooltip content={label as string} side="right">
+                  <Button
+                    variant={current ? "secondary" : "ghost"}
+                    className={`nav-item ${current ? "active" : ""}`}
+                    aria-current={current ? "page" : undefined}
+                    aria-label={
+                      preview && id !== "inbox"
+                        ? label + " (unavailable in preview)"
+                        : (label as string)
+                    }
+                    disabled={preview && id !== "inbox"}
+                    onClick={() =>
+                      navigate(
+                        automation && canManageWorkspace
+                          ? "quick-replies"
+                          : (id as string),
+                      )
+                    }
+                  >
+                    {typeof Icon !== "string" && <Icon size={17} />}
+                    <span>{label as string}</span>
+                  </Button>
+                </Tooltip>
+                {automation &&
+                  sidebarExpanded &&
+                  canManageWorkspace &&
+                  !preview &&
+                  [
+                    ["quick-replies", "Quick replies"],
+                    ["templates", "Templates"],
+                  ].map(([sub, name]) => (
+                    <Button
+                      key={sub}
+                      variant="ghost"
+                      className={`nav-item nav-sub ${view === sub ? "active" : ""}`}
+                      aria-current={view === sub ? "page" : undefined}
+                      onClick={() => navigate(sub)}
+                    >
+                      <span>{name}</span>
+                    </Button>
+                  ))}
+              </Fragment>
+            );
+          })}
         </nav>
         <div className="sidebar-bottom mt-auto space-y-4">
-          {canManageWorkspace && (
-            <Tooltip content="Finish setting up your inbox" side="right">
-              <Button
-                variant="ghost"
-                className="nav-item"
-                aria-label="Finish setting up your inbox"
-                disabled={preview}
-                onClick={() => navigate("setup")}
-              >
-                <Check size={17} />
-                <span>Finish setting up your inbox</span>
-              </Button>
-            </Tooltip>
-          )}
           <Tooltip content="Workspace settings" side="right">
             <Button
               variant="ghost"
-              className={`nav-item ${view === "settings" || view === "templates" ? "active" : ""}`}
+              className={`nav-item ${view === "settings" ? "active" : ""}`}
               aria-label="Workspace settings"
               disabled={preview}
-              aria-current={
-                view === "settings" || view === "templates" ? "page" : undefined
-              }
+              aria-current={view === "settings" ? "page" : undefined}
               onClick={() => navigate("settings")}
             >
               <Settings size={17} /> <span>Workspace settings</span>
