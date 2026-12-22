@@ -299,11 +299,9 @@ export function Onboarding({
                   <span
                     aria-hidden="true"
                     className={`flex size-8 items-center justify-center rounded-full border text-xs font-semibold ${
-                      active
+                      active || done
                         ? "border-primary bg-primary text-primary-foreground"
-                        : done
-                          ? "border-primary bg-background text-primary"
-                          : "border-border bg-muted text-muted-foreground"
+                        : "border-border bg-muted text-muted-foreground"
                     }`}
                   >
                     {done && !active ? <Check size={16} /> : index + 1}
