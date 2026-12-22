@@ -72,14 +72,14 @@ func TestRoutingDefaultsAndSweep(t *testing.T) {
 	}
 	available := func(user string, value bool) {
 		t.Helper()
-		execRouting(t, s, `UPDATE workspace_members SET available=$3 WHERE workspace_id=$1 AND user_id=$2`, wid, user, value)
+		execRouting(t, s, `UPDATE workspace_members SET offline_until=CASE WHEN $3 THEN NULL ELSE 'infinity'::timestamptz END WHERE workspace_id=$1 AND user_id=$2`, wid, user, value)
 	}
 
 	var defaults routingSettings
 	if err := json.Unmarshal(owner.request("GET", path, nil, 200), &defaults); err != nil {
 		t.Fatal(err)
 	}
-	if defaults.Mode != routingRotation || defaults.TimeoutSeconds != 3600 || !defaults.SkipAway {
+	if defaults.Mode != routingRotation || defaults.TimeoutSeconds != 3600 {
 		t.Fatalf("unexpected defaults: %+v", defaults)
 	}
 
@@ -184,7 +184,12 @@ func TestRoutingDefaultsAndSweep(t *testing.T) {
 	execRouting(t, s, `UPDATE conversations SET assigned_to=NULL WHERE id=$1`, returning)
 	target := time.Now().UTC().Add(3 * time.Hour)
 	minute := target.Hour()*60 + target.Minute()
-	policy.WorkingHours = []routingWindow{{int(target.Weekday()), max(minute-10, 0), min(minute+180, 1440)}}
+	hours, _ := json.Marshal([]routingWindow{{int(target.Weekday()), max(minute-10, 0), min(minute+180, 1440)}})
+	setHours := func(value any) {
+		t.Helper()
+		execRouting(t, s, `UPDATE workspace_members SET work_hours=$2 WHERE workspace_id=$1 AND role='agent'`, wid, value)
+	}
+	setHours(hours)
 	execRouting(t, s, `UPDATE workspaces SET profile=jsonb_set(profile,'{timezone}','"UTC"') WHERE id=$1`, wid)
 	owner.request("PUT", path, policy, 200)
 	sweep(0)
@@ -202,8 +207,35 @@ func TestRoutingDefaultsAndSweep(t *testing.T) {
 	}
 	closeAll()
 
+	// A chat stays with an agent who has gone offline.
+	setHours(nil)
+	held := receive("9307", "held")
+	holder := assignee(held)
+	available(holder, false)
+	sweep(3 * time.Hour)
+	assigned("offline assignee keeps the chat", held, holder)
+	// The timer restarts when they come back.
+	execRouting(t, s, `UPDATE workspace_members SET offline_until=$3 WHERE workspace_id=$1 AND user_id=$2`,
+		wid, holder, time.Now().Add(3*time.Hour))
+	sweep(3*time.Hour + 30*time.Minute)
+	assigned("just back", held, holder)
+	sweep(4*time.Hour + 5*time.Minute)
+	assigned("unanswered after returning", held, other(holder))
+	closeAll()
+
+	// A chat nobody could take is still handed out after the reply window.
+	available(a, false)
+	available(b, false)
+	waited := receive("9308", "waited")
+	assigned("nobody to take it", waited, "")
+	available(a, true)
+	sweep(40 * time.Hour)
+	assigned("assigned after a weekend", waited, a)
+	available(b, true)
+	closeAll()
+
 	// A team queue is left for people to pick up.
-	policy.Mode, policy.TimeoutSeconds, policy.WorkingHours = routingQueue, 0, nil
+	policy.Mode, policy.TimeoutSeconds = routingQueue, 0
 	owner.request("PUT", path, policy, 200)
 	queued := receive("9306", "queued")
 	sweep(0)

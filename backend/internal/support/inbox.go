@@ -72,8 +72,42 @@ func (s *Server) conversations(w http.ResponseWriter, r *http.Request, a actor) 
 		problem(w, 400, "Invalid assignment filter")
 		return
 	}
-	s.list(w, r, `SELECT `+conversationJSON+conversationFrom+` WHERE c.workspace_id=$1 AND can_access_conversation($1,$4,c.id) AND ($2='' OR c.status=$2) AND ($3='' OR ($3='unassigned' AND c.assigned_to IS NULL) OR ($3='me' AND c.assigned_to=$4::uuid)) AND ($5='' OR (coalesce(lm.position,0),c.id)<(SELECT coalesce((SELECT position FROM messages WHERE workspace_id=$1 AND conversation_id=anchor.id AND direction<>'note' ORDER BY position DESC LIMIT 1),0),anchor.id FROM conversations anchor WHERE workspace_id=$1 AND can_access_conversation($1,$4,anchor.id) AND id=nullif($5,'')::uuid)) ORDER BY coalesce(lm.position,0) DESC,c.id DESC LIMIT $6`, a.Workspace, status, assigned, a.ID, b, n)
+	s.list(w, r, `SELECT `+conversationJSON+conversationFrom+` WHERE c.workspace_id=$1 AND can_access_conversation($1,$4,c.id) AND ($2='' OR c.status=$2) AND ($3='' OR ($3='unassigned' AND c.assigned_to IS NULL) OR ($3='me' AND c.assigned_to=$4::uuid)) AND (NOT $7 OR c.unread>0) AND ($5='' OR (coalesce(lm.position,0),c.id)<(SELECT coalesce((SELECT position FROM messages WHERE workspace_id=$1 AND conversation_id=anchor.id AND direction<>'note' ORDER BY position DESC LIMIT 1),0),anchor.id FROM conversations anchor WHERE workspace_id=$1 AND can_access_conversation($1,$4,anchor.id) AND id=nullif($5,'')::uuid)) ORDER BY coalesce(lm.position,0) DESC,c.id DESC LIMIT $6`, a.Workspace, status, assigned, a.ID, b, n, r.URL.Query().Get("unread") == "true")
 }
+
+// inboxCounts are true totals, however many chats the list has loaded. All,
+// Open, Unread and Closed count chats under the owner filter. Badge counts the
+// unread messages the person may need to act on: their own and unassigned.
+type inboxCounts struct {
+	All    int `json:"all"`
+	Open   int `json:"open"`
+	Unread int `json:"unread"`
+	Closed int `json:"closed"`
+	Badge  int `json:"badge"`
+}
+
+const assignmentFilter = `($3='' OR ($3='unassigned' AND c.assigned_to IS NULL) OR ($3='me' AND c.assigned_to=$2::uuid))`
+
+func (s *Server) conversationCounts(w http.ResponseWriter, r *http.Request, a actor) {
+	assigned := r.URL.Query().Get("assigned")
+	if assigned != "" && assigned != "unassigned" && assigned != "me" {
+		problem(w, 400, "Invalid assignment filter")
+		return
+	}
+	var out inboxCounts
+	err := s.Pool.QueryRow(r.Context(), `SELECT
+		count(*) FILTER (WHERE `+assignmentFilter+`),
+		count(*) FILTER (WHERE `+assignmentFilter+` AND c.status='open'),
+		count(*) FILTER (WHERE `+assignmentFilter+` AND c.unread>0),
+		count(*) FILTER (WHERE `+assignmentFilter+` AND c.status='closed'),
+		coalesce(sum(c.unread) FILTER (WHERE c.assigned_to IS NULL OR c.assigned_to=$2::uuid),0)
+		FROM conversations c WHERE c.workspace_id=$1 AND can_access_conversation($1,$2,c.id)`,
+		a.Workspace, a.ID, assigned).Scan(&out.All, &out.Open, &out.Unread, &out.Closed, &out.Badge)
+	if !fail(w, err) {
+		respond(w, 200, out)
+	}
+}
+
 func (s *Server) conversationExists(w http.ResponseWriter, r *http.Request, a actor) bool {
 	var exists bool
 	id := r.PathValue("conversation")
@@ -172,7 +206,7 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 	}
 	if in.Auto {
 		var id string
-		e = tx.QueryRow(r.Context(), `SELECT m.user_id FROM workspace_members m WHERE m.workspace_id=$1 AND m.user_id IS NOT NULL AND m.available AND (m.role IN ('owner','admin') OR EXISTS(SELECT 1 FROM team_members tm JOIN teams t ON t.workspace_id=tm.workspace_id AND t.id=tm.team_id WHERE tm.workspace_id=m.workspace_id AND tm.user_id=m.user_id AND (t.is_default OR t.id=nullif($3,'')::uuid))) ORDER BY (SELECT count(*) FROM conversations c WHERE c.workspace_id=$1 AND c.assigned_to=m.user_id AND c.status='open' AND (NOT $4 OR c.id<>$2)),m.user_id LIMIT 1`, a.Workspace, c, team, in.TeamID != nil).Scan(&id)
+		e = tx.QueryRow(r.Context(), `SELECT m.user_id FROM workspace_members m WHERE m.workspace_id=$1 AND m.user_id IS NOT NULL AND member_available(m.workspace_id,m.user_id,now()) AND (m.role IN ('owner','admin') OR EXISTS(SELECT 1 FROM team_members tm JOIN teams t ON t.workspace_id=tm.workspace_id AND t.id=tm.team_id WHERE tm.workspace_id=m.workspace_id AND tm.user_id=m.user_id AND (t.is_default OR t.id=nullif($3,'')::uuid))) ORDER BY (SELECT count(*) FROM conversations c WHERE c.workspace_id=$1 AND c.assigned_to=m.user_id AND c.status='open' AND (NOT $4 OR c.id<>$2)),m.user_id LIMIT 1`, a.Workspace, c, team, in.TeamID != nil).Scan(&id)
 		if e != nil {
 			problem(w, 409, "No available agents")
 			return

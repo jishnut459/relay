@@ -61,6 +61,8 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
       email,
       name: label,
       role: "agent",
+      // The run may happen outside the default working hours.
+      work_hours: null,
       team_ids: [team.id],
     });
     let mailID: string | undefined;
@@ -123,7 +125,6 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
   await expect(mode).toHaveText("Round robin");
   // Handoffs are exercised last, so nothing else moves while reports are built.
   await page.getByLabel("Handoff timeout in seconds (0 to turn off)").fill("0");
-  await expect(page.getByLabel("Skip away teammates")).toBeChecked();
   await page
     .getByLabel("No-agent reply (optional)")
     .fill("We will reply when a teammate is available.");

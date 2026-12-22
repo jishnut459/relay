@@ -15,58 +15,30 @@ import {
 import { InboxDialogContent } from "@/components/inbox-dialog";
 
 type Mode = "disabled" | "team_queue" | "round_robin" | "least_open";
-type Window = { day: number; start: number; end: number };
 type Settings = {
   mode: Mode;
   include_admins: boolean;
-  skip_away: boolean;
   capacity: number;
   retain_assignee: boolean;
   timeout_seconds: number;
-  working_hours: Window[] | null;
   no_agent_reply: string;
 };
-type WindowDraft = { day: number; start: string; end: string };
-type Draft = Omit<Settings, "working_hours"> & {
-  working_hours: WindowDraft[] | null;
-};
-const defaultWindow = { day: 1, start: "09:00", end: "17:00" };
-
-const days = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-];
 const modes: [Mode, string][] = [
   ["disabled", "Disabled"],
   ["team_queue", "Team queue"],
   ["round_robin", "Round robin"],
   ["least_open", "Least open chats"],
 ];
-const displayTime = (minutes: number) =>
-  `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-const timePattern = "(?:[01][0-9]|2[0-3]):[0-5][0-9]";
-function parseTime(value: string) {
-  const [hours, minutes] = value.split(":").map(Number);
-  return hours * 60 + minutes;
-}
-
 export function TeamRouting({
   url,
   team,
-  timezone,
   onClose,
 }: {
   url: string;
   team: string;
-  timezone?: string;
   onClose: (saved: boolean) => void;
 }) {
-  const [settings, setSettings] = useState<Draft | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
   const [request, setRequest] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -74,16 +46,7 @@ export function TeamRouting({
     let active = true;
     api<Settings>(url)
       .then((result) => {
-        if (active)
-          setSettings({
-            ...result,
-            working_hours:
-              result.working_hours?.map(({ day, start, end }) => ({
-                day,
-                start: displayTime(start),
-                end: displayTime(end),
-              })) ?? null,
-          });
+        if (active) setSettings(result);
       })
       .catch((err: Error) => {
         if (active) setError(err.message);
@@ -92,19 +55,6 @@ export function TeamRouting({
       active = false;
     };
   }, [url, request]);
-
-  function updateWindow(index: number, change: Partial<WindowDraft>) {
-    setSettings((current) =>
-      current?.working_hours
-        ? {
-            ...current,
-            working_hours: current.working_hours.map((row, i) =>
-              i === index ? { ...row, ...change } : row,
-            ),
-          }
-        : current,
-    );
-  }
 
   const individual =
     settings?.mode === "round_robin" || settings?.mode === "least_open";
@@ -149,12 +99,6 @@ export function TeamRouting({
               event.preventDefault();
               const body = {
                 ...settings,
-                working_hours:
-                  settings.working_hours?.map(({ day, start, end }) => ({
-                    day,
-                    start: parseTime(start),
-                    end: parseTime(end),
-                  })) ?? null,
                 timeout_seconds:
                   settings.mode === "round_robin"
                     ? settings.timeout_seconds
@@ -197,11 +141,16 @@ export function TeamRouting({
                     ))}
                   </Select>
                 </div>
+                {settings.mode === "team_queue" && (
+                  <p className="text-xs text-muted-foreground">
+                    Queued chats are visible only to owners and admins until
+                    they assign them.
+                  </p>
+                )}
                 {individual && (
                   <>
                     {(
                       [
-                        ["skip_away", "Skip away teammates"],
                         [
                           "include_admins",
                           "Include owners and admins who belong to this team",
@@ -265,101 +214,6 @@ export function TeamRouting({
                       }
                     />
                   </label>
-                )}
-                <label className="flex items-start gap-2 text-sm">
-                  <input
-                    className="mt-0.5 accent-primary"
-                    type="checkbox"
-                    checked={settings.working_hours !== null}
-                    onChange={(event) =>
-                      setSettings({
-                        ...settings,
-                        working_hours: event.target.checked
-                          ? [defaultWindow]
-                          : null,
-                      })
-                    }
-                  />
-                  Restrict to working hours ({timezone || "UTC"})
-                </label>
-                {settings.working_hours !== null && (
-                  <fieldset className="space-y-2">
-                    <legend className="text-xs text-muted-foreground">
-                      Use 24-hour time. For overnight shifts, end at 24:00 and
-                      add a window on the next day.
-                    </legend>
-                    {settings.working_hours.map((window, index) => (
-                      <div
-                        key={index}
-                        className="grid grid-cols-2 items-center gap-2 sm:grid-cols-[1.5fr_1fr_1fr_auto]"
-                      >
-                        <Select
-                          aria-label={`Day for window ${index + 1}`}
-                          value={String(window.day)}
-                          onValueChange={(day) =>
-                            updateWindow(index, { day: Number(day) })
-                          }
-                        >
-                          {days.map((day, i) => (
-                            <SelectItem key={day} value={String(i)}>
-                              {day}
-                            </SelectItem>
-                          ))}
-                        </Select>
-                        <Input
-                          aria-label={`Start time for window ${index + 1}`}
-                          required
-                          pattern={timePattern}
-                          value={window.start}
-                          onChange={(event) =>
-                            updateWindow(index, { start: event.target.value })
-                          }
-                        />
-                        <Input
-                          aria-label={`End time for window ${index + 1}`}
-                          required
-                          pattern={`${timePattern}|24:00`}
-                          value={window.end}
-                          onChange={(event) =>
-                            updateWindow(index, { end: event.target.value })
-                          }
-                        />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Remove window ${index + 1}`}
-                          onClick={() => {
-                            setSettings({
-                              ...settings,
-                              working_hours: settings.working_hours!.filter(
-                                (_, i) => i !== index,
-                              ),
-                            });
-                          }}
-                        >
-                          Remove
-                        </Button>
-                      </div>
-                    ))}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={settings.working_hours.length >= 42}
-                      onClick={() =>
-                        setSettings({
-                          ...settings,
-                          working_hours: [
-                            ...settings.working_hours!,
-                            defaultWindow,
-                          ],
-                        })
-                      }
-                    >
-                      Add hours
-                    </Button>
-                  </fieldset>
                 )}
                 <label className="block space-y-1.5 text-sm font-medium">
                   No-agent reply (optional)

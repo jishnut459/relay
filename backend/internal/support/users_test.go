@@ -19,7 +19,7 @@ func TestUserAccessValidation(t *testing.T) {
 		valid bool
 	}{
 		{accessInput{Name: "Agent", Email: " AGENT@EXAMPLE.TEST ", Role: "agent"}, true},
-		{accessInput{Email: "agent@example.test", Role: "admin", AssignedOnly: true}, true},
+		{accessInput{Email: "agent@example.test", Role: "admin"}, true},
 		{accessInput{Email: "bad", Role: "agent"}, false},
 		{accessInput{Email: "agent@example.test", Role: "owner"}, false},
 		{accessInput{Email: "agent@example.test", Role: "agent", Name: strings.Repeat("n", 121)}, false},
@@ -30,9 +30,6 @@ func TestUserAccessValidation(t *testing.T) {
 		in := tc.input
 		if got := in.validate() == ""; got != tc.valid {
 			t.Fatalf("%+v: valid=%v", tc.input, got)
-		}
-		if in.Role == "admin" && in.AssignedOnly {
-			t.Fatal("admin must retain full visibility")
 		}
 	}
 }
@@ -86,7 +83,7 @@ func TestUserManagementInvitationLifecycleAndIsolation(t *testing.T) {
 		}
 		return ""
 	}
-	input := map[string]any{"name": "Maya Support", "email": "users-agent@example.test", "role": "agent", "team_ids": []string{team}, "assigned_only": true}
+	input := map[string]any{"name": "Maya Support", "email": "users-agent@example.test", "role": "agent", "team_ids": []string{team}}
 	json.Unmarshal(owner.request("POST", base+"/invitations", input, 201), &saved)
 	inviteID := saved["id"]
 	firstToken := tokenFromMail()
@@ -122,9 +119,9 @@ func TestUserManagementInvitationLifecycleAndIsolation(t *testing.T) {
 	agent.request("POST", "/api/v1/invitations/accept", map[string]string{"token": token}, 400)
 	anonymous.request("POST", "/api/v1/invitations/preview", map[string]string{"token": token}, 400)
 	var member struct {
-		Name, Role   string
-		AssignedOnly bool     `json:"assigned_only"`
-		Teams        []string `json:"team_ids"`
+		Name, Role string
+		WorkHours  []routingWindow `json:"work_hours"`
+		Teams      []string        `json:"team_ids"`
 	}
 	var roster []json.RawMessage
 	json.Unmarshal(owner.request("GET", base+"/members", nil, 200), &roster)
@@ -133,7 +130,7 @@ func TestUserManagementInvitationLifecycleAndIsolation(t *testing.T) {
 			json.Unmarshal(raw, &member)
 		}
 	}
-	if member.Name != "Maya Support" || member.Role != "agent" || !member.AssignedOnly || len(member.Teams) != 1 || member.Teams[0] != team {
+	if member.Name != "Maya Support" || member.Role != "agent" || len(member.WorkHours) != 6 || len(member.Teams) != 1 || member.Teams[0] != team {
 		t.Fatalf("accepted access differs: %+v", member)
 	}
 	agent.request("GET", base+"/invitations", nil, 403)
@@ -212,8 +209,14 @@ func TestTeamConversationAndAttachmentAccess(t *testing.T) {
 	unassigned := createConversation("222")
 	other := createConversation("333")
 	owner.request("PATCH", base+"/conversations/"+sales, map[string]string{"team_id": team}, 204)
-	input := map[string]any{"name": "Sales agent", "role": "agent", "team_ids": []string{team}, "assigned_only": false}
+	input := map[string]any{"name": "Sales agent", "role": "agent", "team_ids": []string{team}}
 	owner.request("PATCH", base+"/members/"+user["id"], input, 204)
+	// Being in the team is not enough: nothing is assigned to this agent yet.
+	if list := string(agent.request("GET", base+"/conversations", nil, 200)); strings.Contains(list, sales) {
+		t.Fatalf("unassigned team chat leaked: %s", list)
+	}
+	agent.request("GET", base+"/conversations/"+sales, nil, 404)
+	owner.request("PATCH", base+"/conversations/"+sales, map[string]string{"assigned_to": user["id"]}, 204)
 	list := string(agent.request("GET", base+"/conversations?limit=1", nil, 200))
 	if !strings.Contains(list, sales) || strings.Contains(list, unassigned) {
 		t.Fatalf("team list leaked: %s", list)
@@ -228,8 +231,6 @@ func TestTeamConversationAndAttachmentAccess(t *testing.T) {
 	agent.request("PATCH", base+"/conversations/"+unassigned, map[string]string{"assigned_to": user["id"]}, 404)
 	owner.request("PATCH", base+"/conversations/"+unassigned, map[string]string{"assigned_to": user["id"]}, 400) // Agent cannot receive inaccessible team work.
 	owner.request("PATCH", base+"/conversations/"+sales, map[string]string{"assigned_to": user["id"]}, 204)
-	input["assigned_only"] = true
-	owner.request("PATCH", base+"/members/"+user["id"], input, 204)
 	agent.request("GET", base+"/conversations/"+sales, nil, 200)
 	owner.request("PATCH", base+"/conversations/"+sales, map[string]string{"assigned_to": ""}, 204)
 	agent.request("GET", base+"/conversations/"+sales, nil, 404)
@@ -263,11 +264,10 @@ func TestTeamConversationAndAttachmentAccess(t *testing.T) {
 	agent.request("PATCH", base+"/conversations/"+sales, map[string]string{"team_id": defaultID}, 204)
 	agent.request("GET", base+"/conversations/"+sales, nil, 404)
 	owner.request("GET", base+"/conversations/"+sales, nil, 200)
-	// Default-team membership restores workspace-wide access; removal clears assignments.
+	// Default-team membership widens who can be given chats, not what agents see.
 	input["team_ids"] = []string{defaultID}
-	input["assigned_only"] = false
 	owner.request("PATCH", base+"/members/"+user["id"], input, 204)
-	agent.request("GET", base+"/conversations/"+other, nil, 200)
+	agent.request("GET", base+"/conversations/"+other, nil, 404)
 	owner.request("PATCH", base+"/conversations/"+sales, map[string]string{"assigned_to": user["id"]}, 204)
 	owner.request("DELETE", base+"/members/"+user["id"], nil, 204)
 	var assigned *string

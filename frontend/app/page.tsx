@@ -52,6 +52,7 @@ import {
   type Member,
   type MetaSetup,
   type InvitationPreview,
+  type InboxCounts,
 } from "@/lib/api";
 import { UserManagement } from "@/components/user-management";
 import { BusinessProfile } from "@/components/business-profile";
@@ -83,6 +84,7 @@ export default function Home() {
     [live, setLive] = useState(false),
     [connection, setConnection] = useState<Connection | null>(null),
     [members, setMembers] = useState<Member[]>([]),
+    [badge, setBadge] = useState(0),
     [invite, setInvite] = useState("");
   const [invitation, setInvitation] = useState<InvitationPreview | null>(null);
   const [invitationError, setInvitationError] = useState("");
@@ -156,17 +158,20 @@ export default function Home() {
   }, [user, loadWorkspaces]);
   const refresh = useCallback(async () => {
     if (!wid) return;
-    const [c, m] = await Promise.all([
+    const [c, m, counts] = await Promise.all([
       api<Connection>(`${base}/connection`),
       api<Member[]>(`${base}/members`),
+      api<InboxCounts>(`${base}/conversations/counts`),
     ]);
     if (workspaceScope.current !== wid) return;
     setConnection(c);
     setMembers(m);
+    setBadge(counts.badge);
   }, [wid, base]);
   useEffect(() => {
     setConnection(null);
     setMembers([]);
+    setBadge(0);
     setOnboardingConversation("");
     if (wid) {
       localStorage.setItem("workspace", wid);
@@ -233,6 +238,15 @@ export default function Home() {
             ? () => setSidebarExpanded(true)
             : undefined
         }
+        member={members.find((m) => m.id === user.id)}
+        timezone={workspace?.profile.timezone}
+        onAccountOpen={() => void refresh().catch((e) => setError(e.message))}
+        onAvailability={(change) =>
+          run(async () => {
+            await api(`${base}/availability`, "PATCH", change);
+            await refresh();
+          })
+        }
         onSignOut={() =>
           run(async () => {
             await api("/auth/logout", "POST", {});
@@ -250,6 +264,7 @@ export default function Home() {
         setSidebarExpanded={setSidebarExpanded}
         navigate={navigate}
         canManageWorkspace={!!workspace && workspace.role !== "agent"}
+        unread={badge}
       />
       <main className="min-w-0">
         <div
@@ -530,6 +545,7 @@ export default function Home() {
                   ) : undefined
                 }
                 canManageReplies={workspace.role !== "agent"}
+                role={workspace.role}
                 base={base}
                 user={user}
                 members={members}
@@ -1290,23 +1306,6 @@ function WorkspaceSettings({
                   User Management
                 </Button>
               )}
-              <Button
-                variant="outline"
-                onClick={() =>
-                  run(async () => {
-                    await api(`${base}/availability`, "PATCH", {
-                      available: !members.find((m) => m.id === userId)
-                        ?.available,
-                    });
-                    await refresh();
-                  })
-                }
-              >
-                {" "}
-                {members.find((m) => m.id === userId)?.available
-                  ? "Set yourself away"
-                  : "Set yourself available"}
-              </Button>
             </CardContent>
           </Card>
         </div>

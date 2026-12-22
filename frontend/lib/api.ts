@@ -1,3 +1,12 @@
+import type { Window } from "./availability";
+
+export type InboxCounts = {
+  all: number;
+  open: number;
+  unread: number;
+  closed: number;
+  badge: number;
+};
 export async function api<T = void>(
   path: string,
   method = "GET",
@@ -33,7 +42,9 @@ export type Member = User & {
   role: string;
   available: boolean;
   name?: string;
-  assigned_only?: boolean;
+  offline: boolean;
+  offline_until: string | null;
+  work_hours: Window[] | null;
   team_ids?: string[];
 };
 export type Team = {
@@ -47,7 +58,7 @@ export type Invitation = {
   name: string;
   email: string;
   role: string;
-  assigned_only: boolean;
+  work_hours: Window[] | null;
   team_ids: string[];
   expires_at: string;
   status: "pending" | "expired";

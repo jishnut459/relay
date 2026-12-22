@@ -35,7 +35,15 @@ const mayaHistory = [
 
 export const user = { id: "sam", email: "sam@northstar.example" };
 export const members: Member[] = [
-  { ...user, name: "Sam Reed", role: "owner", available: true },
+  {
+    ...user,
+    name: "Sam Reed",
+    role: "owner",
+    available: true,
+    offline: false,
+    offline_until: null,
+    work_hours: null,
+  },
 ];
 const teams: Team[] = [
   { id: "support", name: "Support", is_default: true, user_ids: [user.id] },
@@ -112,6 +120,24 @@ export function createPreviewRequest(): typeof api {
     if (route === "media" && method === "POST") return { id: "preview-file" };
     if (route === "teams") return teams;
     if (route === "quick-replies" || route === "templates") return [];
+    if (route === "conversations/counts") {
+      const assigned = url.searchParams.get("assigned");
+      const all = [...rows.values()];
+      const shown = all.filter(
+        (row) =>
+          (assigned !== "me" || row.assigned_to === user.id) &&
+          (assigned !== "unassigned" || row.assigned_to === null),
+      );
+      return {
+        all: shown.length,
+        open: shown.filter((row) => row.status === "open").length,
+        unread: shown.filter((row) => row.unread > 0).length,
+        closed: shown.filter((row) => row.status === "closed").length,
+        badge: all
+          .filter((r) => r.assigned_to === null || r.assigned_to === user.id)
+          .reduce((total, row) => total + row.unread, 0),
+      };
+    }
     if (route === "conversations") {
       const status = url.searchParams.get("status");
       const assigned = url.searchParams.get("assigned");
@@ -119,6 +145,7 @@ export function createPreviewRequest(): typeof api {
         .filter(
           (row) =>
             (!status || row.status === status) &&
+            (url.searchParams.get("unread") !== "true" || row.unread > 0) &&
             (assigned !== "me" || row.assigned_to === user.id) &&
             (assigned !== "unassigned" || row.assigned_to === null),
         )

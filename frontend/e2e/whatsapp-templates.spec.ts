@@ -112,6 +112,8 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   await api(page.request, `${base}/invitations`, "POST", {
     email: agentEmail,
     role: "agent",
+    // The run may happen outside the default working hours.
+    work_hours: null,
   });
   const mailpit = process.env.MAILPIT_URL || "http://localhost:8025";
   const listing = await (

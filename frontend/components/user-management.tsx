@@ -29,13 +29,21 @@ import {
 } from "@/components/ui/dialog";
 import { InboxDialogContent } from "@/components/inbox-dialog";
 import { TeamRouting } from "@/components/team-routing";
+import { AddUsers, agentLimit } from "@/components/add-users";
+import { WorkingHours } from "@/components/working-hours";
+import {
+  defaultHours,
+  describeHours,
+  describeStatus,
+  type Window,
+} from "@/lib/availability";
 
 type AccessDraft = {
   name: string;
   email: string;
   role: string;
   team_ids: string[];
-  assigned_only: boolean;
+  work_hours: Window[] | null;
 };
 
 export function UserManagement({
@@ -68,6 +76,7 @@ export function UserManagement({
     id?: string;
     name: string;
   } | null>(null);
+  const [adding, setAdding] = useState(false);
   const [routingTeam, setRoutingTeam] = useState<Team | null>(null);
   const [removal, setRemoval] = useState<{
     kind: "member" | "invitation";
@@ -141,6 +150,10 @@ export function UserManagement({
       .filter((t) => ids?.includes(t.id))
       .map((t) => t.name)
       .join(", ") || "Default team";
+  const agentsUsed =
+    members.filter((m) => m.role === "agent").length +
+    invitations.filter((i) => i.role === "agent" && i.status !== "expired")
+      .length;
   const editorError = error && (editor || teamEditor || removal);
   return (
     <section
@@ -151,26 +164,19 @@ export function UserManagement({
         <div>
           <h2 className="text-xl font-semibold">People and access</h2>
           <p className="text-sm text-muted-foreground mt-1">
-            Invite your team and choose who can access each conversation.
+            {agentsUsed} of {agentLimit} agent places used
           </p>
         </div>
         <Button
           onClick={() => {
             setError("");
-            setEditor({
-              draft: {
-                name: "",
-                email: "",
-                role: "agent",
-                team_ids: teams.filter((t) => t.is_default).map((t) => t.id),
-                assigned_only: false,
-              },
-            });
+            setNotice("");
+            setAdding(true);
           }}
           disabled={loading || busy}
         >
           <UserPlus size={16} />
-          Add user
+          Add users
         </Button>
       </div>
       <div className="flex flex-wrap gap-3 items-center border-b pb-3">
@@ -229,13 +235,18 @@ export function UserManagement({
               <caption className="sr-only">Workspace users</caption>
               <thead className="bg-muted/50">
                 <tr>
-                  {["User", "Role", "Teams", "Chat visibility", "Actions"].map(
-                    (h) => (
-                      <th className="p-4 font-medium" key={h}>
-                        {h}
-                      </th>
-                    ),
-                  )}
+                  {[
+                    "User",
+                    "Role",
+                    "Teams",
+                    "Working hours",
+                    "Status",
+                    "Actions",
+                  ].map((h) => (
+                    <th className="p-4 font-medium" key={h}>
+                      {h}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -255,9 +266,6 @@ export function UserManagement({
                         <p className="text-xs text-muted-foreground break-all">
                           {m.email}
                         </p>
-                        <span className="text-xs text-muted-foreground">
-                          {m.available ? "Available" : "Away"}
-                        </span>
                       </td>
                       <td className="p-4">
                         <Badge variant="outline">
@@ -274,11 +282,17 @@ export function UserManagement({
                           : teamNames(m.team_ids)}
                       </td>
                       <td className="p-4">
-                        {m.role !== "agent"
-                          ? "All conversations"
-                          : m.assigned_only
-                            ? "Assigned conversations only"
-                            : "Team conversations"}
+                        {m.role === "agent"
+                          ? describeHours(m.work_hours)
+                          : "No set hours"}
+                      </td>
+                      <td className="p-4">
+                        <p>{describeStatus(m).name}</p>
+                        {!m.available && (
+                          <p className="text-xs text-muted-foreground">
+                            {describeStatus(m).detail}
+                          </p>
+                        )}
                       </td>
                       <td className="p-4">
                         {m.role === "owner" ? (
@@ -301,7 +315,10 @@ export function UserManagement({
                                     email: m.email,
                                     role: m.role,
                                     team_ids: m.team_ids || [],
-                                    assigned_only: !!m.assigned_only,
+                                    work_hours:
+                                      m.role === "agent"
+                                        ? m.work_hours
+                                        : defaultHours(),
                                   },
                                 });
                               }}
@@ -360,10 +377,9 @@ export function UserManagement({
                     </p>
                     <p className="text-xs text-muted-foreground mt-1">
                       {i.role === "admin" ? "Administrator" : "Agent"} ·{" "}
-                      {teamNames(i.team_ids)} ·{" "}
-                      {i.assigned_only
-                        ? "Assigned conversations only"
-                        : "Team conversations"}
+                      {teamNames(i.team_ids)}
+                      {i.role === "agent" &&
+                        ` · ${describeHours(i.work_hours)}`}
                     </p>
                     <p className="text-xs mt-1">
                       <Badge variant="outline">{i.status}</Badge>{" "}
@@ -416,8 +432,7 @@ export function UserManagement({
         <div className="space-y-4">
           <div className="flex flex-wrap justify-between items-center gap-3">
             <p className="text-sm text-muted-foreground">
-              Default-team agents can access all chats. Other agents see their
-              teams’ chats.
+              Agents see only chats assigned to them.
             </p>
             <Button
               variant="outline"
@@ -463,7 +478,7 @@ export function UserManagement({
                   </div>
                   {t.is_default && (
                     <Badge variant="secondary">
-                      Default team · all conversations
+                      Default team · receives new chats
                     </Badge>
                   )}
                   <p className="text-sm text-muted-foreground">
@@ -480,12 +495,26 @@ export function UserManagement({
           </div>
         </div>
       )}
+      {adding && (
+        <AddUsers
+          base={base}
+          teams={teams}
+          agentsUsed={agentsUsed}
+          existingEmails={[...members, ...invitations].map((p) => p.email)}
+          onClose={() => setAdding(false)}
+          onSent={(count) =>
+            mutate(
+              async () => {},
+              count === 1 ? "Invitation sent" : `${count} invitations sent`,
+            )
+          }
+        />
+      )}
       {routingTeam && (
         <TeamRouting
           key={routingTeam.id}
           url={`${base}/teams/${routingTeam.id}/routing`}
           team={routingTeam.name}
-          timezone={workspace.profile?.timezone}
           onClose={(saved) => {
             setRoutingTeam(null);
             if (saved) {
@@ -506,11 +535,9 @@ export function UserManagement({
       >
         <InboxDialogContent>
           <DialogHeader>
-            <DialogTitle>{editor?.id ? "Edit user" : "Add user"}</DialogTitle>
+            <DialogTitle>Edit user</DialogTitle>
             <DialogDescription>
-              {editor?.id
-                ? "Update this teammate’s role and conversation access."
-                : "We’ll email an invitation to join this workspace. It expires in 48 hours."}
+              Update this teammate’s role, teams and working hours.
             </DialogDescription>
           </DialogHeader>
           {editor && (
@@ -519,19 +546,10 @@ export function UserManagement({
               onSubmit={(e) => {
                 e.preventDefault();
                 const { id, draft } = editor;
-                mutate(
-                  async () => {
-                    await api(
-                      id ? `${base}/members/${id}` : `${base}/invitations`,
-                      id ? "PATCH" : "POST",
-                      draft,
-                    );
-                    setEditor(null);
-                  },
-                  id
-                    ? "User access updated"
-                    : `Invitation sent to ${draft.email}`,
-                );
+                mutate(async () => {
+                  await api(`${base}/members/${id}`, "PATCH", draft);
+                  setEditor(null);
+                }, "User access updated");
               }}
             >
               <div className="inbox-dialog-body space-y-4">
@@ -557,7 +575,7 @@ export function UserManagement({
                     type="email"
                     required
                     maxLength={254}
-                    disabled={!!editor.id}
+                    disabled
                     value={editor.draft.email}
                     onChange={(e) =>
                       setEditor({
@@ -576,12 +594,7 @@ export function UserManagement({
                     onValueChange={(role) =>
                       setEditor({
                         ...editor,
-                        draft: {
-                          ...editor.draft,
-                          role,
-                          assigned_only:
-                            role === "agent" && editor.draft.assigned_only,
-                        },
+                        draft: { ...editor.draft, role },
                       })
                     }
                   >
@@ -623,33 +636,22 @@ export function UserManagement({
                               })
                             }
                           />
-                          <span>
-                            {t.name}
-                            {t.is_default ? " — access all conversations" : ""}
-                          </span>
+                          <span>{t.name}</span>
                         </label>
                       ))}
                       <p className="text-xs text-muted-foreground">
                         Choose one or more teams.
                       </p>
                     </fieldset>
-                    <label className="flex gap-2 items-start text-sm">
-                      <input
-                        type="checkbox"
-                        className="accent-primary"
-                        checked={editor.draft.assigned_only}
-                        onChange={(e) =>
-                          setEditor({
-                            ...editor,
-                            draft: {
-                              ...editor.draft,
-                              assigned_only: e.target.checked,
-                            },
-                          })
-                        }
-                      />
-                      <span>View only assigned conversations</span>
-                    </label>
+                    <WorkingHours
+                      value={editor.draft.work_hours}
+                      onChange={(work_hours) =>
+                        setEditor({
+                          ...editor,
+                          draft: { ...editor.draft, work_hours },
+                        })
+                      }
+                    />
                   </>
                 )}
               </div>
@@ -665,7 +667,7 @@ export function UserManagement({
                     !editor.draft.team_ids.length)
                 }
               >
-                {busy ? "Saving…" : editor.id ? "Save user" : "Send invitation"}
+                {busy ? "Saving…" : "Save user"}
               </Button>
             </form>
           )}

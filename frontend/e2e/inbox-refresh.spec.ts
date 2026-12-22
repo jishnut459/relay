@@ -152,14 +152,14 @@ test("stale inbox responses cannot undo close or mix selected threads and filter
     "Alpha thread only",
   );
   await startStale("list");
-  await page.getByRole("tab", { name: "Closed", exact: true }).click();
+  await page.getByRole("tab", { name: /^Closed/ }).click();
   await expect(page.getByText("No chats assigned to you.")).toBeVisible();
   await finishStale();
   await expect(page.getByText("No chats assigned to you.")).toBeVisible();
   await expect(
     page.getByRole("button", { name: /Alpha Customer|Beta Customer/ }),
   ).toHaveCount(0);
-  await page.getByRole("tab", { name: "Open", exact: true }).click();
+  await page.getByRole("tab", { name: /^Open/ }).click();
   await page.getByRole("button", { name: /Alpha Customer/ }).click();
   await expect(page.getByLabel("Message history")).toContainText(
     "Alpha thread only",
