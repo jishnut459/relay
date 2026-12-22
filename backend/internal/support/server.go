@@ -226,19 +226,7 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, a actor) {
 	}
 }
 func (s *Server) members(w http.ResponseWriter, r *http.Request, a actor) {
-	s.list(w, r, `SELECT jsonb_build_object('id',m.user_id,'email',m.email,'name',m.name,'role',m.role,'available',m.available,'assigned_only',m.assigned_only,'team_ids',coalesce((SELECT jsonb_agg(team_id ORDER BY team_id) FROM team_members WHERE workspace_id=m.workspace_id AND user_id=m.user_id),'[]')) FROM workspace_members m WHERE m.workspace_id=$1 AND m.user_id IS NOT NULL ORDER BY lower(coalesce(nullif(m.name,''),m.email))`, a.Workspace)
-}
-func (s *Server) availability(w http.ResponseWriter, r *http.Request, a actor) {
-	var in struct {
-		Available bool `json:"available"`
-	}
-	if !decode(w, r, &in) {
-		return
-	}
-	_, e := s.Pool.Exec(r.Context(), `UPDATE workspace_members SET available=$1 WHERE workspace_id=$2 AND user_id=$3`, in.Available, a.Workspace, a.ID)
-	if !fail(w, e) {
-		w.WriteHeader(204)
-	}
+	s.list(w, r, `SELECT jsonb_build_object('id',m.user_id,'email',m.email,'name',m.name,'role',m.role,'available',member_available(m.workspace_id,m.user_id,now()),'offline',coalesce(m.offline_until>now(),false),'offline_until',CASE WHEN m.offline_until>now() AND isfinite(m.offline_until) THEN m.offline_until END,'work_hours',m.work_hours,'team_ids',coalesce((SELECT jsonb_agg(team_id ORDER BY team_id) FROM team_members WHERE workspace_id=m.workspace_id AND user_id=m.user_id),'[]')) FROM workspace_members m WHERE m.workspace_id=$1 AND m.user_id IS NOT NULL ORDER BY lower(coalesce(nullif(m.name,''),m.email))`, a.Workspace)
 }
 
 type credential struct {

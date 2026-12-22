@@ -96,23 +96,6 @@ func readWaiting(ctx context.Context, db interface {
 	})
 }
 
-// openedAt is when the current working-hours window began. Time outside working
-// hours never counts towards the timeout.
-func (r routingSettings) openedAt(now time.Time, timezone string) time.Time {
-	loc, err := time.LoadLocation(timezone)
-	if err != nil || timezone == "Local" {
-		loc = time.UTC
-	}
-	local := now.In(loc)
-	minute := local.Hour()*60 + local.Minute()
-	for _, window := range r.WorkingHours {
-		if int(local.Weekday()) == window.Day && window.Start <= minute && minute < window.End {
-			return time.Date(local.Year(), local.Month(), local.Day(), 0, window.Start, 0, 0, loc)
-		}
-	}
-	return time.Time{}
-}
-
 func (s *Server) sweepRouting(ctx context.Context, now time.Time) error {
 	chats, err := readWaiting(ctx, s.Pool, now, "")
 	if err != nil {
@@ -147,7 +130,7 @@ func (s *Server) sweepChat(ctx context.Context, now time.Time, workspace, conver
 	if err != nil {
 		return err
 	}
-	if (policy.Mode != routingRotation && policy.Mode != routingLeast) || !policy.withinHours(now, policy.timezone) {
+	if policy.Mode != routingRotation && policy.Mode != routingLeast {
 		return nil
 	}
 	var next, reason string
@@ -159,7 +142,7 @@ func (s *Server) sweepChat(ctx context.Context, now time.Time, workspace, conver
 		choice.Mode = routingLeast
 		routed := chat.routingChat
 		routed.assignee = chat.previous
-		if next, err = choice.pick(ctx, tx, routed, nil, chat.previous != ""); err != nil {
+		if next, err = choice.pick(ctx, tx, routed, nil, chat.previous != "", now); err != nil {
 			return err
 		}
 		reason = "waiting chat assigned"
@@ -178,7 +161,16 @@ func (s *Server) sweepChat(ctx context.Context, now time.Time, workspace, conver
 				since = *chat.assignedAt
 			}
 		}
-		if opened := policy.openedAt(now, policy.timezone); opened.After(since) {
+		// Their chats wait while they are away, and the timer starts with their shift.
+		var here bool
+		if err = tx.QueryRow(ctx, `SELECT member_available($1,$2,$3)`, workspace, current, now).Scan(&here); err != nil || !here {
+			return err
+		}
+		hours, loc, err := memberHours(ctx, tx, workspace, current)
+		if err != nil {
+			return err
+		}
+		if opened := shiftStart(hours, loc, now); opened.After(since) {
 			since = opened
 		}
 		if now.Sub(since) < time.Duration(policy.TimeoutSeconds)*time.Second {
@@ -190,12 +182,12 @@ func (s *Server) sweepChat(ctx context.Context, now time.Time, workspace, conver
 			return err
 		}
 		tried = append(tried, current)
-		if next, err = policy.pick(ctx, tx, chat.routingChat, tried, false); err != nil {
+		if next, err = policy.pick(ctx, tx, chat.routingChat, tried, false, now); err != nil {
 			return err
 		}
 		if next == "" { // Everyone has had a turn: start another round.
 			tried = []string{current}
-			if next, err = policy.pick(ctx, tx, chat.routingChat, tried, false); err != nil {
+			if next, err = policy.pick(ctx, tx, chat.routingChat, tried, false, now); err != nil {
 				return err
 			}
 		}

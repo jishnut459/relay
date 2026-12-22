@@ -19,26 +19,18 @@ const (
 	routingLeast    = "least_open"
 )
 
-type routingWindow struct {
-	Day   int `json:"day"`
-	Start int `json:"start"`
-	End   int `json:"end"`
-}
-
 type routingSettings struct {
-	Mode           string          `json:"mode"`
-	IncludeAdmins  bool            `json:"include_admins"`
-	SkipAway       bool            `json:"skip_away"`
-	Capacity       int             `json:"capacity"`
-	RetainAssignee bool            `json:"retain_assignee"`
-	TimeoutSeconds int             `json:"timeout_seconds"`
-	WorkingHours   []routingWindow `json:"working_hours"`
-	NoAgentReply   string          `json:"no_agent_reply"`
+	Mode           string `json:"mode"`
+	IncludeAdmins  bool   `json:"include_admins"`
+	Capacity       int    `json:"capacity"`
+	RetainAssignee bool   `json:"retain_assignee"`
+	TimeoutSeconds int    `json:"timeout_seconds"`
+	NoAgentReply   string `json:"no_agent_reply"`
 }
 
 func defaultRouting() routingSettings {
 	// A team that never saved settings rotates chats and moves unanswered ones.
-	return routingSettings{Mode: routingRotation, SkipAway: true, TimeoutSeconds: 3600}
+	return routingSettings{Mode: routingRotation, TimeoutSeconds: 3600}
 }
 
 func (r routingSettings) validationError() string {
@@ -56,38 +48,7 @@ func (r routingSettings) validationError() string {
 	if len(r.NoAgentReply) > 4096 || strings.ContainsRune(r.NoAgentReply, 0) {
 		return "No-agent reply must be at most 4096 bytes and contain valid text"
 	}
-	if len(r.WorkingHours) > 42 {
-		return "Choose at most 42 working-hours intervals"
-	}
-	for i, window := range r.WorkingHours {
-		if window.Day < 0 || window.Day > 6 || window.Start < 0 || window.End > 1440 || window.Start >= window.End {
-			return "Choose a day and a working-hours interval within that day"
-		}
-		for _, previous := range r.WorkingHours[:i] {
-			if previous.Day == window.Day && previous.Start < window.End && window.Start < previous.End {
-				return "Working-hours intervals cannot overlap"
-			}
-		}
-	}
 	return ""
-}
-
-func (r routingSettings) withinHours(now time.Time, timezone string) bool {
-	if r.WorkingHours == nil {
-		return true
-	}
-	loc, err := time.LoadLocation(timezone)
-	if err != nil || timezone == "Local" {
-		loc = time.UTC
-	}
-	local := now.In(loc)
-	minute := local.Hour()*60 + local.Minute()
-	for _, window := range r.WorkingHours {
-		if int(local.Weekday()) == window.Day && window.Start <= minute && minute < window.End {
-			return true
-		}
-	}
-	return false
 }
 
 func lockWorkspace(ctx context.Context, tx pgx.Tx, workspace string) error {
@@ -186,7 +147,7 @@ func loadRoutingPolicy(ctx context.Context, tx pgx.Tx, chat routingChat) (routin
 }
 
 // Workspace serialization keeps the load count and rotation stable until commit.
-func (p routingPolicy) pick(ctx context.Context, tx pgx.Tx, chat routingChat, tried []string, retain bool) (string, error) {
+func (p routingPolicy) pick(ctx context.Context, tx pgx.Tx, chat routingChat, tried []string, retain bool, now time.Time) (string, error) {
 	if tried == nil {
 		tried = []string{}
 	}
@@ -199,14 +160,14 @@ func (p routingPolicy) pick(ctx context.Context, tx pgx.Tx, chat routingChat, tr
 			-- A team with no agents falls back to its owner and admins.
 			AND ($4 OR m.role='agent' OR NOT EXISTS(SELECT 1 FROM team_members x
 				JOIN workspace_members y USING(workspace_id,user_id)
-				WHERE x.workspace_id=$1 AND x.team_id=$2 AND y.role='agent')) AND (NOT $5 OR m.available)
+				WHERE x.workspace_id=$1 AND x.team_id=$2 AND y.role='agent')) AND member_available(m.workspace_id,m.user_id,$5)
 			AND ($6=0 OR load.open_chats<$6)
 			AND m.user_id::text<>ALL($7::text[])
 		ORDER BY ($8 AND m.user_id::text=$9) DESC,
 			CASE WHEN $10 THEN load.open_chats END,
 			CASE WHEN NOT $10 THEN m.user_id>NULLIF($11,'')::uuid END DESC NULLS LAST,
 			m.user_id
-		LIMIT 1`, chat.workspace, p.team, chat.id, p.IncludeAdmins, p.SkipAway, p.Capacity, tried,
+		LIMIT 1`, chat.workspace, p.team, chat.id, p.IncludeAdmins, now, p.Capacity, tried,
 		retain, chat.assignee, p.Mode == routingLeast, p.cursor).Scan(&assignee)
 	if err == pgx.ErrNoRows {
 		return "", nil
@@ -227,27 +188,22 @@ func (s *Server) routeInbound(ctx context.Context, tx pgx.Tx, chat routingChat, 
 		}
 		if policy.Mode != routingDisabled {
 			team, assignee = policy.team, ""
+			retain := reopened && policy.RetainAssignee
+			choice, err := policy.pick(ctx, tx, chat, nil, retain, time.Now())
+			if err != nil {
+				return err
+			}
 			switch {
-			case !policy.withinHours(time.Now(), policy.timezone):
-				reason, fallback = "outside working hours", true
+			case choice == "":
+				reason, fallback = "no eligible teammate with capacity", true
 			case policy.Mode == routingQueue:
-				reason = "team queue"
+				reason = "team queue" // Somebody is there to pick it up.
+			case retain && choice == chat.assignee:
+				assignee, reason = choice, "retained assignee on reopen"
+			case policy.Mode == routingRotation:
+				assignee, reason = choice, "round robin"
 			default:
-				retain := reopened && policy.RetainAssignee
-				assignee, err = policy.pick(ctx, tx, chat, nil, retain)
-				if err != nil {
-					return err
-				}
-				switch {
-				case assignee == "":
-					reason, fallback = "no eligible teammate with capacity", true
-				case retain && assignee == chat.assignee:
-					reason = "retained assignee on reopen"
-				case policy.Mode == routingRotation:
-					reason = "round robin"
-				default:
-					reason = "least open chats"
-				}
+				assignee, reason = choice, "least open chats"
 			}
 		}
 	}

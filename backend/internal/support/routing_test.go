@@ -13,33 +13,6 @@ import (
 	"github.com/jishnut459/whatsapp-saas/backend/internal/identity"
 )
 
-func TestRoutingWorkingHours(t *testing.T) {
-	policy := defaultRouting()
-	start := time.Date(2026, 11, 30, 3, 30, 0, 0, time.UTC) // Monday, 09:00 in Kolkata.
-	if !policy.withinHours(start, "") {
-		t.Fatal("default schedule should always be open")
-	}
-	policy.WorkingHours = []routingWindow{{Day: 1, Start: 540, End: 1020}}
-	for _, tc := range []struct {
-		offset time.Duration
-		open   bool
-	}{
-		{-time.Second, false}, {0, true}, {8*time.Hour - time.Second, true},
-		{8 * time.Hour, false}, {24 * time.Hour, false},
-	} {
-		if got := policy.withinHours(start.Add(tc.offset), "Asia/Kolkata"); got != tc.open {
-			t.Errorf("offset %v: open=%v, want %v", tc.offset, got, tc.open)
-		}
-	}
-	if policy.withinHours(start, "invalid-zone") || !policy.withinHours(start.Add(330*time.Minute), "invalid-zone") {
-		t.Fatal("invalid timezone should fall back to UTC")
-	}
-	policy.WorkingHours = []routingWindow{}
-	if policy.withinHours(start, "UTC") {
-		t.Fatal("an empty restricted schedule should always be closed")
-	}
-}
-
 func TestInboundRouting(t *testing.T) {
 	pool := database(t)
 	ctx := context.Background()
@@ -89,13 +62,10 @@ func TestInboundRouting(t *testing.T) {
 	if err := json.Unmarshal(admin.request("GET", path, nil, 200), &defaults); err != nil {
 		t.Fatal(err)
 	}
-	if defaults.Mode != routingRotation || !defaults.SkipAway || defaults.WorkingHours != nil {
+	if defaults.Mode != routingRotation || defaults.IncludeAdmins {
 		t.Fatalf("unexpected defaults: %+v", defaults)
 	}
 	invalid := defaults
-	invalid.WorkingHours = []routingWindow{{1, 540, 600}, {1, 599, 610}}
-	owner.request("PUT", path, invalid, 400)
-	invalid = defaults
 	invalid.Mode, invalid.TimeoutSeconds = routingLeast, 1
 	owner.request("PUT", path, invalid, 400)
 
@@ -168,7 +138,7 @@ func TestInboundRouting(t *testing.T) {
 	receive("9102", "retained-reopen")
 	assigned(first, order[0])
 	owner.request("PATCH", conversation(first), map[string]string{"status": "closed"}, 204)
-	execRouting(t, s, `UPDATE workspace_members SET available=false WHERE workspace_id=$1 AND user_id=$2`, wid, order[0])
+	execRouting(t, s, `UPDATE workspace_members SET offline_until='infinity' WHERE workspace_id=$1 AND user_id=$2`, wid, order[0])
 	receive("9102", "rerouted-reopen")
 	assigned(first, order[1])
 	if got := routingValue[int](t, s, `SELECT count(*) FROM agent_report_events WHERE conversation_id=$1 AND kind='assigned'`, first); got != 3 {
@@ -186,16 +156,11 @@ func TestInboundRouting(t *testing.T) {
 	owner.request("PATCH", conversation(away), map[string]string{"status": "closed"}, 204)
 	receive("9105", "away-reopen")
 	fallbacks(away, 2)
-	policy.SkipAway = false
-	owner.request("PUT", path, policy, 200)
-	assigned(receive("9106", "away-ok"), order[0])
-
-	policy.IncludeAdmins, policy.SkipAway = true, true
+	policy.IncludeAdmins = true
 	owner.request("PATCH", base+"/availability", map[string]bool{"available": false}, 204)
 	owner.request("PUT", path, policy, 200)
 	assigned(receive("9107", "admin-eligible"), adminID)
-	policy.WorkingHours = []routingWindow{}
-	owner.request("PUT", path, policy, 200)
+	execRouting(t, s, `UPDATE workspace_members SET offline_until='infinity' WHERE workspace_id=$1 AND user_id=$2`, wid, adminID)
 	afterHours := receive("9108", "closed-hours")
 	assigned(afterHours, "")
 	fallbacks(afterHours, 1)
@@ -204,8 +169,12 @@ func TestInboundRouting(t *testing.T) {
 	}
 	expired := routingValue[string](t, s, `SELECT c.id FROM conversations c JOIN contacts p ON c.contact_id=p.id WHERE c.workspace_id=$1 AND p.phone='9109'`, wid)
 	fallbacks(expired, 0)
-	policy.Mode, policy.WorkingHours = routingQueue, nil
+	policy.Mode = routingQueue
 	owner.request("PUT", path, policy, 200)
+	nobody := receive("9198", "queue-nobody")
+	assigned(nobody, "")
+	fallbacks(nobody, 1)
+	admin.request("PATCH", base+"/availability", map[string]bool{"available": true}, 204)
 	queued := receive("9199", "team-queue")
 	assigned(queued, "")
 	fallbacks(queued, 0)
@@ -218,7 +187,7 @@ func TestInboundRouting(t *testing.T) {
 	for _, client := range []*testClient{agent, second} {
 		client.request("PATCH", base+"/availability", map[string]bool{"available": true}, 204)
 	}
-	policy.WorkingHours, policy.Mode = nil, routingLeast
+	policy.Mode = routingLeast
 	owner.request("PUT", base+"/teams/"+specialist["id"]+"/routing", policy, 200)
 	owner.request("PATCH", conversation(secondChat), map[string]string{"team_id": specialist["id"], "status": "closed"}, 204)
 	receive("9103", "specialist-reopen")

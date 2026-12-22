@@ -172,7 +172,7 @@ func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a ac
 	}
 	if in.Auto {
 		var id string
-		e = tx.QueryRow(r.Context(), `SELECT m.user_id FROM workspace_members m WHERE m.workspace_id=$1 AND m.user_id IS NOT NULL AND m.available AND (m.role IN ('owner','admin') OR EXISTS(SELECT 1 FROM team_members tm JOIN teams t ON t.workspace_id=tm.workspace_id AND t.id=tm.team_id WHERE tm.workspace_id=m.workspace_id AND tm.user_id=m.user_id AND (t.is_default OR t.id=nullif($3,'')::uuid))) ORDER BY (SELECT count(*) FROM conversations c WHERE c.workspace_id=$1 AND c.assigned_to=m.user_id AND c.status='open' AND (NOT $4 OR c.id<>$2)),m.user_id LIMIT 1`, a.Workspace, c, team, in.TeamID != nil).Scan(&id)
+		e = tx.QueryRow(r.Context(), `SELECT m.user_id FROM workspace_members m WHERE m.workspace_id=$1 AND m.user_id IS NOT NULL AND member_available(m.workspace_id,m.user_id,now()) AND (m.role IN ('owner','admin') OR EXISTS(SELECT 1 FROM team_members tm JOIN teams t ON t.workspace_id=tm.workspace_id AND t.id=tm.team_id WHERE tm.workspace_id=m.workspace_id AND tm.user_id=m.user_id AND (t.is_default OR t.id=nullif($3,'')::uuid))) ORDER BY (SELECT count(*) FROM conversations c WHERE c.workspace_id=$1 AND c.assigned_to=m.user_id AND c.status='open' AND (NOT $4 OR c.id<>$2)),m.user_id LIMIT 1`, a.Workspace, c, team, in.TeamID != nil).Scan(&id)
 		if e != nil {
 			problem(w, 409, "No available agents")
 			return
