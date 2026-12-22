@@ -393,3 +393,31 @@ test("expired replies guide template use and mobile actions remain accessible", 
     });
   }
 });
+
+test("Enter sends one reply or note and Shift+Enter adds a line", async ({
+  page,
+}) => {
+  await setup(page, 1);
+  let posts = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/messages"))
+      posts++;
+  });
+  const reply = page.getByLabel("Reply message", { exact: true });
+  await reply.press("Enter");
+  await reply.fill("First line");
+  await reply.press("Shift+Enter");
+  await reply.pressSequentially("second line");
+  await expect(reply).toHaveValue("First line\nsecond line");
+  expect(posts).toBe(0);
+  await reply.press("Enter");
+  await reply.press("Enter");
+  await expect(reply).toHaveValue("");
+  expect(posts).toBe(1);
+  await page.getByRole("button", { name: "Private note" }).click();
+  const note = page.getByRole("textbox", { name: "Private note", exact: true });
+  await note.fill("Internal note");
+  await note.press("Enter");
+  await expect(note).toHaveValue("");
+  expect(posts).toBe(2);
+});

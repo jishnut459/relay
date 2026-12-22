@@ -37,6 +37,7 @@ import { InboxDialogContent } from "@/components/inbox-dialog";
 import { WhatsAppTemplatePicker } from "@/components/whatsapp-template-picker";
 import { useInboxScroll } from "@/components/use-inbox-scroll";
 import { replyWindow } from "@/lib/reply-window";
+import { canSend } from "@/lib/composer";
 import { Popover } from "@/components/ui/overlays";
 import { activityText, type AuditEvent } from "@/lib/activity";
 import {
@@ -107,6 +108,8 @@ export function Inbox({
     [tag, setTag] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
   const replyInput = useRef<HTMLTextAreaElement>(null);
+  // Synchronous guard: `busy` only updates on the next render.
+  const sending = useRef(false);
   const modeDrafts = useRef<
     Record<
       string,
@@ -219,6 +222,15 @@ export function Inbox({
     `${latestMessage}:${latestActivity}:${messages.length}:${activity.length}`,
   );
   const windowOpen = replyWindow(active?.last_inbound, now).open;
+  const draftState = {
+    busy,
+    note,
+    windowOpen,
+    uncertain: messages.some((m) => m.state === "uncertain"),
+    connected,
+    body,
+    media,
+  };
   useEffect(() => {
     if (selected && latestMessage)
       inboxRequest(path, "PATCH", { read: true }).catch((e) => {
@@ -1019,25 +1031,34 @@ export function Inbox({
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (
-                    !note &&
-                    !replyWindow(active?.last_inbound, Date.now()).open
+                    sending.current ||
+                    !canSend({
+                      ...draftState,
+                      windowOpen: replyWindow(active?.last_inbound, Date.now())
+                        .open,
+                    })
                   )
                     return;
+                  sending.current = true;
                   run(async () => {
-                    await inboxRequest(`${path}/messages`, "POST", {
-                      body,
-                      media_id: media,
-                      note,
-                      client_key: crypto.randomUUID(),
-                    });
-                    if (currentSelection(base, selected)) {
-                      setBody("");
-                      setMedia("");
-                      timeline.jumpToLatest();
+                    try {
+                      await inboxRequest(`${path}/messages`, "POST", {
+                        body,
+                        media_id: media,
+                        note,
+                        client_key: crypto.randomUUID(),
+                      });
+                      if (currentSelection(base, selected)) {
+                        setBody("");
+                        setMedia("");
+                        timeline.jumpToLatest();
+                      }
+                      await loadMessages();
+                      await load();
+                      await loadSelected();
+                    } finally {
+                      sending.current = false;
                     }
-                    await loadMessages();
-                    await load();
-                    await loadSelected();
                   });
                 }}
               >
@@ -1247,14 +1268,7 @@ export function Inbox({
                   <Button
                     type="submit"
                     aria-label={note ? "Add note" : "Send reply"}
-                    disabled={
-                      busy ||
-                      (!note && !windowOpen) ||
-                      (!note &&
-                        messages.some((m) => m.state === "uncertain")) ||
-                      (!body.trim() && !media) ||
-                      (!connected && !note)
-                    }
+                    disabled={!canSend(draftState)}
                     size="sm"
                   >
                     <Send size={13} />

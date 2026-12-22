@@ -25,6 +25,7 @@ import {
   slashQuery,
   type QuickReply,
 } from "@/lib/quick-replies";
+import { isSendKey } from "@/lib/composer";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -363,6 +364,7 @@ export function QuickReplyInput({
             if (e.nativeEvent.isComposing) return;
             if (
               visible &&
+              !(e.key === "Enter" && e.shiftKey) &&
               ["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key)
             ) {
               if (e.key === "Escape") {
@@ -382,6 +384,16 @@ export function QuickReplyInput({
                   (highlighted + suggestions.length - 1) % suggestions.length,
                 );
               else pick(suggestions[highlighted], true);
+            } else if (
+              isSendKey({
+                key: e.key,
+                shiftKey: e.shiftKey,
+                isComposing: e.nativeEvent.isComposing,
+                keyCode: e.keyCode,
+              })
+            ) {
+              e.preventDefault();
+              if (!e.repeat) e.currentTarget.form?.requestSubmit();
             } else if (
               ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)
             ) {
