@@ -52,7 +52,7 @@ export function BusinessProfile({
             {setup ? (
               <h2 className="text-xl font-semibold">Your business</h2>
             ) : (
-              <CardTitle>Your business</CardTitle>
+              <CardTitle>Business</CardTitle>
             )}
             {workspace.profile.business && (
               <Check size={16} className="ml-auto text-primary" />

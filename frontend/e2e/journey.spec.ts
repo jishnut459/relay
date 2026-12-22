@@ -96,13 +96,17 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
     .getByRole("button", { name: "Workspace settings", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Your workspace", exact: true }),
+    page.getByRole("heading", { name: "Settings", exact: true }),
   ).toBeVisible();
   await page
     .getByLabel("Business profile")
     .fill("Thoughtful support for Acme customers");
   await page.getByRole("button", { name: "Save business profile" }).click();
   await expect(page.getByRole("status")).toHaveText("Business profile saved");
+  await page
+    .getByRole("navigation", { name: "Settings sections" })
+    .getByRole("button", { name: "WhatsApp", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Connect simulated WhatsApp" })
     .click();
@@ -126,6 +130,10 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
     .getByText("Prepare a real WhatsApp connection", { exact: true })
     .click();
   // Invite a teammate and accept the single-use link from local email capture.
+  await page
+    .getByRole("navigation", { name: "Settings sections" })
+    .getByRole("button", { name: "Team", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "User Management", exact: true })
     .click();
@@ -387,11 +395,15 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
     .getByRole("button", { name: "Workspace settings", exact: true })
     .click();
   await expect(
-    page.getByRole("button", { name: "User Management", exact: true }),
-  ).toHaveCount(0);
-  await expect(
     page.getByRole("button", { name: "Save business profile", exact: true }),
   ).toBeDisabled();
+  await page
+    .getByRole("navigation", { name: "Settings sections" })
+    .getByRole("button", { name: "Team", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "User Management", exact: true }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "Automations", exact: true }).click();
   await expect(
     page.getByRole("heading", {

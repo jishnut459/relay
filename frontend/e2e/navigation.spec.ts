@@ -223,12 +223,16 @@ test("business navigation stays on the left on desktop and mobile", async ({
       .getByRole("button", { name: "Workspace settings", exact: true })
       .click();
     await expect(
-      page.getByRole("heading", { name: "Your workspace", exact: true }),
+      page.getByRole("heading", { name: "Settings", exact: true }),
     ).toBeVisible();
     await expect(page.getByLabel("Switch workspace")).toBeVisible();
     await expect(
       page.getByRole("button", { name: "New workspace", exact: true }),
     ).toBeVisible();
+    await page
+      .getByRole("navigation", { name: "Settings sections" })
+      .getByRole("button", { name: "Team", exact: true })
+      .click();
     await page
       .getByRole("button", { name: "User Management", exact: true })
       .click();

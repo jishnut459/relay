@@ -1580,10 +1580,7 @@
   .upcoming-section h2 {
     font-size: 20px;
   }
-  .workspace-settings {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .workspace-settings > [data-slot="card"] {
+  .workspace-settings [data-slot="card"] {
     min-width: 0;
   }
   .workspace-settings [data-slot="card-header"],
