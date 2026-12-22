@@ -40,7 +40,11 @@ async function open(page: Page) {
     exact: true,
   });
   // Wait for the workspace: Reports only appears once the owner role loads.
-  await nav(page)
+  await page
+    .getByRole("navigation", {
+      name: "Main navigation",
+      includeHidden: true,
+    })
     .getByRole("button", {
       name: "Reports",
       exact: true,

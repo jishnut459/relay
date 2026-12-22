@@ -110,7 +110,7 @@ jobs:
       - name: Roll back and reapply migrations
         run: |
           docker compose stop api
-          docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U whatsapp -d whatsapp -c "DELETE FROM river_job WHERE kind IN ('support_routing_timeout','support_signup_prune','support_coexistence_sync')"
+          docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U whatsapp -d whatsapp -c "DELETE FROM river_job WHERE kind IN ('support_routing_timeout','support_signup_prune','support_coexistence_sync','support_routing_sweep')"
           docker compose --profile tools run --rm migrate down 4
           if docker compose exec -T postgres psql -U whatsapp -d whatsapp -c 'SELECT imported_history FROM messages LIMIT 1' >/dev/null 2>&1; then
             echo "Coexistence history marker should be removed after rollback"

@@ -1,4 +1,4 @@
-import { assignAgent, conversationStatus } from "./chat-controls";
+import { assignAgent, conversationStatus, showChats } from "./chat-controls";
 import { test, expect } from "@playwright/test";
 
 test("inbox fills the workspace and keeps assignment activity visible across layouts", async ({
@@ -30,6 +30,9 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
     team_done: true,
   });
   await api(`${base}/connection`, "PUT", { mode: "fake" });
+  // Keep new chats unassigned so this test decides who owns which.
+  const [team] = await api(`${base}/teams`);
+  await api(`${base}/teams/${team.id}/routing`, "PUT", { mode: "disabled" });
   for (const [index, name] of [
     "Aarav Sharma",
     "Priya Menon",
@@ -86,6 +89,19 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
+  await expect(
+    page.getByRole("combobox", { name: "Filter assignment" }),
+  ).toHaveText("Mine");
+  await expect(
+    page.getByRole("button", { name: /Aarav Sharma/ }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Priya Menon/ })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("button", { name: "2 unassigned chats", exact: true }),
+  ).toBeVisible();
+  await showChats(page, "Everyone");
   await page.getByRole("button", { name: "Search chats", exact: true }).click();
   await page.getByLabel("Search conversations", { exact: true }).fill("Priya");
   await expect(page.getByRole("button", { name: /Aarav Sharma/ })).toHaveCount(
@@ -93,19 +109,6 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
   );
   await expect(page.getByRole("button", { name: /Priya Menon/ })).toBeVisible();
   await page.getByRole("button", { name: "Search chats", exact: true }).click();
-  const views = page.getByRole("complementary", { name: "Inbox views" });
-  await expect(views).toBeVisible();
-  await expect(views.getByText("WhatsApp", { exact: true })).toBeVisible();
-  await views
-    .getByRole("button", { name: "Assigned to me", exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: /Aarav Sharma/ }),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: /Priya Menon/ })).toHaveCount(
-    0,
-  );
-  await views.getByRole("button", { name: "All chats", exact: true }).click();
   const priya = page.getByRole("button", { name: /Priya Menon/ });
   await expect(priya.locator(".conversation-unread")).toHaveText("3");
   await expect(priya.locator(".conversation-unread")).toHaveAttribute(
@@ -322,7 +325,6 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
       ),
     ).toBeTruthy();
     if (width >= 1280) {
-      await expect(views).toBeVisible();
       const notes = page
         .locator(".contact-panel details")
         .filter({ has: page.getByText("Private notes", { exact: true }) });
