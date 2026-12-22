@@ -315,7 +315,7 @@ export function WhatsAppTemplateLibrary({
               {item.footer && (
                 <p className="text-xs text-muted-foreground">{item.footer}</p>
               )}
-              {item.rejection && (
+              {item.status === "REJECTED" && item.rejection && (
                 <p className="break-words text-sm text-red-700">
                   {item.rejection}
                 </p>
