@@ -54,6 +54,7 @@ async function setup(page: Page, notes = 0) {
   await page.goto("/");
   await page.getByRole("button", { name: /Test Customer/ }).click();
   await expect(page.getByLabel("Reply message", { exact: true })).toBeVisible();
+  await expect(page.getByText(/you’ve interacted/)).toBeVisible();
   return { api, base, path };
 }
 
