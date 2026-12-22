@@ -212,12 +212,11 @@ export function QuickReplyInput({
           }
           placeholder={
             note
-              ? "Leave a note for your teammates…"
-              : "Type your message here or press / key for quick replies."
+              ? "Note for your team. The customer will not see it."
+              : "Type a message, or / for quick replies"
           }
           value={value}
           maxLength={4096}
-          className={note ? "bg-amber-50" : ""}
           onChange={(e) => {
             onChange(e.target.value);
             updateRange(e.target.value, e.target.selectionStart);

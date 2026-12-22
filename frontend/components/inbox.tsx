@@ -1074,208 +1074,217 @@ export function Inbox({
                     </Button>
                   </div>
                 )}
-                <div
-                  className="composer-mode"
-                  role="group"
-                  aria-label="Message type"
-                >
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    aria-pressed={!note}
-                    disabled={busy}
-                    onClick={() => switchComposerMode(false)}
+                <div className="composer-box">
+                  <div
+                    className="composer-mode"
+                    role="group"
+                    aria-label="Message type"
                   >
-                    Reply
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    aria-pressed={note}
-                    disabled={busy}
-                    onClick={() => switchComposerMode(true)}
-                  >
-                    <Lock size={14} aria-hidden="true" />
-                    Private note
-                  </Button>
-                </div>
-                <QuickReplyInput
-                  request={inboxRequest}
-                  key={`${base}:${selected}`}
-                  base={base}
-                  inputRef={replyInput}
-                  note={note}
-                  canManage={canManageReplies}
-                  libraryOpen={quickRepliesOpen}
-                  onLibraryOpenChange={setQuickRepliesOpen}
-                  variables={{
-                    name: active?.name || "",
-                    phone: active?.phone || "",
-                    "operator.first_name": user.email.split("@")[0],
-                  }}
-                  readOnly={false}
-                  value={body}
-                  onChange={setBody}
-                  onInsert={(text, attachment) => {
-                    setShowTemplates(false);
-                    setBody(text);
-                    setMedia(attachment);
-                  }}
-                />
-                <div className="composer-footer flex justify-between items-center gap-3 mt-2">
-                  <div className="composer-actions">
-                    <Tooltip content="Quick replies">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="Quick replies"
-                        aria-expanded={quickRepliesOpen}
-                        disabled={busy}
-                        onClick={() => {
-                          switchComposerMode(false);
-                          setQuickRepliesOpen(true);
-                        }}
-                      >
-                        <Zap size={17} />
-                      </Button>
-                    </Tooltip>
-                    <Tooltip content="Message templates">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="composer-template-trigger"
-                        aria-label="Message templates"
-                        aria-expanded={showTemplates}
-                        disabled={busy}
-                        onClick={() => {
-                          switchComposerMode(false);
-                          setShowTemplates(true);
-                        }}
-                      >
-                        <LayoutTemplate size={17} />
-                      </Button>
-                    </Tooltip>
-                    <label className="composer-attach">
-                      <Paperclip size={17} />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      aria-pressed={!note}
+                      disabled={busy}
+                      onClick={() => switchComposerMode(false)}
+                    >
+                      Reply
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      aria-pressed={note}
+                      disabled={busy}
+                      onClick={() => switchComposerMode(true)}
+                    >
+                      <Lock size={14} aria-hidden="true" />
+                      Private note
+                    </Button>
+                  </div>
+                  <QuickReplyInput
+                    request={inboxRequest}
+                    key={`${base}:${selected}`}
+                    base={base}
+                    inputRef={replyInput}
+                    note={note}
+                    canManage={canManageReplies}
+                    libraryOpen={quickRepliesOpen}
+                    onLibraryOpenChange={setQuickRepliesOpen}
+                    variables={{
+                      name: active?.name || "",
+                      phone: active?.phone || "",
+                      "operator.first_name": user.email.split("@")[0],
+                    }}
+                    readOnly={false}
+                    value={body}
+                    onChange={setBody}
+                    onInsert={(text, attachment) => {
+                      setShowTemplates(false);
+                      setBody(text);
+                      setMedia(attachment);
+                    }}
+                  />
+                  <div className="composer-footer flex justify-between items-center gap-3">
+                    <div className="composer-actions">
+                      <Tooltip content="Quick replies">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Quick replies"
+                          aria-expanded={quickRepliesOpen}
+                          disabled={busy}
+                          onClick={() => {
+                            switchComposerMode(false);
+                            setQuickRepliesOpen(true);
+                          }}
+                        >
+                          <Zap size={17} />
+                        </Button>
+                      </Tooltip>
+                      <Tooltip content="Message templates">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className="composer-template-trigger"
+                          aria-label="Message templates"
+                          aria-expanded={showTemplates}
+                          disabled={busy}
+                          onClick={() => {
+                            switchComposerMode(false);
+                            setShowTemplates(true);
+                          }}
+                        >
+                          <LayoutTemplate size={17} />
+                        </Button>
+                      </Tooltip>
+                      <label className="composer-attach">
+                        <Paperclip size={17} />
 
-                      <input
-                        aria-label="Attach file"
-                        type="file"
-                        className="sr-only"
-                        accept="image/png,image/jpeg,application/pdf"
-                        disabled={busy}
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          e.currentTarget.value = "";
-                          if (f)
-                            run(async () => {
-                              if (inboxRequest !== api) {
-                                const uploaded = await inboxRequest<{
-                                  id: string;
-                                }>(base + "/media", "POST", f);
+                        <input
+                          aria-label="Attach file"
+                          type="file"
+                          className="sr-only"
+                          accept="image/png,image/jpeg,application/pdf"
+                          disabled={busy}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            e.currentTarget.value = "";
+                            if (f)
+                              run(async () => {
+                                if (inboxRequest !== api) {
+                                  const uploaded = await inboxRequest<{
+                                    id: string;
+                                  }>(base + "/media", "POST", f);
+                                  if (currentSelection(base, selected))
+                                    setMedia(uploaded.id);
+                                  return;
+                                }
+                                const res = await fetch(
+                                  `/api/v1${base}/media`,
+                                  {
+                                    method: "POST",
+                                    headers: {
+                                      "Content-Type": f.type,
+                                      "X-CSRF": "1",
+                                    },
+                                    body: f,
+                                  },
+                                );
+                                if (!res.ok)
+                                  throw new Error((await res.json()).detail);
+                                const uploaded = await res.json();
                                 if (currentSelection(base, selected))
                                   setMedia(uploaded.id);
-                                return;
-                              }
-                              const res = await fetch(`/api/v1${base}/media`, {
-                                method: "POST",
-                                headers: {
-                                  "Content-Type": f.type,
-                                  "X-CSRF": "1",
-                                },
-                                body: f,
                               });
-                              if (!res.ok)
-                                throw new Error((await res.json()).detail);
-                              const uploaded = await res.json();
-                              if (currentSelection(base, selected))
-                                setMedia(uploaded.id);
-                            });
-                        }}
-                      />
-                    </label>{" "}
-                    <Popover.Root open={emojiOpen} onOpenChange={setEmojiOpen}>
-                      <Tooltip content="Add emoji">
-                        <Popover.Trigger
-                          render={
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label="Add emoji"
-                            >
-                              <Smile size={17} />
-                            </Button>
-                          }
+                          }}
                         />
-                      </Tooltip>
-                      <Popover.Portal>
-                        <Popover.Content
-                          side="top"
-                          align="start"
-                          sideOffset={8}
-                          className="thread-dropdown grid grid-cols-4 gap-1"
-                          aria-label="Choose emoji"
-                        >
-                          {[
-                            ["😀", "Smile"],
-                            ["👍", "Thumbs up"],
-                            ["🙏", "Thank you"],
-                            ["😊", "Happy"],
-                            ["❤️", "Heart"],
-                            ["✅", "Check mark"],
-                            ["🎉", "Celebrate"],
-                            ["👋", "Wave"],
-                          ].map(([emoji, label]) => (
-                            <button
-                              type="button"
-                              key={label}
-                              className="rounded-md p-2 text-lg hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-                              aria-label={label}
-                              onClick={() => {
-                                const input = replyInput.current;
-                                const start =
-                                  input?.selectionStart ?? body.length;
-                                const end = input?.selectionEnd ?? body.length;
-                                setBody(
-                                  body.slice(0, start) +
-                                    emoji +
-                                    body.slice(end),
-                                );
-                                setEmojiOpen(false);
-                                requestAnimationFrame(() => {
-                                  if (currentSelection(base, selected)) {
-                                    replyInput.current?.focus();
-                                    replyInput.current?.setSelectionRange(
-                                      start + emoji.length,
-                                      start + emoji.length,
-                                    );
-                                  }
-                                });
-                              }}
-                            >
-                              {emoji}
-                            </button>
-                          ))}
-                        </Popover.Content>
-                      </Popover.Portal>
-                    </Popover.Root>
+                      </label>{" "}
+                      <Popover.Root
+                        open={emojiOpen}
+                        onOpenChange={setEmojiOpen}
+                      >
+                        <Tooltip content="Add emoji">
+                          <Popover.Trigger
+                            render={
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label="Add emoji"
+                              >
+                                <Smile size={17} />
+                              </Button>
+                            }
+                          />
+                        </Tooltip>
+                        <Popover.Portal>
+                          <Popover.Content
+                            side="top"
+                            align="start"
+                            sideOffset={8}
+                            className="thread-dropdown grid grid-cols-4 gap-1"
+                            aria-label="Choose emoji"
+                          >
+                            {[
+                              ["😀", "Smile"],
+                              ["👍", "Thumbs up"],
+                              ["🙏", "Thank you"],
+                              ["😊", "Happy"],
+                              ["❤️", "Heart"],
+                              ["✅", "Check mark"],
+                              ["🎉", "Celebrate"],
+                              ["👋", "Wave"],
+                            ].map(([emoji, label]) => (
+                              <button
+                                type="button"
+                                key={label}
+                                className="rounded-md p-2 text-lg hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                                aria-label={label}
+                                onClick={() => {
+                                  const input = replyInput.current;
+                                  const start =
+                                    input?.selectionStart ?? body.length;
+                                  const end =
+                                    input?.selectionEnd ?? body.length;
+                                  setBody(
+                                    body.slice(0, start) +
+                                      emoji +
+                                      body.slice(end),
+                                  );
+                                  setEmojiOpen(false);
+                                  requestAnimationFrame(() => {
+                                    if (currentSelection(base, selected)) {
+                                      replyInput.current?.focus();
+                                      replyInput.current?.setSelectionRange(
+                                        start + emoji.length,
+                                        start + emoji.length,
+                                      );
+                                    }
+                                  });
+                                }}
+                              >
+                                {emoji}
+                              </button>
+                            ))}
+                          </Popover.Content>
+                        </Popover.Portal>
+                      </Popover.Root>
+                    </div>
+                    <Button
+                      type="submit"
+                      aria-label={note ? "Add note" : "Send reply"}
+                      disabled={!canSend(draftState)}
+                      size="sm"
+                    >
+                      <Send size={13} />
+                      <span className="composer-send-label">
+                        {note ? "Add note" : "Send reply"}
+                      </span>
+                    </Button>
                   </div>
-                  <Button
-                    type="submit"
-                    aria-label={note ? "Add note" : "Send reply"}
-                    disabled={!canSend(draftState)}
-                    size="sm"
-                  >
-                    <Send size={13} />
-                    <span className="composer-send-label">
-                      {note ? "Add note" : "Send reply"}
-                    </span>
-                  </Button>
                 </div>
                 {(!connected ||
                   note ||

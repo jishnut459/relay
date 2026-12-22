@@ -739,6 +739,21 @@
   flex-shrink: 0;
   padding: 12px;
 }
+.composer-box {
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: white;
+}
+.composer-box:focus-within {
+  border-color: var(--foreground);
+}
+/* The box border shows focus, so the textarea draws no ring of its own. */
+.message-composer .composer-box textarea:focus-visible,
+.message-composer .composer-box textarea {
+  outline: none;
+  background: transparent;
+  padding-inline: 14px;
+}
 .message-composer textarea {
   min-height: 52px;
   max-height: 160px;
@@ -779,20 +794,16 @@
   outline: 2px solid var(--primary);
   border-radius: 4px;
 }
-.composer-actions .composer-template-trigger {
-  border-right: 1px solid var(--color-border);
-  margin-right: 2px;
-  width: 34px;
-  padding-right: 10px;
-}
 .composer-footer {
   flex-wrap: nowrap;
+  padding: 0 8px 8px;
 }
 .composer-footer > button {
   margin-left: auto;
 }
-.message-composer.note-mode {
-  background: #fffdf6;
+.note-mode .composer-box {
+  background: #fff8e1;
+  border-color: #e7b93e;
 }
 .quick-reply-editor {
   position: relative;
@@ -1206,11 +1217,6 @@
     width: 32px;
     padding: 3px;
   }
-  .composer-actions .composer-template-trigger {
-    width: 32px;
-    padding-right: 5px;
-    margin-right: 0;
-  }
 }
 
 .conversation-scroll {
@@ -1271,19 +1277,24 @@
   color: #854d0e;
 }
 .composer-mode {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 8px;
+  display: inline-flex;
+  gap: 2px;
+  margin: 8px 8px 0;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--quiet);
+}
+.composer-mode [data-slot="button"] {
+  height: 28px;
+  border-radius: 8px;
+  font-size: 13px;
 }
 .composer-mode [aria-pressed="true"] {
-  border-color: currentColor;
-  background: var(--selected);
-}
-.note-mode .composer-mode [aria-pressed="true"] {
-  background: #fef3c7;
+  background: white;
+  box-shadow: 0 1px 3px #17171726;
 }
 @media (forced-colors: active) {
+  .composer-box:focus-within,
   .composer-mode [aria-pressed="true"],
   .inbox-status-tabs [data-slot="tabs-trigger"][data-active] {
     outline: 1px solid Highlight;
@@ -1374,7 +1385,7 @@
 .message-composer button[type="submit"] {
   background: var(--primary);
   color: white;
-  border-radius: 4px;
+  border-radius: 8px;
 }
 .contact-facts dt {
   color: var(--color-muted-foreground);
@@ -1717,6 +1728,9 @@
 .message-composer button[type="submit"]:hover {
   background: var(--color-accent-foreground);
 }
+.message-composer.note-mode button[type="submit"] {
+  background: #8a6100;
+}
 .message-timeline {
   overflow-anchor: none;
 }
@@ -1751,7 +1765,7 @@
 .template-mode .composer-footer {
   position: sticky;
   bottom: 0;
-  background: white;
+  background: inherit;
   padding-top: 4px;
 }
 .contact-card-heading:focus-visible {
@@ -1893,8 +1907,15 @@
   }
 }
 
+/* Narrowest phones: keep one toolbar row; Send keeps its accessible name. */
 @media (max-width: 360px) {
-  .composer-footer > button[type="submit"] > svg {
+  .composer-footer {
+    flex-wrap: nowrap;
+  }
+  .composer-actions {
+    gap: 8px;
+  }
+  .composer-footer .composer-send-label {
     display: none;
   }
 }
