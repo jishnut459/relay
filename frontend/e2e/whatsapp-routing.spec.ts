@@ -259,15 +259,15 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
 
   await page.getByRole("button", { name: "Reports", exact: true }).click();
   await expect(page.getByText("Simulator data")).toBeVisible();
-  await page.getByRole("combobox", { name: "Team" }).click();
-  await page.getByRole("option", { name: "Default team", exact: true }).click();
+  await page.getByRole("button", { name: "Show all metrics" }).click();
   const filteredReport = page.waitForResponse(
     (response) =>
       response.ok() &&
       response.url().includes("/reports/agent-performance?") &&
       new URL(response.url()).searchParams.get("team") === team.id,
   );
-  await page.getByRole("button", { name: "Apply filters" }).click();
+  await page.getByRole("combobox", { name: "Team" }).click();
+  await page.getByRole("option", { name: "Default team", exact: true }).click();
   await filteredReport;
   const report = page.getByRole("region", {
     name: "Agent performance metrics",
