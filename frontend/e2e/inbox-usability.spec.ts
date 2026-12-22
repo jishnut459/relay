@@ -404,6 +404,11 @@ test("Enter sends one reply or note and Shift+Enter adds a line", async ({
       posts++;
   });
   const reply = page.getByLabel("Reply message", { exact: true });
+  // The inbox alone uses WhatsApp green for its primary action.
+  await expect(page.getByRole("button", { name: "Send reply" })).toHaveCSS(
+    "background-color",
+    "rgb(15, 122, 95)",
+  );
   await reply.press("Enter");
   await reply.fill("First line");
   await reply.press("Shift+Enter");

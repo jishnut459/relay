@@ -1902,3 +1902,19 @@
 .account-menu-trigger:hover .account-avatar {
   box-shadow: 0 0 0 2px var(--divider);
 }
+
+/* Team Inbox borrows WhatsApp's cues. The rest of Relay stays neutral. */
+.inbox-page {
+  --primary: #0f7a5f;
+}
+.inbox-page .conversation-row.active {
+  background: #eef7f3;
+  box-shadow: inset 3px 0 var(--primary);
+}
+.inbox-page .message-timeline {
+  background: #f6f4f0;
+}
+.inbox-page .bubble-outbound {
+  background: #e2f5da;
+  border-color: #cfe8c5;
+}

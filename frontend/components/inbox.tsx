@@ -911,7 +911,7 @@ export function Inbox({
                                   {m.state === "read" && (
                                     <CheckCheck
                                       size={12}
-                                      className="inline mr-1 text-primary"
+                                      className="inline mr-1 text-sky-600"
                                     />
                                   )}
                                   {m.state === "uncertain"
