@@ -83,20 +83,14 @@ test("business navigation stays on the left on desktop and mobile", async ({
     const accountBox = await account.boundingBox();
     expect(accountBox!.x + accountBox!.width).toBeGreaterThan(width - 40);
     expect(accountBox!.y + accountBox!.height).toBeLessThanOrEqual(64);
-    await topbar
-      .getByRole("button", { name: "Inbox help", exact: true })
+    await account.click();
+    await page
+      .getByRole("menuitem", { name: "Inbox help", exact: true })
       .click();
     await expect(
       page.getByRole("dialog", { name: "Inbox help" }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
-    await topbar
-      .getByRole("button", { name: "Workspace updates", exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: "Open Team Inbox", exact: true })
-      .click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
     if (phone) {
       await expand.click();
       await expect(

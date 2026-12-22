@@ -13,6 +13,7 @@ import {
   Radio,
   Users,
   Building2,
+  TriangleAlert,
   ChevronRight,
   ShieldCheck,
   Sparkles,
@@ -195,7 +196,10 @@ export default function Home() {
     setWid(w.id);
     setView("setup");
   };
+  const [settingsSection, setSettingsSection] =
+    useState<SettingsSection>("business");
   const navigate = (nextView: string) => {
+    if (nextView === "settings") setSettingsSection("business");
     setView(nextView);
     if (window.matchMedia("(max-width: 720px)").matches) {
       setSidebarExpanded(false);
@@ -223,16 +227,12 @@ export default function Home() {
         user={user}
         role={workspace?.role}
         live={live}
-        connected={connection?.status === "connected"}
-        simulated={connection?.mode === "fake"}
         busy={busy}
         onExpandNavigation={
           (view === "inbox" || view === "setup") && !sidebarExpanded
             ? () => setSidebarExpanded(true)
             : undefined
         }
-        onSettings={() => navigate("settings")}
-        onInbox={() => navigate("inbox")}
         onSignOut={() =>
           run(async () => {
             await api("/auth/logout", "POST", {});
@@ -461,6 +461,8 @@ export default function Home() {
             <WorkspaceSettings
               key={wid}
               onGuidedSetup={() => navigate("setup")}
+              section={settingsSection}
+              setSection={setSettingsSection}
               onUsers={() => setView("users")}
               userId={user.id}
               workspace={workspace}
@@ -483,6 +485,35 @@ export default function Home() {
               section="automation"
               onInbox={() => setView("inbox")}
             />
+          ) : connection && connection.status !== "connected" ? (
+            <section
+              aria-label="WhatsApp connection"
+              className="m-auto max-w-lg px-4 py-16 text-center"
+            >
+              <h1 className="sr-only">Team Inbox</h1>
+              <div className="mx-auto mb-4 grid size-14 place-items-center rounded-full bg-red-100 text-red-700">
+                <TriangleAlert aria-hidden="true" className="size-6" />
+              </div>
+              <h2 className="text-xl font-semibold">
+                Connect WhatsApp to start receiving messages
+              </h2>
+              <p className="mt-2 text-muted-foreground">
+                Your inbox is paused until a number is connected.
+                {workspace.role === "agent" &&
+                  " Ask an owner or admin to reconnect."}
+              </p>
+              {workspace.role !== "agent" && (
+                <Button
+                  className="mt-5 bg-foreground hover:bg-foreground/90"
+                  onClick={() => {
+                    navigate("settings");
+                    setSettingsSection("whatsapp");
+                  }}
+                >
+                  Reconnect WhatsApp
+                </Button>
+              )}
+            </section>
           ) : (
             <>
               <Inbox
@@ -1136,8 +1167,11 @@ const settingsSections = [
   ["team", "Team"],
   ["whatsapp", "WhatsApp"],
 ] as const;
+type SettingsSection = (typeof settingsSections)[number][0];
 
 function WorkspaceSettings({
+  section,
+  setSection,
   onGuidedSetup,
   onUsers,
   workspace,
@@ -1149,6 +1183,8 @@ function WorkspaceSettings({
   refresh,
   userId,
 }: {
+  section: SettingsSection;
+  setSection: (section: SettingsSection) => void;
   onGuidedSetup: () => void;
   onUsers: () => void;
   userId: string;
@@ -1162,8 +1198,6 @@ function WorkspaceSettings({
 }) {
   const [notice, setNotice] = useState("");
   const admin = workspace.role !== "agent";
-  const [section, setSection] =
-    useState<(typeof settingsSections)[number][0]>("business");
   const [setup, setSetup] = useState<MetaSetup | null>(null),
     [setupError, setSetupError] = useState("");
   useEffect(() => {

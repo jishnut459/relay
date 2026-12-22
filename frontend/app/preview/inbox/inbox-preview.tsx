@@ -41,13 +41,9 @@ export function InboxPreview() {
         user={user}
         role="owner"
         live={false}
-        connected
-        simulated
         busy={busy}
         onExpandNavigation={!expanded ? () => setExpanded(true) : undefined}
-        onSettings={() => {}}
         onSignOut={() => {}}
-        onInbox={() => setExpanded(false)}
       />
       <WorkspaceSidebar
         view="inbox"
