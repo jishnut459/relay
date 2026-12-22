@@ -204,6 +204,10 @@ for (const [order, coexistence] of [
 
     await page.goto("/");
     await openSetup();
+    // Secondary, but recognisable as a control without hovering.
+    await expect(
+      page.getByRole("button", { name: "Advanced connection settings" }),
+    ).toHaveAttribute("data-variant", "outline");
     if (order === "code first") {
       await page.evaluate(() =>
         Object.assign(window, { mockMetaOutcome: "blocked" }),
