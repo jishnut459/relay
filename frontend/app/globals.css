@@ -378,50 +378,21 @@
   background: white;
   overflow: hidden;
 }
-.inbox-views {
-  display: none;
-  border-right: 1px solid var(--color-border);
-  background: var(--background);
-  padding: 20px 10px;
-  overflow-y: auto;
+.assignment-filter {
+  height: 30px;
+  font-size: 12px;
 }
-.inbox-views-title {
-  font-size: 13px;
-  font-weight: 600;
-  padding: 0 8px 22px;
-}
-.inbox-views-caption {
-  font-size: 10px;
-  color: var(--secondary-text);
-  padding: 0 8px;
-  margin-bottom: 10px;
-}
-.inbox-channel {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px;
-  font-size: 11px;
-  color: var(--foreground);
-  background: var(--quiet);
-  border-radius: 5px;
-}
-.inbox-view {
-  display: block;
-  width: 100%;
-  padding: 8px;
-  margin-bottom: 3px;
-  border-radius: 5px;
+.unassigned-notice {
+  flex-shrink: 0;
+  padding: 8px 16px;
   text-align: left;
-  font-size: 11px;
-  color: var(--secondary-text);
+  font-size: 12px;
+  font-weight: 600;
+  background: #fff8e1;
+  border-top: 1px solid #e7b93e;
 }
-.inbox-view:hover {
-  background: var(--quiet);
-}
-.inbox-view.active {
-  color: var(--foreground);
-  background: var(--quiet);
+.conversation-waiting {
+  color: #8a6100;
   font-weight: 600;
 }
 .inbox-list-count {
@@ -1435,13 +1406,7 @@
 }
 @media (min-width: 1280px) {
   .inbox-grid {
-    grid-template-columns: 140px 270px minmax(0, 1fr) 260px;
-  }
-  .inbox-views {
-    display: block;
-  }
-  .assignment-filter {
-    display: none;
+    grid-template-columns: 300px minmax(0, 1fr) 260px;
   }
   .inbox-search-toggle {
     display: inline-flex;
@@ -1457,7 +1422,7 @@
     display: block;
   }
   .inbox-grid.details-hidden {
-    grid-template-columns: 140px 270px minmax(0, 1fr);
+    grid-template-columns: 300px minmax(0, 1fr);
   }
   .inbox-grid.details-hidden > .contact-panel {
     display: none;
@@ -1713,7 +1678,6 @@
 .conversation-row-footer,
 .conversation-agent,
 .inbox-list-count,
-.inbox-views-caption,
 .thread-identity p,
 .thread-reply-window,
 .contact-note time {

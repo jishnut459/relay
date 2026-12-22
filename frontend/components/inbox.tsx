@@ -56,6 +56,13 @@ import {
   type Team,
 } from "@/lib/api";
 type Run = (f: () => Promise<void>) => Promise<void>;
+function waited(ms: number) {
+  const minutes = Math.max(0, Math.floor(ms / 60000));
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)}h`;
+  return `${Math.floor(minutes / 1440)}d`;
+}
+
 export function Inbox({
   base,
   user,
@@ -87,7 +94,8 @@ export function Inbox({
     [selected, setSelected] = useState(initialConversation),
     [messages, setMessages] = useState<Message[]>([]),
     [filter, setFilter] = useState("open"),
-    [assigned, setAssigned] = useState(""),
+    [assigned, setAssigned] = useState("me"),
+    [unassigned, setUnassigned] = useState(0),
     [search, setSearch] = useState(""),
     [searchExpanded, setSearchExpanded] = useState(false),
     [unreadOnly, setUnreadOnly] = useState(false),
@@ -252,6 +260,16 @@ export function Inbox({
         return;
       setConversations(cs);
       setHasMoreConversations(cs.length === 50);
+      if (assigned === "me") {
+        const waiting = await inboxRequest<Conversation[]>(
+          `${base}/conversations?status=open&assigned=unassigned&limit=50`,
+        );
+        if (
+          request === listRequest.current &&
+          currentList(base, filter, assigned)
+        )
+          setUnassigned(waiting.length);
+      }
     } catch (e) {
       if (
         request === listRequest.current &&
@@ -423,60 +441,30 @@ export function Inbox({
       className={`inbox-grid ${selected ? "selected" : ""} ${detailsVisible ? "" : "details-hidden"}`}
       aria-label="Shared inbox"
     >
-      <aside className="inbox-views" aria-label="Inbox views">
-        <div className="inbox-views-title">Team Inbox</div>
-        <div className="inbox-views-caption">Channel</div>
-        <div className="inbox-channel">
-          <WhatsAppIcon size={14} />
-          WhatsApp
-        </div>
-        <div className="inbox-views-caption mt-6!">Conversations</div>
-        <nav aria-label="Conversation views">
-          {[
-            { label: "All chats", status: "", assignment: "" },
-            { label: "Active chats", status: "open", assignment: "" },
-            { label: "Assigned to me", status: "open", assignment: "me" },
-            { label: "Unassigned", status: "open", assignment: "unassigned" },
-          ].map((item) => (
-            <button
-              key={item.label}
-              className={`inbox-view ${!unreadOnly && filter === item.status && assigned === item.assignment ? "active" : ""}`}
-              aria-pressed={
-                !unreadOnly &&
-                filter === item.status &&
-                assigned === item.assignment
-              }
-              onClick={() => {
-                setFilter(item.status);
-                setAssigned(item.assignment);
-                setUnreadOnly(false);
-                setSelected("");
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
-        </nav>
-      </aside>
       <div className="thread-list border-r flex flex-col min-h-0">
         <div className="list-toolbar p-3 space-y-2">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-sm font-semibold" aria-label="Team Inbox">
-                {unreadOnly
-                  ? "Unread chats"
-                  : filter === "open"
-                    ? "Active chats"
-                    : filter === "closed"
-                      ? "Closed chats"
-                      : "All chats"}
-              </h1>
+              <h1 className="text-sm font-semibold">Team Inbox</h1>
               <p className="inbox-list-count">
                 {visibleConversations.length} chats ·{" "}
                 {conversations.reduce((total, c) => total + c.unread, 0)} unread
               </p>
             </div>
             <div className="flex items-center gap-1">
+              <Select
+                aria-label="Filter assignment"
+                className="assignment-filter"
+                value={assigned}
+                onValueChange={(value) => {
+                  setAssigned(value);
+                  setSelected("");
+                }}
+              >
+                <SelectItem value="me">Mine</SelectItem>
+                <SelectItem value="unassigned">Unassigned</SelectItem>
+                <SelectItem value="">Everyone</SelectItem>
+              </Select>
               <Tooltip content="Search conversations" side="bottom">
                 <Button
                   className="inbox-search-toggle"
@@ -537,20 +525,22 @@ export function Inbox({
               </TabsTrigger>
             </TabsList>
           </Tabs>
-          <Select
-            aria-label="Filter assignment"
-            className="assignment-filter w-full"
-            value={assigned}
-            onValueChange={(value) => {
-              setAssigned(value);
+        </div>
+        {assigned === "me" && unassigned > 0 && (
+          <button
+            type="button"
+            className="unassigned-notice"
+            onClick={() => {
+              setAssigned("unassigned");
+              setFilter("open");
+              setUnreadOnly(false);
               setSelected("");
             }}
           >
-            <SelectItem value="">All teammates</SelectItem>
-            <SelectItem value="me">Assigned to me</SelectItem>
-            <SelectItem value="unassigned">Unassigned</SelectItem>
-          </Select>
-        </div>
+            {unassigned === 50 ? "50+" : unassigned} unassigned{" "}
+            {unassigned === 1 ? "chat" : "chats"}
+          </button>
+        )}
         <div className="list-summary">
           Showing {visibleConversations.length} chats
         </div>
@@ -613,6 +603,13 @@ export function Inbox({
                     <span className={`conversation-status ${c.status}`}>
                       {c.status === "closed" ? "Closed" : "Open"}
                     </span>
+                    {c.status === "open" &&
+                      c.last_message_direction === "inbound" &&
+                      c.last_message_at && (
+                        <span className="conversation-waiting">
+                          Waiting {waited(now - Date.parse(c.last_message_at))}
+                        </span>
+                      )}
                     <time
                       className="conversation-time"
                       dateTime={c.last_message_at || undefined}
@@ -635,7 +632,9 @@ export function Inbox({
               <p>
                 {conversations.length
                   ? "No chats match this view."
-                  : "No conversations here yet."}
+                  : assigned === "me"
+                    ? "No chats assigned to you."
+                    : "No conversations here yet."}
               </p>
               <p className="mt-2 text-xs">
                 {connected
