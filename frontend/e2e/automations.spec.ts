@@ -39,6 +39,14 @@ async function open(page: Page) {
     name: "Automations",
     exact: true,
   });
+  // Wait for the workspace: Reports only appears once the owner role loads.
+  await nav(page)
+    .getByRole("button", {
+      name: "Reports",
+      exact: true,
+      includeHidden: true,
+    })
+    .waitFor({ state: "attached" });
   // Phones hide the sidebar until it is expanded.
   if (!(await button.isVisible()))
     await page

@@ -180,7 +180,7 @@
 @media (min-width: 721px) {
   .workspace-shell,
   .workspace-shell.sidebar-expanded {
-    grid-template-columns: 92px minmax(0, 1fr);
+    grid-template-columns: 88px minmax(0, 1fr);
   }
   .workspace-shell .sidebar {
     padding: 12px 6px;
@@ -804,6 +804,9 @@
 .note-mode .composer-box {
   background: #fff8e1;
   border-color: #e7b93e;
+}
+.note-mode .composer-box:focus-within {
+  border-color: #8a6100;
 }
 .quick-reply-editor {
   position: relative;

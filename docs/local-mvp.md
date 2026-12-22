@@ -11,10 +11,10 @@ Open http://localhost:3000. Local email capture is at http://localhost:8025.
 The left sidebar contains Team Inbox, Campaigns, Contacts and Automations. Automations is a planned feature; workflow editing and bot replies are not available in this local MVP.
 Campaigns and Contacts currently show availability pages for planned features;
 customer details remain available inside Team Inbox. Workspace settings and
-connection setup are accessible at the bottom of the sidebar. The sidebar starts
-as a compact icon rail with accessible button labels; use **Expand navigation**
-to show the labels and **Collapse navigation** to return to icons. On phones,
-expanded navigation overlays the page and closes after choosing a destination.
+connection setup are accessible at the bottom of the sidebar. On desktop the
+sidebar is a fixed rail with a label under each icon. On phones it shows icons
+only; **Expand navigation** overlays the page with labels and closes after
+choosing a destination.
 The top-right controls show WhatsApp connection status, workspace updates, inbox
 help, settings and your avatar. Open the avatar menu to **Sign out**.
 The top bar spans the page with the Relay logo on the left. Workspace switching
@@ -256,9 +256,9 @@ and go.sum together. A PostCSS override retains a patched version under Next 15.
 
 ## Agent performance
 
-Workspace owners and admins can open **Reports → Agent performance**. The
-default period includes today and the previous six calendar days in the
-workspace timezone. The live open count uses current assignments. Historical
+Workspace owners and admins can open **Reports**, titled **Team performance**.
+The default period includes today and the previous six calendar days in the
+workspace timezone; **Today**, **30 days** and **Custom** change it. The live open count uses current assignments. Historical
 metrics use the conversation team recorded when each event happened.
 
 First-reply samples belong to assignments started in the selected period. The

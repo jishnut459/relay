@@ -247,7 +247,7 @@ export function WhatsAppTemplateLibrary({
               void retry(item);
             }}
           >
-            Check and retry submission
+            Check and retry
           </Button>
         )}
       </>
@@ -350,7 +350,7 @@ export function WhatsAppTemplateLibrary({
               item.notice;
             return (
               <li key={entryKey(item)} className="min-w-0">
-                <Card className="relative h-64 gap-2 overflow-hidden p-4 hover:border-foreground/30">
+                <Card className="relative h-72 gap-2 sm:h-64 overflow-hidden p-4 hover:border-foreground/30">
                   <h2 className="shrink-0 font-semibold">
                     {/* The ::after overlay makes the whole card open the detail. */}
                     <button

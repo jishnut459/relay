@@ -51,6 +51,7 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   await api(page.request, `${base}/connection`, "PUT", { mode: "fake" });
 
   async function openLibrary() {
+    await page.getByRole("button", { name: "Reports", exact: true }).waitFor();
     await page
       .getByRole("button", { name: "Automations", exact: true })
       .click();
@@ -317,7 +318,13 @@ test("template cards stay the same size and open in full", async ({ page }) => {
     const expand = page
       .getByRole("button", { name: "Expand navigation", exact: true })
       .filter({ visible: true });
-    await automations.or(expand).first().waitFor();
+    await page
+      .getByRole("button", {
+        name: "Reports",
+        exact: true,
+        includeHidden: true,
+      })
+      .waitFor({ state: "attached" });
     if (!(await automations.isVisible())) await expand.click();
     await automations.click();
     await page.getByRole("tab", { name: "Templates" }).click();

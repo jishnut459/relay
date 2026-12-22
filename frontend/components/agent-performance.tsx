@@ -120,7 +120,9 @@ export function AgentPerformance({ base }: { base: string }) {
       .then((data) => {
         if (!current) return;
         setReport(data);
-        if (!request.query) {
+        // A team picked before the first report leaves the dates empty.
+        if (!data.from || !data.through) return;
+        if (!new URLSearchParams(request.query).get("through")) {
           setToday(data.through);
           setFrom((value) => value || data.from);
           setThrough((value) => value || data.through);
@@ -146,8 +148,8 @@ export function AgentPerformance({ base }: { base: string }) {
   function show(nextFrom: string, nextThrough: string, nextTeam: string) {
     load(
       new URLSearchParams({
-        from: nextFrom,
-        through: nextThrough,
+        ...(nextFrom && { from: nextFrom }),
+        ...(nextThrough && { through: nextThrough }),
         team: nextTeam,
       }).toString(),
     );
@@ -181,7 +183,7 @@ export function AgentPerformance({ base }: { base: string }) {
   const sum = (count: (agent: Agent) => number) =>
     everyone.reduce((total, agent) => total + count(agent), 0);
   const totals = [
-    ["Open now", sum((a) => report?.open_now[a.agent_id] ?? 0)],
+    ["Open, assigned", sum((a) => report?.open_now[a.agent_id] ?? 0)],
     ["Unanswered", sum((a) => a.unanswered)],
     ["Assigned", sum((a) => a.assigned)],
     ["Resolved", sum((a) => a.resolved)],
@@ -340,7 +342,7 @@ export function AgentPerformance({ base }: { base: string }) {
               </div>
             ))}
           </div>
-          {everyone.length > 6 && (
+          {(everyone.length > 6 || search) && (
             <label className="grid max-w-xs gap-2 text-sm">
               Search teammates
               <Input
@@ -456,8 +458,9 @@ export function AgentPerformance({ base }: { base: string }) {
           </Button>
           <p className="text-xs text-muted-foreground">
             {report.from} through {report.through} · {report.timezone} ·
-            Reporting began {report.reporting_started}. Open now is live.
-            Unanswered means no reply by the end of the period.
+            Reporting began {report.reporting_started}. Open counts are live and
+            exclude unassigned chats. Unanswered counts assignments without an
+            accepted reply by the end of the period.
           </p>
         </>
       )}
