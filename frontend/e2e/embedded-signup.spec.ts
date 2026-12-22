@@ -186,7 +186,7 @@ for (const [order, coexistence] of [
 
     async function openSetup() {
       const launch = page.getByRole("button", {
-        name: "Finish setting up your inbox",
+        name: "Workspace settings",
         exact: true,
       });
       if (
@@ -199,6 +199,9 @@ for (const [order, coexistence] of [
             .click();
         }
         await launch.click();
+        await page
+          .getByRole("button", { name: "Start guided setup", exact: true })
+          .click();
       }
     }
 

@@ -2,7 +2,6 @@
 
 import {
   ChartNoAxesColumn,
-  Check,
   ContactRound,
   Inbox as InboxIcon,
   Megaphone,
@@ -128,20 +127,6 @@ export function WorkspaceSidebar({
           })}
         </nav>
         <div className="sidebar-bottom mt-auto space-y-4">
-          {canManageWorkspace && (
-            <Tooltip content="Finish setting up your inbox" side="right">
-              <Button
-                variant="ghost"
-                className="nav-item"
-                aria-label="Finish setting up your inbox"
-                disabled={preview}
-                onClick={() => navigate("setup")}
-              >
-                <Check size={17} />
-                <span>Finish setting up your inbox</span>
-              </Button>
-            </Tooltip>
-          )}
           <Tooltip content="Workspace settings" side="right">
             <Button
               variant="ghost"

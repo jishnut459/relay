@@ -13,7 +13,10 @@ async function openSetup(page: Page) {
   if (await headerExpand.isVisible()) await headerExpand.click();
   else if (await sidebarExpand.isVisible()) await sidebarExpand.click();
   await page
-    .getByRole("button", { name: "Finish setting up your inbox", exact: true })
+    .getByRole("button", { name: "Workspace settings", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Start guided setup", exact: true })
     .click();
   await expect(page.getByRole("region", { name: "Inbox setup" })).toBeVisible();
 }
