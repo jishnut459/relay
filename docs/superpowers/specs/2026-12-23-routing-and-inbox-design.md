@@ -36,7 +36,8 @@ that checks every waiting chat. Builder's choice. The behaviour below must hold.
 - A reply to the customer stops the timer. A private note or automatic message
   does not.
 - A manual assignment stops the timer. The customer's next unanswered message
-  starts it again.
+  starts it again. A chat someone unassigns by hand stays unassigned until the
+  customer writes again.
 - Rotation stops when the 24-hour reply window closes, because a free reply is no
   longer possible. (My call.)
 - Closed chats never rotate.
@@ -48,11 +49,9 @@ that checks every waiting chat. Builder's choice. The behaviour below must hold.
 - A team with no working hours set counts as always open, as today.
 - Teams where the owner saved routing settings are not changed.
 
-## To confirm
-- Owners and admins: today they are excluded from routing, so a business with no
-  agents would get no assignments.
-- Whether the new default also applies to existing teams that never saved
-  settings.
+## Confirmed
+- Owners and admins receive chats only when the team has no agents.
+- The new default applies to existing workspaces that never saved settings.
 
 ## Team Inbox
 - Remove the side column, including the Channel block.
@@ -63,6 +62,6 @@ that checks every waiting chat. Builder's choice. The behaviour below must hold.
 - Chats waiting for our reply show how long they have waited.
 
 ## Constraints and testing
-Tenant isolation as today. Go tests that need Postgres, and the browser tests,
-cannot run on this machine (no virtualization). They run in CI on a draft pull
-request, then the behaviour is checked on staging.
+Tenant isolation as today. No schema migration. Go tests run against a local
+PostgreSQL and the browser tests against a local API, frontend and mail stand-in;
+CI repeats both with the Compose stack, then the behaviour is checked on staging.

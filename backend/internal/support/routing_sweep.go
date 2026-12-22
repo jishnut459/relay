@@ -57,6 +57,15 @@ LEFT JOIN LATERAL (
 	ORDER BY e.id DESC LIMIT 1
 ) a ON true
 WHERE c.status='open' AND c.last_inbound > $1::timestamptz - interval '24 hours'
+	-- A person who took the chat off someone keeps it unassigned until the
+	-- customer writes again. Losing access or membership does not count.
+	AND NOT (c.assigned_to IS NULL AND EXISTS(
+		SELECT 1 FROM (SELECT e.kind, e.actor_id, e.agent_id, e.happened_at FROM agent_report_events e
+			WHERE e.workspace_id=c.workspace_id AND e.conversation_id=c.id AND e.kind IN ('assigned','unassigned')
+			ORDER BY e.id DESC LIMIT 1) latest
+		WHERE latest.kind='unassigned' AND latest.actor_id IS NOT NULL AND latest.happened_at>=last.created_at
+			AND EXISTS(SELECT 1 FROM workspace_members w WHERE w.workspace_id=c.workspace_id AND w.user_id=latest.agent_id)
+			AND can_access_conversation(c.workspace_id,latest.agent_id,c.id)))
 	AND ($2='' OR c.id=nullif($2,'')::uuid)
 ORDER BY first.created_at, c.id`
 

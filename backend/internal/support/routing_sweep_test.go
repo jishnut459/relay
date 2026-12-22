@@ -144,9 +144,20 @@ func TestRoutingDefaultsAndSweep(t *testing.T) {
 	sweep(61 * time.Minute)
 	assigned("after manual", chat, other(picked))
 
+	// Taking a chat off someone by hand holds it until the customer writes again.
+	owner.request("PATCH", base+"/conversations/"+chat, map[string]string{"assigned_to": ""}, 204)
+	sweep(2 * time.Minute)
+	assigned("manual unassign hold", chat, "")
+	receive("9302", "after-unassign")
+	sweep(2 * time.Minute)
+	if assignee(chat) == "" {
+		t.Fatal("a new customer message should end the hold")
+	}
+
 	// No free reply is possible after 24 hours, so rotation stops.
+	last := assignee(chat)
 	sweep(25 * time.Hour)
-	assigned("window closed", chat, other(picked))
+	assigned("window closed", chat, last)
 	closeAll()
 
 	// Unassigned chats are handed out oldest first once someone is available.

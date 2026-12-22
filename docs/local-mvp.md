@@ -368,16 +368,19 @@ and [chat visibility guide](https://support.wati.io/en/articles/11865694-how-to-
 
 ## Automatic inbound routing
 
-Workspace owners and admins can open **Workspace settings → User Management → Teams → Routing**. Pick the policy for the team that already owns a conversation, or use the default team's policy for chats with no team. Existing teams start with **Disabled**. Manual assignment and the inbox **Auto assign** button still work in every mode.
+Workspace owners and admins can open **Workspace settings → User Management → Teams → Routing**. Pick the policy for the team that already owns a conversation, or use the default team's policy for chats with no team. A team that never saved settings uses **Round robin** with a one-hour timeout; saved settings are not changed. Guided setup asks for the default team's working hours, prefilled Monday to Saturday, 9:00 to 18:00. Manual assignment and the inbox **Auto assign** button still work in every mode.
 
 - **Team queue** keeps inbound chats unassigned in the team. **Round robin** uses teammate UUID order and remembers its position. **Least open chats** counts open assignments across the workspace and breaks ties by teammate UUID.
-- Individual routing requires membership in the selected team and workspace. **Include owners and admins** admits those roles if they belong to the team. **Skip away teammates** starts enabled. A capacity of zero is unlimited.
+- Individual routing requires membership in the selected team and workspace. **Include owners and admins** admits those roles if they belong to the team; a team with no agents uses them anyway. **Skip away teammates** starts enabled. A capacity of zero is unlimited.
 - Working hours use the workspace timezone, with UTC as fallback. The start is inclusive and the end is exclusive. Split overnight intervals at midnight. Leaving the schedule unrestricted allows routing at any hour. A restricted schedule with no hours queues every chat.
 - A new inbound message triggers routing on a new chat or when reopening a closed one. You can retain the previous assignee if they still qualify. An optional no-agent reply is sent once per open cycle when routing is outside working hours or no eligible teammate has capacity. The reply follows the existing free-form WhatsApp messaging window.
-- A round-robin timeout gives each currently eligible teammate one turn per cycle before returning the chat to the queue. A saved human reply, manual assignment, team change, or close ends the sequence. At execution, a timer uses the current policy. If timed round robin has been turned off, that timer ends the sequence and keeps the current assignment.
+- A sweep runs every minute. A customer message left unanswered for the timeout passes to the next eligible teammate, for first replies and follow-ups, in repeating rounds. With nobody else eligible the chat stays where it is. Time outside working hours does not count. A private note or the automatic message is not a reply.
+- The sweep also hands out unassigned waiting chats, oldest first, to the previous agent if eligible and otherwise the least busy.
+- A manual assignment or unassignment holds until the customer writes again. Closed chats, and chats whose 24-hour reply window has closed, are not moved.
+- The inbox opens on **Mine**. The same menu shows **Unassigned** and **Everyone**, a notice counts open unassigned chats, and waiting chats show how long the customer has waited.
 
 ### Migration and rollback
 
 Migration `000116_inbound_routing` adds per-team settings and rotation cursors, per-conversation timeout state, and an index for open assignment counts. Apply it before starting the updated API and worker. It requires no new service or environment variable.
 
-To roll back, stop the API and any separate worker that runs River jobs. With the workers stopped, remove pending routing timers using `DELETE FROM river_job WHERE kind = 'support_routing_timeout';`. Run the migration tool with `down 1` when schema version 116 is current, then restart the prior API and worker. This removes routing settings, cursors, attempts, and the new index. Existing conversations, assignments, messages, audit history, and already-queued sends are preserved.
+To roll back, stop the API and any separate worker that runs River jobs. With the workers stopped, remove pending routing jobs using `DELETE FROM river_job WHERE kind IN ('support_routing_timeout','support_routing_sweep');`. Run the migration tool with `down 1` when schema version 116 is current, then restart the prior API and worker. This removes routing settings, cursors, attempts, and the new index. Existing conversations, assignments, messages, audit history, and already-queued sends are preserved.
