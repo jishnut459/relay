@@ -428,6 +428,10 @@ test("order update template values preview and delivery", async ({ page }) => {
     .getByRole("button", { name: "Workspace settings", exact: true })
     .click();
   await page
+    .getByRole("navigation", { name: "Settings sections" })
+    .getByRole("button", { name: "WhatsApp", exact: true })
+    .click();
+  await page
     .getByRole("button", { name: "Connect simulated WhatsApp" })
     .click();
   await expect(page.getByText("Your simulated number is ready")).toBeVisible();
