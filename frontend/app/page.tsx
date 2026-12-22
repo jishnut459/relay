@@ -255,7 +255,13 @@ export default function Home() {
         <div
           className={`workspace-content ${view === "inbox" && workspace ? "inbox-page" : ""}`}
         >
-          {((view !== "inbox" && view !== "reports" && view !== "setup") ||
+          {((view !== "inbox" &&
+            view !== "reports" &&
+            view !== "setup" &&
+            !(
+              (view === "quick-replies" || view === "templates") &&
+              workspace?.role !== "agent"
+            )) ||
             !workspace) && (
             <div className="page-heading">
               <div>
