@@ -19,6 +19,10 @@ import (
 )
 
 type Template struct {
+	// HeaderFormat is IMAGE, VIDEO or DOCUMENT for a file header.
+	HeaderFormat    string `json:"header_format,omitempty"`
+	SampleMedia     string `json:"sample_media_id,omitempty"`
+	headerMedia     string
 	Name            string           `json:"name"`
 	Language        string           `json:"language"`
 	Header          string           `json:"header"`
@@ -193,6 +197,14 @@ func (t Template) payload(values []string, extra map[string]string) map[string]a
 		return p
 	}
 	components := []map[string]any{}
+	if t.HeaderFormat != "" && t.headerMedia != "" {
+		kind := strings.ToLower(t.HeaderFormat)
+		file := map[string]string{"id": t.headerMedia}
+		if kind == "document" {
+			file["filename"] = "document.pdf"
+		}
+		components = append(components, map[string]any{"type": "header", "parameters": []map[string]any{{"type": kind, kind: file}}})
+	}
 	if t.HeaderParameter != "" {
 		components = append(components, map[string]any{"type": "header", "parameters": []map[string]string{text(extra["header"], t.HeaderParameter)}})
 	}
@@ -273,6 +285,7 @@ type metaButton struct {
 }
 
 type templateComponentExample struct {
+	HeaderHandle     []string          `json:"header_handle,omitempty"`
 	Named            []templateExample `json:"body_text_named_params,omitempty"`
 	Positional       json.RawMessage   `json:"body_text,omitempty"`
 	HeaderNamed      []templateExample `json:"header_text_named_params,omitempty"`
@@ -307,9 +320,14 @@ func (m metaTemplate) definition(a templateAccount) (Template, string) {
 			t.Footer = c.Text
 			footers++
 		case "HEADER":
-			t.Header = c.Text
 			headers++
-			if !strings.EqualFold(c.Format, "TEXT") || c.Text == "" {
+			format := strings.ToUpper(c.Format)
+			if _, media := templateMedia[format]; media {
+				t.HeaderFormat = format
+				continue
+			}
+			t.Header = c.Text
+			if format != "TEXT" || c.Text == "" {
 				reason = unsupported
 			}
 		case "BUTTONS":
@@ -345,6 +363,9 @@ func (m metaTemplate) definition(a templateAccount) (Template, string) {
 			for _, b := range t.Buttons {
 				parts = append(parts, b.Type, b.Text, b.URL, b.Phone)
 			}
+		}
+		if t.HeaderFormat != "" {
+			parts = append(parts, "media-header", t.HeaderFormat)
 		}
 		encoded, _ := json.Marshal(parts)
 		hash := sha256.Sum256(encoded)
@@ -514,6 +535,9 @@ func (s *Server) templates(w http.ResponseWriter, r *http.Request, a actor) {
 	templates, err := s.approvedTemplates(r.Context(), a.Workspace, account)
 	if err != nil {
 		problem(w, 503, templateCatalogError(err))
+		return
+	}
+	if fail(w, s.setTemplateSamples(r.Context(), a.Workspace, templates)) {
 		return
 	}
 	respond(w, 200, templates)

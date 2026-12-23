@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"mime/multipart"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -593,10 +592,7 @@ func (s *Server) fakeInbound(w http.ResponseWriter, r *http.Request, a actor) {
 			problem(w, 400, "Simulated attachment not found")
 			return
 		}
-		kind := "image"
-		if ct == "application/pdf" {
-			kind = "document"
-		}
+		kind := mediaKind(ct)
 		message["type"], message[kind] = kind, mediaSource{ID: in.MediaID, MIME: ct, Caption: in.Body}
 	}
 	v := map[string]any{"metadata": map[string]string{"phone_number_id": phone}, "contacts": []any{map[string]any{"profile": map[string]string{"name": in.Name}}}, "messages": []any{message}}
@@ -620,6 +616,16 @@ func (e providerError) permissions() bool {
 	return e.status == 401 || e.status == 403 || e.code == 10 || e.code == 190 || e.code >= 200 && e.code <= 299
 }
 func (s *Server) graph(ctx context.Context, method, path, token string, body []byte, ct string, out any) error {
+	headers := map[string]string{}
+	if token != "" {
+		headers["Authorization"] = "Bearer " + token
+	}
+	if ct != "" {
+		headers["Content-Type"] = ct
+	}
+	return s.graphRequest(ctx, method, path, headers, body, out)
+}
+func (s *Server) graphRequest(ctx context.Context, method, path string, headers map[string]string, body []byte, out any) error {
 	if s.Local {
 		return sendPolicyError("Meta requests are disabled in local simulation mode")
 	}
@@ -630,11 +636,9 @@ func (s *Server) graph(ctx context.Context, method, path, token string, body []b
 	if e != nil {
 		return e
 	}
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	if ct != "" {
-		req.Header.Set("Content-Type", ct)
+	for name, value := range headers {
+		// Set directly: Meta's upload headers are case sensitive in places.
+		req.Header.Set(name, value)
 	}
 	client := s.HTTPClient
 	if client == nil {
@@ -689,6 +693,9 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 		} else {
 			account := templateAccount{Mode: mode, WABA: waba, Phone: phoneID, Secret: secret}
 			definition, values, extra, e = s.validateQueuedTemplate(ctx, j.Args.Workspace, account, template, language, version, body, valuesJSON, extraJSON)
+			if e == nil && (definition.HeaderFormat != "") != (mediaID != nil) {
+				e = templateChanged
+			}
 		}
 	}
 	if e != nil {
@@ -731,26 +738,16 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 				var ct string
 				var data []byte
 				e = s.Pool.QueryRow(ctx, `SELECT content_type,data FROM media WHERE workspace_id=$1 AND id=$2`, j.Args.Workspace, *mediaID).Scan(&ct, &data)
+				var uploaded string
 				if e == nil {
-					var buf bytes.Buffer
-					mw := multipart.NewWriter(&buf)
-					_ = mw.WriteField("messaging_product", "whatsapp")
-					_ = mw.WriteField("type", ct)
-					part, err := mw.CreateFormFile("file", "attachment"+map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "application/pdf": ".pdf"}[ct])
-					if err != nil {
-						return err
-					}
-					_, _ = part.Write(data)
-					_ = mw.Close()
-					var uploaded struct {
-						ID string `json:"id"`
-					}
-					e = s.graph(ctx, "POST", phoneID+"/media", string(token), buf.Bytes(), mw.FormDataContentType(), &uploaded)
-					kind := "image"
-					if ct == "application/pdf" {
-						kind = "document"
-					}
-					payload = map[string]any{"messaging_product": "whatsapp", "to": recipient, "type": kind, kind: map[string]string{"id": uploaded.ID, "caption": body}}
+					uploaded, e = s.uploadPhoneMedia(ctx, phoneID, string(token), ct, data)
+				}
+				if e == nil && template != "" {
+					definition.headerMedia = uploaded
+					payload["template"] = definition.payload(values, extra)
+				} else if e == nil {
+					kind := mediaKind(ct)
+					payload = map[string]any{"messaging_product": "whatsapp", "to": recipient, "type": kind, kind: map[string]string{"id": uploaded, "caption": body}}
 				}
 			}
 			if e == nil {

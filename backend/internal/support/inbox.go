@@ -322,13 +322,23 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 	}
 	if in.MediaID != "" {
 		var allowed bool
-		err := s.Pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM media WHERE workspace_id=$1 AND id=$2 AND (uploaded_by=$3 OR EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$3 AND role IN ('owner','admin')) OR EXISTS(SELECT 1 FROM quick_replies WHERE workspace_id=$1 AND media_id=$2) OR EXISTS(SELECT 1 FROM messages WHERE workspace_id=$1 AND media_id=$2 AND can_access_conversation($1,$3,conversation_id))))`, a.Workspace, in.MediaID, a.ID).Scan(&allowed)
+		err := s.Pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM media WHERE workspace_id=$1 AND id=$2 AND (uploaded_by=$3 OR EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$3 AND role IN ('owner','admin')) OR EXISTS(SELECT 1 FROM quick_replies WHERE workspace_id=$1 AND media_id=$2) OR EXISTS(SELECT 1 FROM whatsapp_template_drafts WHERE workspace_id=$1 AND definition->>'header_media_id'=$2::uuid::text) OR EXISTS(SELECT 1 FROM messages WHERE workspace_id=$1 AND media_id=$2 AND can_access_conversation($1,$3,conversation_id))))`, a.Workspace, in.MediaID, a.ID).Scan(&allowed)
 		if fail(w, err) {
 			return
 		}
 		if !allowed {
 			problem(w, 400, "Attachment is not accessible")
 			return
+		}
+		if in.Template == "" {
+			video, err := mediaFits(r.Context(), s.Pool, a.Workspace, in.MediaID, "VIDEO")
+			if fail(w, err) {
+				return
+			}
+			if video {
+				problem(w, 400, "Video can only be sent as a template header")
+				return
+			}
 		}
 	}
 	var priorID, priorConversation string
@@ -363,7 +373,7 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 		savedValues = []string{}
 	}
 	if in.Template != "" {
-		if in.Note || in.MediaID != "" {
+		if in.Note {
 			problem(w, 400, "Templates cannot include notes or attachments")
 			return
 		}
@@ -396,6 +406,20 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 					return
 				}
 				version = t.Version
+				if t.HeaderFormat == "" && in.MediaID != "" {
+					problem(w, 400, "Templates cannot include notes or attachments")
+					return
+				}
+				if t.HeaderFormat != "" {
+					fits, err := mediaFits(r.Context(), s.Pool, a.Workspace, in.MediaID, t.HeaderFormat)
+					if fail(w, err) {
+						return
+					}
+					if !fits {
+						problem(w, 400, "Attach the file for this template's header. "+wrongHeaderFile)
+						return
+					}
+				}
 				if t.Format == named {
 					savedValues = in.NamedValues
 				}
@@ -524,15 +548,21 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request, a actor) {
 	s.list(w, r, `SELECT jsonb_build_object('id',id,'action',action,'user_id',user_id,'created_at',created_at) FROM audit WHERE workspace_id=$1 AND conversation_id=$2 AND (NOT $3 OR action LIKE 'assignment %' OR action ~ '^conversation .*"status":"(open|closed)"') ORDER BY id DESC LIMIT 100`, a.Workspace, r.PathValue("conversation"), activity == "true")
 }
 func (s *Server) upload(w http.ResponseWriter, r *http.Request, a actor) {
-	r.Body = http.MaxBytesReader(w, r.Body, 5<<20)
+	const limit, videoLimit = 5 << 20, 16 << 20
+	const tooLarge = "Upload must be 1 byte–5 MiB, or 16 MiB for MP4 video"
+	r.Body = http.MaxBytesReader(w, r.Body, videoLimit)
 	data, e := io.ReadAll(r.Body)
 	if e != nil || len(data) == 0 {
-		problem(w, 400, "Upload must be 1 byte–5 MiB")
+		problem(w, 400, tooLarge)
 		return
 	}
 	ct := http.DetectContentType(data)
-	if ct != "image/png" && ct != "image/jpeg" && ct != "application/pdf" {
-		problem(w, 415, "Upload PNG, JPEG or PDF")
+	if ct != "image/png" && ct != "image/jpeg" && ct != "application/pdf" && ct != "video/mp4" {
+		problem(w, 415, "Upload PNG, JPEG, PDF or MP4")
+		return
+	}
+	if ct != "video/mp4" && len(data) > limit {
+		problem(w, 400, tooLarge)
 		return
 	}
 	var id string
@@ -549,7 +579,7 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request, a actor) {
 	}
 	var ct string
 	var data []byte
-	if e := s.Pool.QueryRow(r.Context(), `SELECT content_type,data FROM media WHERE workspace_id=$1 AND id=$2 AND (uploaded_by=$3 OR EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$3 AND role IN ('owner','admin')) OR EXISTS(SELECT 1 FROM quick_replies WHERE workspace_id=$1 AND media_id=$2) OR EXISTS(SELECT 1 FROM messages WHERE workspace_id=$1 AND media_id=$2 AND can_access_conversation($1,$3,conversation_id)))`, a.Workspace, id, a.ID).Scan(&ct, &data); e != nil {
+	if e := s.Pool.QueryRow(r.Context(), `SELECT content_type,data FROM media WHERE workspace_id=$1 AND id=$2 AND (uploaded_by=$3 OR EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$3 AND role IN ('owner','admin')) OR EXISTS(SELECT 1 FROM quick_replies WHERE workspace_id=$1 AND media_id=$2) OR EXISTS(SELECT 1 FROM whatsapp_template_drafts WHERE workspace_id=$1 AND definition->>'header_media_id'=$2::uuid::text) OR EXISTS(SELECT 1 FROM messages WHERE workspace_id=$1 AND media_id=$2 AND can_access_conversation($1,$3,conversation_id)))`, a.Workspace, id, a.ID).Scan(&ct, &data); e != nil {
 		problem(w, 404, "Media not found")
 		return
 	}

@@ -18,15 +18,18 @@ import (
 )
 
 type templateDraft struct {
-	Name     string            `json:"name"`
-	Language string            `json:"language"`
-	Category string            `json:"category"`
-	Header   string            `json:"header"`
-	Body     string            `json:"body"`
-	Footer   string            `json:"footer"`
-	Buttons  []templateButton  `json:"buttons"`
-	Format   string            `json:"parameter_format"`
-	Examples map[string]string `json:"examples"` // header samples use "header:<name>"
+	Name     string `json:"name"`
+	Language string `json:"language"`
+	Category string `json:"category"`
+	Header   string `json:"header"`
+	// A media header has a format and a sample file instead of header text.
+	HeaderFormat string            `json:"header_format,omitempty"`
+	HeaderMedia  string            `json:"header_media_id,omitempty"`
+	Body         string            `json:"body"`
+	Footer       string            `json:"footer"`
+	Buttons      []templateButton  `json:"buttons"`
+	Format       string            `json:"parameter_format"`
+	Examples     map[string]string `json:"examples"` // header samples use "header:<name>"
 }
 
 func (d *templateDraft) normalize() bool {
@@ -34,6 +37,16 @@ func (d *templateDraft) normalize() bool {
 	d.Language = strings.TrimSpace(d.Language)
 	d.Header = strings.TrimSpace(d.Header)
 	d.Format = strings.ToUpper(d.Format)
+	d.HeaderFormat = strings.ToUpper(strings.TrimSpace(d.HeaderFormat))
+	if d.HeaderFormat == "TEXT" {
+		d.HeaderFormat = ""
+	}
+	if _, media := templateMedia[d.HeaderFormat]; !media {
+		d.HeaderMedia = ""
+		if d.HeaderFormat != "" {
+			return false
+		}
+	}
 	d.Category = strings.ToUpper(strings.TrimSpace(d.Category))
 	// Drafts saved before categories existed were Utility.
 	if d.Category == "" {
@@ -111,6 +124,15 @@ func (d templateDraft) validate() string {
 }
 
 func (d templateDraft) validateHeader() string {
+	if d.HeaderFormat != "" {
+		if d.Header != "" {
+			return "A header is either text or a file."
+		}
+		if d.HeaderMedia == "" {
+			return "Upload a sample file for the header."
+		}
+		return ""
+	}
 	if utf8.RuneCountInString(d.Header) > 60 || strings.ContainsAny(d.Header, "\r\n\t") {
 		return "Use a header of up to 60 characters on one line."
 	}
@@ -229,6 +251,9 @@ func (d templateDraft) components() []templateComponent {
 		}
 	}
 	components := []templateComponent{}
+	if d.HeaderFormat != "" {
+		components = append(components, templateComponent{Type: "HEADER", Format: d.HeaderFormat})
+	}
 	if d.Header != "" {
 		header := templateComponent{Type: "HEADER", Format: "TEXT", Text: d.Header}
 		headerFields, _ := templateFields(d.Header, d.Format)
@@ -258,7 +283,7 @@ func (d templateDraft) components() []templateComponent {
 }
 
 func draftFromMeta(m metaTemplate, t Template) templateDraft {
-	d := templateDraft{Name: t.Name, Language: t.Language, Category: t.Category, Header: t.Header, Body: t.Body,
+	d := templateDraft{Name: t.Name, Language: t.Language, Category: t.Category, Header: t.Header, HeaderFormat: t.HeaderFormat, Body: t.Body,
 		Footer: t.Footer, Buttons: t.Buttons, Format: t.Format, Examples: map[string]string{}}
 	for _, c := range m.Components {
 		if strings.ToUpper(c.Type) == "HEADER" && c.Example != nil {
@@ -393,6 +418,16 @@ func (s *Server) saveTemplateDraft(w http.ResponseWriter, r *http.Request, actor
 		return
 	}
 	defer tx.Rollback(ctx)
+	if in.HeaderMedia != "" {
+		fits, err := mediaFits(ctx, tx, actor.Workspace, in.HeaderMedia, in.HeaderFormat)
+		if fail(w, err) {
+			return
+		}
+		if !fits {
+			problem(w, 400, wrongHeaderFile)
+			return
+		}
+	}
 	out := templateDraftRecord{Draft: in.templateDraft}
 	code := http.StatusCreated
 	var err error
@@ -447,6 +482,8 @@ type templateLibrary struct {
 	Connected    bool                   `json:"connected"`
 	Simulated    bool                   `json:"simulated"`
 	CatalogError string                 `json:"catalog_error,omitempty"`
+	// MediaHeaders is false when samples cannot be uploaded to Meta.
+	MediaHeaders bool `json:"media_headers"`
 }
 
 // rejectionReason drops Meta's "NONE" placeholder, which means not rejected.
@@ -494,6 +531,7 @@ func (s *Server) templateLibrary(w http.ResponseWriter, r *http.Request, actor a
 	ctx := r.Context()
 	a, err := readTemplateAccount(ctx, s.Pool, actor.Workspace, false)
 	out := templateLibrary{Entries: []templateLibraryEntry{}, Connected: err == nil, Simulated: a.Mode == "fake"}
+	out.MediaHeaders = s.MetaAppID != "" || (s.Local && a.Mode == "fake")
 	var catalog []metaTemplate
 	if err == nil {
 		catalog, err = s.templateCatalog(ctx, actor.Workspace, a)
@@ -537,7 +575,8 @@ func (s *Server) templateLibrary(w http.ResponseWriter, r *http.Request, actor a
 		item := templateLibraryEntry{
 			Template: Template{Name: d.Draft.Name, Language: d.Draft.Language, Header: d.Draft.Header, Body: d.Draft.Body,
 				Footer: d.Draft.Footer, Buttons: d.Draft.Buttons, Parameters: fields, Category: d.Draft.Category,
-				Format: d.Draft.Format, Simulated: a.Mode == "fake"},
+				Format: d.Draft.Format, Simulated: a.Mode == "fake",
+				HeaderFormat: d.Draft.HeaderFormat, SampleMedia: d.Draft.HeaderMedia},
 			ID: d.ID, DraftID: d.ID, Revision: d.Revision, Status: "DRAFT", Editable: !x.active(), Examples: d.Draft.Examples,
 		}
 		if x.State == "failed" && d.Draft.Name == x.Definition.Name && d.Draft.Language == x.Definition.Language {
@@ -573,6 +612,7 @@ func (s *Server) templateLibrary(w http.ResponseWriter, r *http.Request, actor a
 						}
 					}
 					item = match.libraryEntry(a)
+					item.SampleMedia = x.Definition.HeaderMedia
 					item.ID, item.DraftID, item.Revision = d.ID, d.ID, d.Revision
 					// Retain reviewer examples from the submitted draft when Meta
 					// omits them for the same body definition.
@@ -664,6 +704,33 @@ func (s *Server) submitTemplateDraft(w http.ResponseWriter, r *http.Request, act
 		return
 	}
 
+	// The sample goes first, so a failed upload leaves only the draft.
+	var sample string
+	if d.Draft.HeaderFormat != "" {
+		fits, err := mediaFits(ctx, s.Pool, actor.Workspace, d.Draft.HeaderMedia, d.Draft.HeaderFormat)
+		if fail(w, err) {
+			return
+		}
+		if !fits {
+			problem(w, 400, wrongHeaderFile)
+			return
+		}
+		if !(s.Local && a.Mode == "fake") {
+			if s.MetaAppID == "" {
+				problem(w, 409, "Media headers need the Meta app ID to be configured.")
+				return
+			}
+			token, err := s.unseal(a.Secret)
+			if fail(w, err) {
+				return
+			}
+			if sample, err = s.uploadTemplateSample(ctx, actor.Workspace, d.Draft.HeaderMedia, string(token)); err != nil {
+				problem(w, 503, "Could not send the sample file to Meta. Try again.")
+				return
+			}
+		}
+	}
+
 	// Persist intent before contacting Meta. The POST deadline is shorter than
 	// the database retry delay, including when the process stops after commit.
 	post, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -705,7 +772,7 @@ func (s *Server) submitTemplateDraft(w http.ResponseWriter, r *http.Request, act
 		return
 	}
 
-	m, err := s.createMetaTemplate(post, a, attempt, d.Draft)
+	m, err := s.createMetaTemplate(post, a, attempt, d.Draft, sample)
 	save, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer stop()
 	if err == nil {
@@ -737,7 +804,7 @@ func (d templateDraft) hasVariables() bool {
 	return templateVariable.MatchString(d.Header) || templateVariable.MatchString(d.Body)
 }
 
-func (s *Server) createMetaTemplate(ctx context.Context, a templateAccount, attempt string, d templateDraft) (metaTemplate, error) {
+func (s *Server) createMetaTemplate(ctx context.Context, a templateAccount, attempt string, d templateDraft, sample string) (metaTemplate, error) {
 	if s.Local && a.Mode == "fake" {
 		m := metaTemplate{ID: "simulated-" + attempt, Category: d.Category, Status: "APPROVED"}
 		if strings.HasPrefix(d.Name, "simulate_rejection_") {
@@ -750,7 +817,11 @@ func (s *Server) createMetaTemplate(ctx context.Context, a templateAccount, atte
 	if err != nil {
 		return out, err
 	}
-	data := map[string]any{"name": d.Name, "language": d.Language, "category": d.Category, "components": d.components()}
+	components := d.components()
+	if sample != "" {
+		components[0].Example = &templateComponentExample{HeaderHandle: []string{sample}}
+	}
+	data := map[string]any{"name": d.Name, "language": d.Language, "category": d.Category, "components": components}
 	if d.hasVariables() {
 		data["parameter_format"] = d.Format
 	}
