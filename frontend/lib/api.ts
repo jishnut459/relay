@@ -120,11 +120,32 @@ export type Message = {
   simulated_template?: boolean;
   created_at: string;
 };
+export type TemplateButton = {
+  type: "QUICK_REPLY" | "URL" | "PHONE_NUMBER" | "COPY_CODE";
+  text?: string;
+  url?: string;
+  phone_number?: string;
+  example?: string;
+};
+export type Definition = {
+  name: string;
+  language: string;
+  category: "UTILITY" | "MARKETING";
+  header: string;
+  body: string;
+  footer: string;
+  buttons: TemplateButton[];
+  parameter_format: "NAMED" | "POSITIONAL";
+  examples: Record<string, string>;
+};
 export type Template = {
   name: string;
   language: string;
+  header: string;
+  header_parameter: string;
   body: string;
   footer: string;
+  buttons: TemplateButton[];
   parameters: string[];
   parameter_format: "NAMED" | "POSITIONAL";
   category: string;
