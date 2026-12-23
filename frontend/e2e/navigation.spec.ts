@@ -146,7 +146,7 @@ test("business navigation stays on the left on desktop and mobile", async ({
       ).toHaveAttribute("aria-current", "page");
       await expect(
         page.getByRole("heading", {
-          name: label === "Automations" ? "Quick replies" : label,
+          name: label === "Automations" ? "WhatsApp templates" : label,
           exact: true,
           level: 1,
         }),

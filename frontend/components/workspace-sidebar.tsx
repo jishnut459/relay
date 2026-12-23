@@ -97,7 +97,7 @@ export function WorkspaceSidebar({
                     onClick={() =>
                       navigate(
                         automation && canManageWorkspace
-                          ? "quick-replies"
+                          ? "templates"
                           : (id as string),
                       )
                     }

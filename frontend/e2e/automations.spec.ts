@@ -59,6 +59,10 @@ async function open(page: Page) {
       .click();
   await button.click();
 }
+async function openReplies(page: Page) {
+  await open(page);
+  await page.getByRole("tab", { name: "Quick replies" }).click();
+}
 const heading = (page: Page, name: string) =>
   page.getByRole("heading", { name, exact: true, level: 1 });
 
@@ -67,19 +71,17 @@ test("owner reaches both pages with the sidebar expanded, collapsed and on mobil
 }) => {
   await setup(page);
   await open(page);
-  await expect(heading(page, "Quick replies")).toBeVisible();
+  await expect(heading(page, "WhatsApp templates")).toBeVisible();
   await expect(
     nav(page).getByRole("button", { name: "Templates", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("tab", { name: "Templates" }).click();
-  await expect(heading(page, "WhatsApp templates")).toBeVisible();
+  await expect(page.getByRole("tab").first()).toHaveText("Templates");
   await expect(page.getByText("Automatic sending is coming soon")).toHaveCount(
     0,
   );
   await page.setViewportSize({ width: 320, height: 700 });
   await page.reload();
   await open(page);
-  await page.getByRole("tab", { name: "Templates" }).click();
   await expect(heading(page, "WhatsApp templates")).toBeVisible();
   await page.getByRole("tab", { name: "Quick replies" }).click();
   await expect(heading(page, "Quick replies")).toBeVisible();
@@ -106,7 +108,7 @@ test("owner manages quick replies on the page, including failures", async ({
         : r.continue(),
     );
   await fail("GET");
-  await open(page);
+  await openReplies(page);
   await expect(
     page.getByRole("button", { name: "Retry loading" }),
   ).toBeVisible();
@@ -146,7 +148,7 @@ test("a second workspace never shows the first workspace's replies", async ({
     data: { name: "only_here", body: "First workspace", media_id: "" },
   });
   expect(res.ok()).toBeTruthy();
-  await open(page);
+  await openReplies(page);
   await expect(page.getByText("only_here", { exact: true })).toBeVisible();
   await page.request.post("/api/v1/workspaces", {
     headers: { Origin: origin(), "X-CSRF": "1" },
@@ -158,7 +160,7 @@ test("a second workspace never shows the first workspace's replies", async ({
     .click();
   await page.getByRole("combobox", { name: "Switch workspace" }).click();
   await page.getByRole("option", { name: "Second shop" }).click();
-  await open(page);
+  await openReplies(page);
   await expect(page.getByText("No quick responses yet")).toBeVisible();
   await expect(page.getByText("only_here")).toHaveCount(0);
 });

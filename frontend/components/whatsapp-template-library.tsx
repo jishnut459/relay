@@ -114,7 +114,7 @@ export function WhatsAppTemplateLibrary({
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
-  const [language, setLanguage] = useState("");
+  const [category, setCategory] = useState("");
   const [status, setStatus] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [retrying, setRetrying] = useState("");
@@ -149,15 +149,21 @@ export function WhatsAppTemplateLibrary({
   const matches = entries.filter(
     (entry) =>
       templateMatches(entry, search) &&
-      (!language || entry.language === language) &&
+      (!category || entry.category === category) &&
       (!status || entry.status === status),
   );
   const statusOptions = [...new Set(entries.map((entry) => entry.status))]
     .filter(Boolean)
     .sort();
-  const languageOptions = [...new Set(entries.map((entry) => entry.language))]
-    .filter(Boolean)
-    .sort();
+  // Meta's three types, plus any other the provider reports.
+  const categoryOptions = [
+    ...new Set([
+      "UTILITY",
+      "MARKETING",
+      "AUTHENTICATION",
+      ...entries.map((entry) => entry.category),
+    ]),
+  ].filter(Boolean);
 
   function openDraft(entry: LibraryEntry) {
     if (entry.editable && entry.draft_id && entry.revision) {
@@ -290,14 +296,14 @@ export function WhatsAppTemplateLibrary({
             onChange={(e) => setSearch(e.target.value)}
           />
           <Select
-            aria-label="Filter templates by language"
-            value={language}
-            onValueChange={setLanguage}
+            aria-label="Filter templates by type"
+            value={category}
+            onValueChange={setCategory}
           >
-            <SelectItem value="">All languages</SelectItem>
-            {languageOptions.map((item) => (
+            <SelectItem value="">All types</SelectItem>
+            {categoryOptions.map((item) => (
               <SelectItem key={item} value={item}>
-                {languageLabel(item)}
+                {statusLabel(item!)}
               </SelectItem>
             ))}
           </Select>
@@ -465,7 +471,7 @@ export function WhatsAppTemplateLibrary({
                 setDraft(null);
                 setNotice(message);
                 setSearch("");
-                setLanguage("");
+                setCategory("");
                 setStatus("");
               }
               refresh();
