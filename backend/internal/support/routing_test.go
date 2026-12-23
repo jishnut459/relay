@@ -146,7 +146,7 @@ func TestInboundRouting(t *testing.T) {
 	}
 
 	for _, client := range []*testClient{agent, second} {
-		client.request("PATCH", base+"/availability", map[string]bool{"available": false}, 204)
+		client.request("PATCH", base+"/availability", offlineForAWhile(), 204)
 	}
 	away := receive("9105", "away")
 	assigned(away, "")
@@ -157,7 +157,7 @@ func TestInboundRouting(t *testing.T) {
 	receive("9105", "away-reopen")
 	fallbacks(away, 2)
 	policy.IncludeAdmins = true
-	owner.request("PATCH", base+"/availability", map[string]bool{"available": false}, 204)
+	owner.request("PATCH", base+"/availability", offlineForAWhile(), 204)
 	owner.request("PUT", path, policy, 200)
 	assigned(receive("9107", "admin-eligible"), adminID)
 	execRouting(t, s, `UPDATE workspace_members SET offline_until='infinity' WHERE workspace_id=$1 AND user_id=$2`, wid, adminID)

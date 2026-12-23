@@ -340,7 +340,8 @@ Moving a chat to a different team clears its assignee unless another eligible
 agent is supplied.
 
 Each person can **Go offline** from the account menu, until their next shift or
-until a chosen date and time. New chats skip anyone who is offline or outside
+until a chosen date and time. Someone without shifts (always available) must
+choose a date and time; the API rejects the request otherwise. New chats skip anyone who is offline or outside
 their working hours; their open chats stay with them. Nobody can be online
 outside their working hours.
 

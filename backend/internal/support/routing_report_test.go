@@ -111,7 +111,7 @@ func TestAutomaticRoutingAgentPerformance(t *testing.T) {
 	}
 
 	for _, agent := range agents {
-		agent.request("PATCH", base+"/availability", map[string]bool{"available": false}, 204)
+		agent.request("PATCH", base+"/availability", offlineForAWhile(), 204)
 	}
 	queued := receive("911702", "report-fallback")
 	receive("911702", "report-fallback")

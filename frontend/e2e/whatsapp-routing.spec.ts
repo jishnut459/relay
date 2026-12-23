@@ -158,6 +158,8 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
   for (const { context } of agents) {
     await api(context.request, `${base}/availability`, "PATCH", {
       available: false,
+      // These agents have no shifts, so they must say when they are back.
+      until: new Date(Date.now() + 86_400_000).toISOString(),
     });
   }
   const awayPhone = "91911404";
