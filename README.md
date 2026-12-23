@@ -29,6 +29,7 @@ Each business gets its own workspace, connects its own WhatsApp Business Account
 - Email signup, password reset and invitations
 - Owner, admin and agent roles, and teams
 - Automatic routing of inbound conversations by team policy
+- Working hours and offline status per teammate; agents see only chats assigned to them
 - Agent performance reports
 - Guided, resumable onboarding
 
