@@ -27,6 +27,10 @@ import (
 	"time"
 )
 
+// accounts creates test users in the database of the running test. Tests in
+// this package do not run in parallel.
+var accounts *identity.Store
+
 // Each run creates and drops its own database; it never truncates a developer database.
 func database(t *testing.T) *pgxpool.Pool {
 	t.Helper()
@@ -78,6 +82,7 @@ func database(t *testing.T) *pgxpool.Pool {
 			t.Fatalf("rollback/reapply %s: %v", f, e)
 		}
 	}
+	accounts = identity.NewStore(pool)
 	return pool
 }
 func smtpCapture(t *testing.T) (string, chan string) {
@@ -194,8 +199,14 @@ func (c *testClient) request(method, path string, body any, status int) []byte {
 	}
 	return v
 }
+func (c *testClient) register(email string) {
+	c.t.Helper()
+	if err := accounts.Register(context.Background(), email, "Qa7-correct-horse-battery-staple"); err != nil {
+		c.t.Fatal(err)
+	}
+}
 func (c *testClient) login(email string) {
-	c.request("POST", "/api/v1/auth/signup", map[string]string{"email": email, "password": "Qa7-correct-horse-battery-staple"}, 201)
+	c.register(email)
 	c.request("POST", "/api/v1/auth/login", map[string]string{"email": email, "password": "Qa7-correct-horse-battery-staple"}, 204)
 }
 func (c *testClient) workspace(name string) string {

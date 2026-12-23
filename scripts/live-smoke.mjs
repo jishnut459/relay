@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 
 const origin = "https://localhost:18443";
 let cookie = "";
+const exec = promisify(execFile);
 function request(path, method = "GET", body, csrf = true) {
   return new Promise((resolve, reject) => {
     const req = https.request(
@@ -51,13 +52,24 @@ const email = `live-smoke-${randomBytes(8).toString("hex")}@example.test`;
 const newPassword = () => `Qa7-${randomBytes(24).toString("hex").replace(/(.)\1{2,}/g, "$1$1")}`;
 const password = newPassword();
 assert.equal(
-  (await request("/api/v1/auth/signup", "POST", { email, password }, false))
-    .status,
+  (await request("/api/v1/auth/signup", "POST", { email }, false)).status,
   403,
 );
 assert.equal(
-  (await request("/api/v1/auth/signup", "POST", { email, password })).status,
-  201,
+  (await request("/api/v1/auth/signup", "POST", { email })).status,
+  202,
+);
+const verifyMail = await capturedMail(email, "Verify your email");
+const verifyToken = /verify=([A-Za-z0-9_-]+)/.exec(verifyMail.text)?.[1];
+assert.ok(verifyToken);
+assert.equal(
+  (
+    await request("/api/v1/auth/signup/confirm", "POST", {
+      token: verifyToken,
+      password,
+    })
+  ).status,
+  204,
 );
 const login = await request("/api/v1/auth/login", "POST", { email, password });
 assert.equal(login.status, 204);
@@ -73,7 +85,6 @@ cookie = session.split(";")[0];
 assert.equal((await request("/api/v1/auth/session")).status, 200);
 // Mailpit remains private: inspect it from the frontend container over Docker's
 // network, rather than exposing a mailbox or printing recovery tokens on the host.
-const exec = promisify(execFile);
 async function capturedMail(to, subject) {
   const code = `
     const list = await (await fetch('http://mailpit:8025/api/v1/messages')).json();

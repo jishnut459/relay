@@ -44,6 +44,29 @@ func passwordResetEmail(origin, token string) (Email, error) {
 	})
 }
 
+func verificationEmail(origin, token string) (Email, error) {
+	return renderEmail(emailContent{
+		Title:  "Verify your email",
+		Action: "Verify email",
+		URL:    origin + "/?verify=" + token,
+		Before: []string{"Verify this address to finish creating your Relay account. You will set your password next."},
+		After: []string{
+			"This link expires after 24 hours and can be used once.",
+			"If you didn’t request this, you can ignore this email.",
+		},
+	})
+}
+
+func existingAccountEmail(origin string) (Email, error) {
+	return renderEmail(emailContent{
+		Title:  "You already have a Relay account",
+		Action: "Reset password",
+		URL:    origin + "/?forgot=1",
+		Before: []string{"Someone, probably you, tried to sign up with this address. It already has an account, so you can sign in."},
+		After:  []string{"If you forgot your password, use the button above. If this wasn’t you, you can ignore this email."},
+	})
+}
+
 func renderEmail(content emailContent) (Email, error) {
 	var html strings.Builder
 	if err := relayEmailLayout.Execute(&html, content); err != nil {

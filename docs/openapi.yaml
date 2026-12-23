@@ -53,8 +53,8 @@
     "/api/v1/auth/signup": {
       "post": {
         "operationId": "signup",
-        "summary": "Register account",
-        "description": "",
+        "summary": "Email a single-use 24-hour verification link",
+        "description": "Creates no account. Also used to resend; a new link replaces the previous one. The response is the same when the address already has an account, which is emailed a sign-in notice instead. 3 requests per address per 15 minutes, then 429. 503 when the email cannot be delivered.",
         "security": [],
         "parameters": [
           {
@@ -88,6 +88,67 @@
                     "type": "string",
                     "format": "email",
                     "maxLength": 254
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/signup/confirm": {
+      "post": {
+        "operationId": "confirmSignup",
+        "summary": "Create the account from a verification link and sign in",
+        "description": "400 for an invalid, expired, used or replaced link.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must exactly match APP_ORIGIN"
+          },
+          {
+            "name": "X-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "token": {
+                    "type": "string"
                   },
                   "password": {
                     "type": "string",
@@ -97,7 +158,7 @@
                   }
                 },
                 "required": [
-                  "email",
+                  "token",
                   "password"
                 ]
               }
@@ -105,7 +166,75 @@
           }
         },
         "responses": {
-          "201": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/signup/invite": {
+      "post": {
+        "operationId": "inviteSignup",
+        "summary": "Create the account for an invitation's address and sign in",
+        "description": "The address comes from the unexpired invitation, which still has to be accepted. 400 for an invalid link, 409 when the account already exists.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must exactly match APP_ORIGIN"
+          },
+          {
+            "name": "X-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 72,
+                    "description": "At least one uppercase letter, one lowercase letter, and one number. No character may appear three times in a row. The maximum is 72 UTF-8 bytes."
+                  }
+                },
+                "required": [
+                  "token",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
             "description": "Success"
           },
           "400": {
