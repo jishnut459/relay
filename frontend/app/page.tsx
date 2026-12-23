@@ -1004,7 +1004,7 @@ function CreateWorkspace({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
         render={
-          <Button variant="ghost" size="icon" aria-label="New workspace">
+          <Button size="icon" aria-label="New workspace">
             <Plus size={16} />
           </Button>
         }
