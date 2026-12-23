@@ -29,21 +29,23 @@ Each business gets its own workspace, connects its own WhatsApp Business Account
 - Email signup, password reset and invitations
 - Owner, admin and agent roles, and teams
 - Automatic routing of inbound conversations by team policy
+- Working hours and offline status per teammate; agents see only chats assigned to them
 - Agent performance reports
 - Guided, resumable onboarding
 
 **Planned, not available yet:** automations and chatbots, broadcast campaigns, contacts management, billing, commerce integrations and additional channels.
 
-## Quick start
+## Develop locally
 
-You need Docker with Compose v2.
+You need Docker with Compose v2, Go 1.25.3, Node 22 (22.20.0 is pinned) and npm 11.6.1.
 
 ```sh
 git clone https://github.com/jishnut459/whatsapp-saas.git
 cd whatsapp-saas
-cp .env.example .env
-docker compose up --build -d
+node scripts/dev.mjs
 ```
+
+The script starts PostgreSQL and Mailpit in Docker, applies migrations, then runs the API and the frontend on your machine. You do not need a `.env` file.
 
 | Service | URL |
 |---|---|
@@ -51,18 +53,55 @@ docker compose up --build -d
 | API health check | http://localhost:8080/healthz |
 | Captured email (Mailpit) | http://localhost:8025 |
 
-Then try the demo:
+- A frontend change reloads in the browser.
+- A `.go`, `go.mod` or `go.sum` change rebuilds and restarts the API. If the build fails, the previous API keeps running.
+- A new migration applies the next time you start the script.
+- `Ctrl+C` stops the API and frontend. PostgreSQL and Mailpit keep running until `docker compose down`. Adding `-v` deletes your local database.
 
-1. Create an account (password of 12 to 72 bytes) and a workspace.
+Then try the simulator:
+
+1. Create an account (password: at least 8 characters with an uppercase letter, a lowercase letter and a number, and no character three times in a row) and a workspace.
 2. Follow **Set up your WhatsApp inbox** and connect simulated WhatsApp.
 3. Use **Simulate message**, open the conversation and reply.
 4. Invite an agent and open the invitation from Mailpit in a separate browser profile.
 
-The [local MVP guide](docs/local-mvp.md) has the full walkthrough, including simulated failures and templates.
-
-Stop with `docker compose down`. Adding `-v` deletes your local database.
+The [local development guide](docs/local-development.md) covers settings and troubleshooting. The [local MVP guide](docs/local-mvp.md) has the full walkthrough, including simulated failures and templates.
 
 The default credentials are for local development only, and all ports bind to loopback. Never put real Meta credentials in the local `.env` or Compose stack.
+
+## Run the demo stack
+
+To try the app with only Docker installed:
+
+```sh
+docker compose up --build -d
+```
+
+This serves the same URLs from production builds. It does not reload on code changes, so rebuild after an edit. Stop it with `docker compose down` before you run the development script, because both use ports 3000 and 8080.
+
+## Tests and checks
+
+```sh
+# repository root
+node --test scripts/dev.test.mjs
+
+# backend/
+go test ./...
+go vet ./...
+
+# frontend/
+npm ci
+npm test
+npm run typecheck
+npm run lint
+npm run build
+npx playwright install chromium
+npm run test:e2e   # needs the demo stack running
+```
+
+Database integration tests are skipped unless `TEST_DATABASE_URL` is set; see the [local MVP guide](docs/local-mvp.md#development-and-verification).
+
+Helpful targets, if you have `make`: `make dev`, `make migrate-up`, `make migrate-down`, `make sqlc-generate`.
 
 ## Tech stack
 
@@ -107,31 +146,9 @@ frontend/
   components/           inbox, onboarding, settings
   e2e/                  Playwright journeys
 deploy/                 live and staging Compose, Caddy, systemd
-scripts/                live operations, backups, staging deploy
+scripts/                local development, live operations, backups
 docs/                   guides and API contract
 ```
-
-## Development
-
-Outside Docker you need Go 1.25.3, Node 22.20.0 and npm 11.6.1. `make api`, `make worker` and `make frontend-dev` start the individual processes; see [configuration](docs/configuration.md) for the environment they need.
-
-```sh
-# backend/
-go test ./...
-go vet ./...
-
-# frontend/
-npm ci
-npm test
-npm run typecheck
-npm run lint
-npm run build
-npm run test:e2e   # needs the Compose stack running
-```
-
-Database integration tests use `TEST_DATABASE_URL`.
-
-Helpful targets: `make migrate-up`, `make migrate-down`, `make sqlc-generate`.
 
 ## Deployment
 
@@ -147,6 +164,7 @@ Going live also needs external approvals: an eligible Meta app (Tech Provider or
 
 | Topic | Document |
 |---|---|
+| Local development | [docs/local-development.md](docs/local-development.md) |
 | Local demo | [docs/local-mvp.md](docs/local-mvp.md) |
 | Configuration | [docs/configuration.md](docs/configuration.md) |
 | API contract | [docs/openapi.yaml](docs/openapi.yaml) |
