@@ -23,6 +23,7 @@ import {
 import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { ContactDetails } from "@/components/contact-details";
+import dynamic from "next/dynamic";
 import { hasTicks, MessageTicks } from "@/components/ui/message-ticks";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -56,6 +57,11 @@ import {
   type Workspace,
 } from "@/lib/api";
 type Run = (f: () => Promise<void>) => Promise<void>;
+// The emoji list is large, so it loads the first time the picker opens.
+const EmojiPicker = dynamic(() => import("@/components/emoji-picker"), {
+  ssr: false,
+});
+
 function waited(ms: number) {
   const minutes = Math.max(0, Math.floor(ms / 60000));
   if (minutes < 60) return `${minutes}m`;
@@ -1253,50 +1259,32 @@ export function Inbox({
                             side="top"
                             align="start"
                             sideOffset={8}
-                            className="thread-dropdown grid grid-cols-4 gap-1"
+                            className="z-60 outline-none"
                             aria-label="Choose emoji"
                           >
-                            {[
-                              ["😀", "Smile"],
-                              ["👍", "Thumbs up"],
-                              ["🙏", "Thank you"],
-                              ["😊", "Happy"],
-                              ["❤️", "Heart"],
-                              ["✅", "Check mark"],
-                              ["🎉", "Celebrate"],
-                              ["👋", "Wave"],
-                            ].map(([emoji, label]) => (
-                              <button
-                                type="button"
-                                key={label}
-                                className="rounded-md p-2 text-lg hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-                                aria-label={label}
-                                onClick={() => {
-                                  const input = replyInput.current;
-                                  const start =
-                                    input?.selectionStart ?? body.length;
-                                  const end =
-                                    input?.selectionEnd ?? body.length;
-                                  setBody(
-                                    body.slice(0, start) +
-                                      emoji +
-                                      body.slice(end),
-                                  );
-                                  setEmojiOpen(false);
-                                  requestAnimationFrame(() => {
-                                    if (currentSelection(base, selected)) {
-                                      replyInput.current?.focus();
-                                      replyInput.current?.setSelectionRange(
-                                        start + emoji.length,
-                                        start + emoji.length,
-                                      );
-                                    }
-                                  });
-                                }}
-                              >
-                                {emoji}
-                              </button>
-                            ))}
+                            <EmojiPicker
+                              onPick={(emoji) => {
+                                const input = replyInput.current;
+                                const start =
+                                  input?.selectionStart ?? body.length;
+                                const end = input?.selectionEnd ?? body.length;
+                                setBody(
+                                  body.slice(0, start) +
+                                    emoji +
+                                    body.slice(end),
+                                );
+                                setEmojiOpen(false);
+                                requestAnimationFrame(() => {
+                                  if (currentSelection(base, selected)) {
+                                    replyInput.current?.focus();
+                                    replyInput.current?.setSelectionRange(
+                                      start + emoji.length,
+                                      start + emoji.length,
+                                    );
+                                  }
+                                });
+                              }}
+                            />
                           </Popover.Content>
                         </Popover.Portal>
                       </Popover.Root>

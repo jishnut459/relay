@@ -197,7 +197,12 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
   const reply = page.getByLabel("Reply message", { exact: true });
   await reply.fill("Thanks");
   await page.getByRole("button", { name: "Add emoji", exact: true }).click();
-  await page.getByRole("button", { name: "Thumbs up", exact: true }).click();
+  // Every emoji is offered, and can be found by name.
+  await page.getByPlaceholder("Search emoji").fill("thumbs up");
+  await page.locator('[data-epr-category="search"] button').first().click();
+  await expect(page.getByLabel("Reply message", { exact: true })).toHaveValue(
+    /👍/,
+  );
   await expect(reply).toHaveValue("Thanks👍");
   await reply.fill("");
   await reply.press("/");
