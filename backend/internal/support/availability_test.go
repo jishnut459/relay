@@ -107,6 +107,11 @@ func TestMemberAvailable(t *testing.T) {
 	}
 }
 
+// offlineForAWhile is the request someone without shifts has to send.
+func offlineForAWhile() map[string]any {
+	return map[string]any{"available": false, "until": time.Now().Add(240 * time.Hour)}
+}
+
 func TestAvailabilityAPI(t *testing.T) {
 	pool := database(t)
 	ctx := context.Background()
@@ -170,10 +175,12 @@ func TestAvailabilityAPI(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT coalesce(offline_until>now(),false) FROM workspace_members WHERE workspace_id=$1 AND user_id=$2`, wid, user.ID).Scan(&offline); err != nil || offline {
 		t.Fatal("still offline", err)
 	}
-	owner.request("PATCH", path, map[string]any{"available": false}, 204)
-	if until("status-owner@example.test") != "infinity" {
-		t.Fatal("no hours means offline until they return")
+	// Without shifts there is no next one to return at, so a time is required.
+	owner.request("PATCH", path, map[string]any{"available": false}, 400)
+	if until("status-owner@example.test") != "online" {
+		t.Fatal("rejected request changed status")
 	}
+	owner.request("PATCH", path, offlineForAWhile(), 204)
 	other := owner.workspace("Other status")
 	agent.request("PATCH", "/api/v1/workspaces/"+other+"/availability", map[string]any{"available": false}, 403)
 }

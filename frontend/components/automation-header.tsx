@@ -25,8 +25,8 @@ export function AutomationHeader({
         onValueChange={(next) => onNavigate(next as AutomationView)}
       >
         <TabsList aria-label="Automations">
-          <TabsTrigger value="quick-replies">Quick replies</TabsTrigger>
           <TabsTrigger value="templates">Templates</TabsTrigger>
+          <TabsTrigger value="quick-replies">Quick replies</TabsTrigger>
         </TabsList>
       </Tabs>
     </div>

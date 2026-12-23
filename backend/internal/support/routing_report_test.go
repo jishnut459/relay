@@ -111,7 +111,7 @@ func TestAutomaticRoutingAgentPerformance(t *testing.T) {
 	}
 
 	for _, agent := range agents {
-		agent.request("PATCH", base+"/availability", map[string]bool{"available": false}, 204)
+		agent.request("PATCH", base+"/availability", offlineForAWhile(), 204)
 	}
 	queued := receive("911702", "report-fallback")
 	receive("911702", "report-fallback")
@@ -156,7 +156,7 @@ func TestAutomaticRoutingAgentPerformance(t *testing.T) {
 	}{
 		{defaultTeam, first, 1, 1, 0},
 		{defaultTeam, second, 2, 1, 0},
-		{specialTeam, first, 1, 1, 1},
+		{specialTeam, first, 1, 0, 1}, // still waiting, so not missed
 	} {
 		var report struct {
 			Agents    []score        `json:"agents"`

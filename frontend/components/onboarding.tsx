@@ -68,6 +68,42 @@ function useOnboardingProgress(base: string, revision: number) {
   return { progress, error, load };
 }
 
+/** Shown in Settings until the first reply has been delivered. */
+export function SetupBanner({
+  base,
+  revision,
+  onContinue,
+}: {
+  base: string;
+  revision: number;
+  onContinue: () => void;
+}) {
+  const { progress } = useOnboardingProgress(base, revision);
+  if (!progress) return null;
+  const steps = [
+    [progress.business_saved, "add your business details"],
+    [progress.account_connected, "connect WhatsApp"],
+    [progress.first_message_received, "receive a test message"],
+    [progress.first_reply_delivered, "send your first reply"],
+  ] as const;
+  const next = steps.find(([done]) => !done);
+  if (!next) return null;
+  return (
+    <section
+      aria-label="Finish setting up"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white px-4 py-3"
+    >
+      <div>
+        <p className="font-semibold">Finish setting up</p>
+        <p className="text-sm text-muted-foreground">
+          {steps.filter(([done]) => done).length} of 4 done. Next: {next[1]}.
+        </p>
+      </div>
+      <Button onClick={onContinue}>Continue setup</Button>
+    </section>
+  );
+}
+
 function deliveryText(progress: Progress) {
   if (progress.first_reply_delivered) {
     return progress.local

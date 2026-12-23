@@ -52,6 +52,8 @@ test("admin invites an agent into a team, manages access and revokes invitations
   await dialog.getByLabel(/Default team/).uncheck();
   await dialog.getByLabel("Support", { exact: true }).check();
   await expect(dialog).toContainText("0 of 10 agent places used");
+  await dialog.getByRole("combobox", { name: "Working hours: start" }).click();
+  await page.getByRole("option", { name: "8:30 AM", exact: true }).click();
   await dialog
     .getByRole("button", { name: "Send invitation", exact: true })
     .click();
@@ -113,12 +115,12 @@ test("admin invites an agent into a team, manages access and revokes invitations
     agent.getByRole("combobox", { name: "Filter assignment" }),
   ).toHaveCount(0);
   await agent.getByRole("button", { name: "Account menu" }).click();
-  await expect(agent.getByText("Mon to Sat, 09:00 to 18:00")).toBeVisible();
   await agent.getByRole("menuitem", { name: "Go offline" }).click();
-  await agent
-    .getByRole("dialog")
-    .getByRole("button", { name: "Go offline" })
-    .click();
+  // With shifts, ending this one early is already selected.
+  const offline = agent.getByRole("dialog");
+  await expect(offline.getByLabel("Until my next shift")).toBeChecked();
+  await expect(offline).toContainText(/Back \w{3},? \d+ \w{3}, 8:30 AM/);
+  await offline.getByRole("button", { name: "Go offline" }).click();
   await agent.getByRole("button", { name: "Account menu" }).click();
   await expect(agent.getByText(/^Until /)).toBeVisible();
   await agent.keyboard.press("Escape");
@@ -146,7 +148,7 @@ test("admin invites an agent into a team, manages access and revokes invitations
   const row = page.getByRole("row").filter({ hasText: agentEmail });
   await expect(row).toContainText("Maya Support");
   await expect(row).toContainText("Support");
-  await expect(row).toContainText("Mon to Sat, 09:00 to 18:00");
+  await expect(row).toContainText("Mon to Sat, 08:30 to 18:00");
   await row
     .getByRole("button", { name: `Edit ${agentEmail}`, exact: true })
     .click();
@@ -154,6 +156,30 @@ test("admin invites an agent into a team, manages access and revokes invitations
   await page.getByRole("button", { name: "Save user", exact: true }).click();
   await expect(row).toContainText("Always available");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Without shifts there is nothing to return to, so a time is required.
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Go offline" }).click();
+  const away = page.getByRole("dialog");
+  const confirm = away.getByRole("button", { name: "Go offline" });
+  await expect(away.getByLabel("Until my next shift")).toHaveCount(0);
+  await expect(confirm).toBeDisabled();
+  await away.getByRole("button", { name: "Back on date" }).click();
+  // The past cannot be picked: not this month's days, nor an earlier month.
+  await expect(
+    page.getByRole("button", { name: "Previous month" }),
+  ).toBeDisabled();
+  const days = page.locator('[data-slot="calendar"] button[data-day]');
+  const today = await page.evaluate(() => new Date().getDate());
+  await expect(days.and(page.locator(":disabled"))).toHaveCount(today - 1);
+  await page.getByRole("button", { name: "Next month" }).click();
+  await days.first().click();
+  await expect(confirm).toBeDisabled();
+  await away.getByRole("combobox", { name: "Back at time" }).click();
+  await page.getByRole("option", { name: "9:00 AM", exact: true }).click();
+  await confirm.click();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await expect(page.getByRole("menu").getByText(/^Until /)).toBeVisible();
+  await page.getByRole("menuitem", { name: "Go online" }).click();
   await page.setViewportSize({ width: 390, height: 700 });
   expect(
     await page.evaluate(

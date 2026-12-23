@@ -32,33 +32,26 @@ type Report = {
   simulator: boolean;
   agents: Agent[];
   open_now: Record<string, number>;
+  team: {
+    waiting: number;
+    longest_wait_seconds: number | null;
+    first_reply_seconds: number | null;
+    previous_first_reply_seconds: number | null;
+    resolved: number;
+    previous_resolved: number | null;
+  };
 };
 
 const columns = [
   ["name", "Teammate"],
-  ["active_seconds", "Active chat time"],
-  ["assigned", "Assigned"],
   ["open", "Open now"],
-  ["replied", "Replied to"],
   ["resolved", "Resolved"],
-  ["without_reply", "Closed without reply"],
   ["first_reply_seconds", "Median first reply"],
-  ["first_reply_samples", "Reply samples"],
-  ["unanswered", "Unanswered"],
+  ["unanswered", "Missed replies"],
   ["resolve_seconds", "Median time to resolve"],
 ] as const;
 
 type Column = (typeof columns)[number][0];
-
-// The rest of the columns sit behind "Show all metrics".
-const mainColumns: Column[] = [
-  "name",
-  "open",
-  "resolved",
-  "first_reply_seconds",
-  "unanswered",
-  "resolve_seconds",
-];
 
 const ranges = [
   ["Today", 1],
@@ -81,6 +74,55 @@ function elapsed(seconds: number | null) {
   return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
 }
 
+const noHistory = "no earlier data to compare";
+
+function replyTrend(now: number | null, before: number | null) {
+  if (now === null) return "no replies in this period";
+  if (before === null) return noHistory;
+  const change = Math.round(before - now);
+  if (!change) return "same as the previous period";
+  return `${elapsed(Math.abs(change))} ${change > 0 ? "faster" : "slower"} than the previous period`;
+}
+
+function resolvedTrend(now: number, before: number | null) {
+  if (before === null) return noHistory;
+  if (now === before) return "same as the previous period";
+  return `${Math.abs(now - before)} ${now > before ? "more" : "fewer"} than the previous period`;
+}
+
+function tiles(report: Report) {
+  const { team } = report;
+  return [
+    {
+      label: "Waiting for a reply now",
+      value: team.waiting,
+      detail:
+        team.longest_wait_seconds === null
+          ? "no one is waiting"
+          : `longest ${elapsed(team.longest_wait_seconds)}`,
+      warn: team.waiting > 0,
+    },
+    {
+      label: "Median first reply",
+      value: elapsed(team.first_reply_seconds),
+      detail: replyTrend(
+        team.first_reply_seconds,
+        team.previous_first_reply_seconds,
+      ),
+    },
+    {
+      label: "Resolved",
+      value: team.resolved,
+      detail: resolvedTrend(team.resolved, team.previous_resolved),
+    },
+    {
+      label: "Missed replies",
+      value: report.agents.reduce((total, a) => total + a.unanswered, 0),
+      detail: "moved on or closed with no reply",
+    },
+  ];
+}
+
 export function AgentPerformance({ base }: { base: string }) {
   const [teams, setTeams] = useState<Team[]>([]);
   const [teamError, setTeamError] = useState("");
@@ -93,7 +135,6 @@ export function AgentPerformance({ base }: { base: string }) {
   const [team, setTeam] = useState("");
   const [today, setToday] = useState("");
   const [range, setRange] = useState("7 days");
-  const [allMetrics, setAllMetrics] = useState(false);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<{ key: Column; descending: boolean }>({
     key: "name",
@@ -165,29 +206,13 @@ export function AgentPerformance({ base }: { base: string }) {
 
   const cell: Record<Column, (agent: Agent) => React.ReactNode> = {
     name: (agent) => agent.name,
-    active_seconds: (agent) => `${(agent.active_seconds / 60).toFixed(1)} min`,
-    assigned: (agent) => agent.assigned,
     open: (agent) => report?.open_now[agent.agent_id] ?? 0,
-    replied: (agent) => agent.replied,
     resolved: (agent) => agent.resolved,
-    without_reply: (agent) => agent.without_reply,
     first_reply_seconds: (agent) => elapsed(agent.first_reply_seconds),
-    first_reply_samples: (agent) => agent.first_reply_samples,
     unanswered: (agent) => agent.unanswered,
     resolve_seconds: (agent) => elapsed(agent.resolve_seconds),
   };
-  const shown = columns.filter(
-    ([key]) => allMetrics || mainColumns.includes(key),
-  );
   const everyone = report?.agents ?? [];
-  const sum = (count: (agent: Agent) => number) =>
-    everyone.reduce((total, agent) => total + count(agent), 0);
-  const totals = [
-    ["Open, assigned", sum((a) => report?.open_now[a.agent_id] ?? 0)],
-    ["Unanswered", sum((a) => a.unanswered)],
-    ["Assigned", sum((a) => a.assigned)],
-    ["Resolved", sum((a) => a.resolved)],
-  ] as const;
 
   const needle = search.trim().toLowerCase();
   const agents =
@@ -332,13 +357,14 @@ export function AgentPerformance({ base }: { base: string }) {
             aria-label="Totals"
             className="grid grid-cols-2 gap-3 lg:grid-cols-4"
           >
-            {totals.map(([label, total]) => (
+            {tiles(report).map(({ label, value, detail, warn }) => (
               <div
                 key={label}
-                className={`rounded-xl border p-4 ${label === "Unanswered" && total ? "border-amber-400 bg-amber-50" : "bg-white"}`}
+                className={`rounded-xl border p-4 ${warn ? "border-amber-400 bg-amber-50" : "bg-white"}`}
               >
                 <p className="text-sm text-muted-foreground">{label}</p>
-                <p className="text-2xl font-bold tabular-nums">{total}</p>
+                <p className="text-2xl font-bold tabular-nums">{value}</p>
+                <p className="text-xs text-muted-foreground">{detail}</p>
               </div>
             ))}
           </div>
@@ -357,7 +383,7 @@ export function AgentPerformance({ base }: { base: string }) {
             id="metrics-scroll-hint"
             className="text-sm text-muted-foreground lg:sr-only"
           >
-            Scroll the table sideways to see more metrics.
+            Scroll the table sideways to see every metric.
           </p>
           <div
             className="overflow-x-auto rounded-lg border bg-white"
@@ -370,7 +396,7 @@ export function AgentPerformance({ base }: { base: string }) {
             <table className="w-full text-sm">
               <thead className="bg-muted/60">
                 <tr>
-                  {shown.map(([key, label]) => {
+                  {columns.map(([key, label]) => {
                     const SortIcon =
                       key !== sort.key
                         ? ArrowUpDown
@@ -413,7 +439,7 @@ export function AgentPerformance({ base }: { base: string }) {
               <tbody>
                 {agents.map((agent) => (
                   <tr key={agent.agent_id} className="border-t">
-                    {shown.map(([key]) =>
+                    {columns.map(([key]) =>
                       key === "name" ? (
                         <th
                           key={key}
@@ -443,24 +469,11 @@ export function AgentPerformance({ base }: { base: string }) {
               </p>
             )}
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            aria-expanded={allMetrics}
-            onClick={() => {
-              // A hidden column must not keep sorting the table.
-              if (allMetrics && !mainColumns.includes(sort.key))
-                setSort({ key: "name", descending: false });
-              setAllMetrics(!allMetrics);
-            }}
-          >
-            {allMetrics ? "Show fewer metrics" : "Show all metrics"}
-          </Button>
           <p className="text-xs text-muted-foreground">
             {report.from} through {report.through} · {report.timezone} ·
-            Reporting began {report.reporting_started}. Open counts are live and
-            exclude unassigned chats. Unanswered counts assignments without an
-            accepted reply by the end of the period.
+            Reporting began {report.reporting_started}. Waiting and open counts
+            are live. Missed replies counts assignments that moved on or closed
+            without a reply.
           </p>
         </>
       )}

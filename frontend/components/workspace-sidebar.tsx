@@ -3,7 +3,7 @@
 import {
   ChartNoAxesColumn,
   ContactRound,
-  Inbox as InboxIcon,
+  MessagesSquare,
   Megaphone,
   PanelLeftOpen,
   Settings,
@@ -68,7 +68,7 @@ export function WorkspaceSidebar({
         </div>
         <nav className="space-y-2" aria-label="Main navigation">
           {[
-            ["inbox", "Team Inbox", InboxIcon],
+            ["inbox", "Team Inbox", MessagesSquare],
             ["campaigns", "Campaigns", Megaphone],
             ["contacts", "Contacts", ContactRound],
             ["automation", "Automations", Workflow],
@@ -97,7 +97,7 @@ export function WorkspaceSidebar({
                     onClick={() =>
                       navigate(
                         automation && canManageWorkspace
-                          ? "quick-replies"
+                          ? "templates"
                           : (id as string),
                       )
                     }

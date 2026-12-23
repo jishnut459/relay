@@ -175,7 +175,7 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
     .click();
   await expect(page.locator(".contact-panel")).toBeVisible();
   await header
-    .getByRole("button", { name: "Customer actions", exact: true })
+    .getByRole("button", { name: "More conversation actions", exact: true })
     .click();
   await page
     .getByRole("menuitem", { name: "Contact details", exact: true })
@@ -197,7 +197,12 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
   const reply = page.getByLabel("Reply message", { exact: true });
   await reply.fill("Thanks");
   await page.getByRole("button", { name: "Add emoji", exact: true }).click();
-  await page.getByRole("button", { name: "Thumbs up", exact: true }).click();
+  // Every emoji is offered, and can be found by name.
+  await page.getByPlaceholder("Search emoji").fill("thumbs up");
+  await page.locator('[data-epr-category="search"] button').first().click();
+  await expect(page.getByLabel("Reply message", { exact: true })).toHaveValue(
+    /👍/,
+  );
   await expect(reply).toHaveValue("Thanks👍");
   await reply.fill("");
   await reply.press("/");
@@ -240,8 +245,8 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
   });
   await conversationStatus(page, "Closed");
   await expect(
-    header.getByRole("combobox", { name: "Conversation status" }),
-  ).toHaveText("Open");
+    header.getByRole("button", { name: "Resolve", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("alert").filter({ hasText: "Status unavailable" }),
   ).toBeVisible();
@@ -249,8 +254,8 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
   await page.getByRole("button", { name: "Dismiss error" }).click();
   await conversationStatus(page, "Closed");
   await expect(
-    header.getByRole("combobox", { name: "Conversation status" }),
-  ).toHaveText("Closed");
+    header.getByRole("button", { name: "Reopen", exact: true }),
+  ).toBeVisible();
   await conversationStatus(page, "Open");
 
   await api(`${base}/fake/inbound`, "POST", {
@@ -336,17 +341,14 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
       ),
     ).toBeTruthy();
     if (width >= 1280) {
-      const notes = page
-        .locator(".contact-panel details")
-        .filter({ has: page.getByText("Private notes", { exact: true }) });
-      await notes.locator("summary").click();
       await expect(
-        notes.getByText(
-          "Customer asked for an update. Check with the delivery team before replying.",
-          { exact: true },
-        ),
+        page
+          .locator(".contact-panel")
+          .getByText(
+            "Customer asked for an update. Check with the delivery team before replying.",
+            { exact: true },
+          ),
       ).toBeVisible();
-      await notes.locator("summary").click();
       await expect(page.locator(".contact-panel")).toBeVisible();
       await expect(page.locator(".thread-list")).toBeVisible();
       await expect(
@@ -362,7 +364,7 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
         page.getByRole("dialog").getByText("Private notes", { exact: true }),
       ).toBeVisible();
       await expect(
-        page.getByRole("dialog").getByLabel("Add tag"),
+        page.getByRole("dialog").getByRole("button", { name: "+ Add tag" }),
       ).toBeVisible();
       await page.keyboard.press("Escape");
     }

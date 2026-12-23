@@ -60,6 +60,20 @@ for (const width of [320, 390, 768, 1440]) {
       "Team reply",
     );
     await expect(note).toContainText("Only your team can see this");
+    // Compact thread: no two neighbouring rows sit more than 10px apart.
+    const gaps = await history
+      .locator(".message-row, .timeline-activity")
+      .evaluateAll((rows) =>
+        rows
+          .slice(1)
+          .map(
+            (row, i) =>
+              row.getBoundingClientRect().top -
+              rows[i].getBoundingClientRect().bottom,
+          ),
+      );
+    expect(gaps.length).toBeGreaterThan(0);
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(10.5);
     await expect(note).toContainText("NORTHSTAR-ORDERS");
     await expect(history.getByText("failed", { exact: true })).toBeVisible();
     await expect(history.getByText("Downloading attachment…")).toBeVisible();
@@ -107,7 +121,7 @@ for (const width of [320, 390, 768, 1440]) {
     await expect(page.getByText("Attachment ready")).toBeVisible();
     await composer.getByRole("button", { name: "Private note" }).click();
     await expect(noteEditor).toHaveValue("Private draft");
-    await page.getByRole("button", { name: "Add note" }).click();
+    await page.getByRole("button", { name: "Add note", exact: true }).click();
     await expect(
       history.locator(".bubble-note").filter({ hasText: "Private draft" }),
     ).toBeVisible();

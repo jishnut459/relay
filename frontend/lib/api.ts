@@ -84,6 +84,13 @@ export type MetaSetup = {
   signup_ready: boolean;
   checks: { id: string; label: string; ready: boolean }[];
 };
+export type ContactInsights = {
+  since: string | null;
+  times: number;
+  resolved: number;
+  reply_seconds: number | null;
+  last_helped: { name: string; at: string } | null;
+};
 export type Conversation = {
   id: string;
   name: string;

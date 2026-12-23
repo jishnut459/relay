@@ -158,7 +158,7 @@ export function UserManagement({
   return (
     <section
       aria-label="User Management"
-      className="min-w-0 w-full max-w-6xl space-y-6 overflow-hidden"
+      className="min-w-0 w-full space-y-6 overflow-hidden"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -553,7 +553,7 @@ export function UserManagement({
               }}
             >
               <div className="inbox-dialog-body space-y-4">
-                <label className="block space-y-2">
+                <label className="flex flex-col gap-2">
                   Full name
                   <Input
                     name="name"
@@ -568,7 +568,7 @@ export function UserManagement({
                     }
                   />
                 </label>
-                <label className="block space-y-2">
+                <label className="flex flex-col gap-2">
                   Teammate email
                   <Input
                     name="email"
@@ -585,7 +585,7 @@ export function UserManagement({
                     }
                   />
                 </label>
-                <label className="block space-y-2">
+                <label className="flex flex-col gap-2">
                   Role
                   <Select
                     name="role"
@@ -616,7 +616,7 @@ export function UserManagement({
                       {teams.map((t) => (
                         <label
                           key={t.id}
-                          className="flex gap-2 items-start text-sm"
+                          className="flex gap-2 items-center text-sm"
                         >
                           <input
                             type="checkbox"
@@ -708,7 +708,7 @@ export function UserManagement({
               }}
             >
               <div className="inbox-dialog-body">
-                <label className="block space-y-2">
+                <label className="flex flex-col gap-2">
                   Team name
                   <Input
                     required

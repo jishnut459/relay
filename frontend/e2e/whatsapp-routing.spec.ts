@@ -158,6 +158,8 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
   for (const { context } of agents) {
     await api(context.request, `${base}/availability`, "PATCH", {
       available: false,
+      // These agents have no shifts, so they must say when they are back.
+      until: new Date(Date.now() + 86_400_000).toISOString(),
     });
   }
   const awayPhone = "91911404";
@@ -227,7 +229,6 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
 
   await page.getByRole("button", { name: "Reports", exact: true }).click();
   await expect(page.getByText("Simulator data")).toBeVisible();
-  await page.getByRole("button", { name: "Show all metrics" }).click();
   const filteredReport = page.waitForResponse(
     (response) =>
       response.ok() &&
@@ -247,28 +248,19 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
   const nextRow = report.getByRole("row", {
     name: new RegExp(nextAgent.label),
   });
+  // Open now, resolved, first reply, unanswered, time to resolve.
   await expect(firstRow.getByRole("cell")).toHaveText([
-    "0.0 min",
-    "2",
     "1",
     "0",
-    "0",
-    "0",
     "—",
-    "0",
-    "2",
+    "1", // the assignment still waiting is not missed yet
     "—",
   ]);
   await expect(nextRow.getByRole("cell")).toHaveText([
-    "0.0 min",
-    "3",
     "2",
     "1",
-    "1",
-    "0",
     /^\d+s$/,
-    "1",
-    "2",
+    "0",
     /^\d+s$/,
   ]);
   await page.screenshot({ path: "test-results/routing-agent-performance.png" });

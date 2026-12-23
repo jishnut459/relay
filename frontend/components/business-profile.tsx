@@ -1,6 +1,6 @@
 "use client";
-import { useState } from "react";
-import { Building2, Check } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Building2 } from "lucide-react";
 import {
   Card,
   CardHeader,
@@ -9,9 +9,44 @@ import {
   CardContent,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { SettingsRow } from "@/components/settings-row";
+import { StatusPill } from "@/components/status-pill";
 import { Textarea } from "@/components/ui/textarea";
 import { TimezoneSelect } from "@/components/ui/timezone-select";
 import { api, type Workspace } from "@/lib/api";
+
+/** Stacked during setup; in Settings the label sits beside its field. */
+function Field({
+  id,
+  label,
+  hint,
+  stacked,
+  children,
+}: {
+  id: string;
+  label: string;
+  hint: string;
+  stacked: boolean;
+  children: ReactNode;
+}) {
+  const name = (
+    <label htmlFor={id} className={stacked ? "block" : undefined}>
+      {label}
+    </label>
+  );
+  if (!stacked)
+    return (
+      <SettingsRow title={name} hint={hint}>
+        {children}
+      </SettingsRow>
+    );
+  return (
+    <div className="space-y-2">
+      {name}
+      <div>{children}</div>
+    </div>
+  );
+}
 
 export function BusinessProfile({
   workspace,
@@ -52,8 +87,10 @@ export function BusinessProfile({
             ) : (
               <CardTitle>Business</CardTitle>
             )}
-            {workspace.profile.business && (
-              <Check size={16} className="ml-auto text-primary" />
+            {workspace.profile.business ? (
+              <StatusPill done>Saved</StatusPill>
+            ) : (
+              !setup && <StatusPill done={false}>Not added yet</StatusPill>
             )}
           </div>
           <CardDescription>
@@ -88,9 +125,14 @@ export function BusinessProfile({
               });
             }}
           >
-            <label className="block space-y-2">
-              Business profile
+            <Field
+              id="business-profile"
+              label="Business profile"
+              hint="What your business does. Your team sees this."
+              stacked={setup}
+            >
               <Textarea
+                id="business-profile"
                 name="business"
                 defaultValue={workspace.profile.business}
                 placeholder="Tell your team what your business does"
@@ -98,30 +140,34 @@ export function BusinessProfile({
                 disabled={!admin}
                 required={setup}
               />
-            </label>
-            <div className="space-y-2">
-              <label htmlFor="business-timezone" className="block">
-                Business timezone
-              </label>
+            </Field>
+            <Field
+              id="business-timezone"
+              label="Business timezone"
+              hint="The timezone your support team uses."
+              stacked={setup}
+            >
               <TimezoneSelect
                 id="business-timezone"
                 name="timezone"
                 saved={workspace.profile.timezone}
                 disabled={!admin}
               />
-            </div>
+            </Field>
             {setup && (
               <p className="text-sm text-muted-foreground">
                 Choose the timezone your support team uses.
               </p>
             )}
-            <Button disabled={busy || !admin}>
-              {busy
-                ? "Saving…"
-                : setup
-                  ? "Save and continue"
-                  : "Save business profile"}
-            </Button>
+            <div className={setup ? undefined : "flex justify-end"}>
+              <Button disabled={busy || !admin}>
+                {busy
+                  ? "Saving…"
+                  : setup
+                    ? "Save and continue"
+                    : "Save business profile"}
+              </Button>
+            </div>
           </form>
         </CardContent>
       </Card>

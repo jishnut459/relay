@@ -151,9 +151,31 @@ func TestAgentPerformanceSimulator(t *testing.T) {
 	}
 	scores, open := read(admin, base, "")
 	if one, two, closer := scores[firstID], scores[secondID], scores[adminID]; one.Assigned != 1 || one.Unanswered != 1 || one.FirstReply != nil ||
-		two.Assigned != 2 || two.Replied != 1 || two.Unanswered != 1 || two.ReplySamples != 1 || two.FirstReply == nil ||
+		two.Assigned != 2 || two.Replied != 1 || two.Unanswered != 0 || two.ReplySamples != 1 || two.FirstReply == nil ||
 		closer.Resolved != 1 || closer.WithoutReply != 0 || closer.Resolve == nil || open[secondID] != 1 {
 		t.Fatalf("wrong attribution: %+v, live %+v", scores, open)
+	}
+	summary := func(query string) teamSummary {
+		t.Helper()
+		var result struct {
+			Team teamSummary `json:"team"`
+		}
+		if err := json.Unmarshal(owner.request("GET", base+reportPath+query, nil, 200), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result.Team
+	}
+	// The reopened chat ends on a customer message, so it is waiting now.
+	if got := summary(""); got.Waiting != 1 || got.LongestWait == nil || got.Resolved != 1 ||
+		got.FirstReply == nil || got.PreviousResolved != nil || got.PreviousFirstReply != nil {
+		t.Fatalf("wrong team summary: %+v", got)
+	}
+	// Both periods are after reporting began, so the earlier one is comparable.
+	if _, err := pool.Exec(ctx, `UPDATE agent_reporting_start SET started_at='2020-01-01'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := summary(""); got.PreviousResolved == nil || *got.PreviousResolved != 0 || got.PreviousFirstReply != nil {
+		t.Fatalf("wrong previous period: %+v", got)
 	}
 	otherScores, _ := read(outsider, otherBase, "")
 	if len(otherScores) != 1 || otherScores[secondID].Assigned != 0 {

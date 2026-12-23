@@ -132,12 +132,12 @@ test("stale inbox responses cannot undo close or mix selected threads and filter
   await startStale("list");
   await conversationStatus(page, "Closed");
   await expect(
-    page.getByRole("combobox", { name: "Conversation status", exact: true }),
-  ).toHaveText("Closed");
+    page.getByRole("button", { name: "Reopen", exact: true }),
+  ).toBeVisible();
   await finishStale();
   await expect(
-    page.getByRole("combobox", { name: "Conversation status", exact: true }),
-  ).toHaveText("Closed");
+    page.getByRole("button", { name: "Reopen", exact: true }),
+  ).toBeVisible();
   await conversationStatus(page, "Open");
   await expect(
     page.getByRole("button", { name: /Alpha Customer/ }),
@@ -172,6 +172,9 @@ test("stale inbox responses cannot undo close or mix selected threads and filter
   await page
     .getByRole("option", { name: "Separate inbox", exact: true })
     .click();
+  // Switching keeps the current screen, so go back to the inbox.
+  await expect(page.getByText("Separate inbox workspace")).toBeVisible();
+  await page.getByRole("button", { name: "Team Inbox", exact: true }).click();
   await page.getByRole("button", { name: /Gamma Customer/ }).click();
   await expect(page.getByLabel("Message history")).toContainText(
     "Other workspace only",

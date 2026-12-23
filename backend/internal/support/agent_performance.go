@@ -1,6 +1,7 @@
 package support
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"time"
@@ -58,28 +59,22 @@ func (s *Server) agentPerformance(w http.ResponseWriter, r *http.Request, a acto
 	if fail(w, s.Pool.QueryRow(ctx, agentPerformanceSQL, a.Workspace, start, end, team).Scan(&rows, &open, &started)) {
 		return
 	}
+	summary, err := s.teamSummary(ctx, a.Workspace, team, start, end, started)
+	if fail(w, err) {
+		return
+	}
 	respond(w, 200, map[string]any{
+		"team": summary,
 		"from": start.Format(reportDate), "through": end.AddDate(0, 0, -1).Format(reportDate),
 		"timezone": location.String(), "reporting_started": started.In(location).Format(reportDate),
 		"simulator": s.Local, "agents": rows, "open_now": open,
 	})
 }
 
-// Assignments use a start-date cohort with answers observed through the report
-// end. Resolution and distinct reply counts use the time of their own events.
-const agentPerformanceSQL = `
-WITH period AS (
- SELECT * FROM agent_report_events
- WHERE workspace_id=$1 AND happened_at >= $2 AND happened_at < $3
-   AND ($4='' OR team_id=nullif($4,'')::uuid)
-), assignments AS (
- SELECT a.agent_id, count(*) AS assigned, count(*) FILTER (WHERE reply.id IS NULL) AS unanswered,
-        count(reply.id) AS first_reply_samples,
-        percentile_cont(0.5) WITHIN GROUP (ORDER BY
-          extract(epoch FROM reply.happened_at-greatest(a.happened_at,inbound.happened_at))) AS first_reply_seconds
- FROM period a
- LEFT JOIN LATERAL (
-   SELECT id FROM agent_report_events f
+// Each assignment a, with the event that ended it, the assignee's reply before
+// then, and the first customer message that reply answered.
+const assignmentReplyJoins = ` LEFT JOIN LATERAL (
+   SELECT id,happened_at FROM agent_report_events f
    WHERE f.workspace_id=$1 AND f.conversation_id=a.conversation_id AND f.kind='unassigned'
      AND f.id>a.id ORDER BY f.id LIMIT 1
  ) ended ON true
@@ -95,7 +90,74 @@ WITH period AS (
      AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.workspace_id=f.workspace_id AND m.id=f.message_id AND m.imported_history)
      AND f.id>a.id AND f.id<reply.id ORDER BY f.id LIMIT 1
  ) inbound ON true
- WHERE a.kind='assigned' GROUP BY a.agent_id
+`
+
+// Team-wide figures for one period. A median cannot be built from per-agent ones.
+const teamPeriodSQL = `
+WITH period AS (
+ SELECT * FROM agent_report_events
+ WHERE workspace_id=$1 AND happened_at >= $2 AND happened_at < $3
+   AND ($4='' OR team_id=nullif($4,'')::uuid)
+)
+SELECT (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY
+          extract(epoch FROM reply.happened_at-greatest(a.happened_at,inbound.happened_at)))
+ FROM period a
+` + assignmentReplyJoins + ` WHERE a.kind='assigned'),
+ (SELECT count(*) FROM period WHERE kind='closed' AND agent_id IS NOT NULL)
+`
+
+// Open chats, assigned or not, where the customer spoke last.
+const waitingSQL = `
+SELECT count(*),extract(epoch FROM clock_timestamp()-min(lm.created_at))::float8
+FROM conversations c
+LEFT JOIN teams t ON t.workspace_id=c.workspace_id AND t.is_default
+JOIN LATERAL (SELECT created_at,direction FROM messages WHERE workspace_id=c.workspace_id AND conversation_id=c.id AND direction<>'note' ORDER BY position DESC LIMIT 1) lm ON lm.direction='inbound'
+WHERE c.workspace_id=$1 AND c.status='open' AND ($2='' OR coalesce(c.team_id,t.id)=nullif($2,'')::uuid)
+`
+
+type teamSummary struct {
+	Waiting            int      `json:"waiting"`
+	LongestWait        *float64 `json:"longest_wait_seconds"`
+	FirstReply         *float64 `json:"first_reply_seconds"`
+	PreviousFirstReply *float64 `json:"previous_first_reply_seconds"`
+	Resolved           int      `json:"resolved"`
+	PreviousResolved   *int     `json:"previous_resolved"`
+}
+
+func (s *Server) teamSummary(ctx context.Context, workspace, team string, start, end, started time.Time) (teamSummary, error) {
+	var out teamSummary
+	if err := s.Pool.QueryRow(ctx, waitingSQL, workspace, team).Scan(&out.Waiting, &out.LongestWait); err != nil {
+		return out, err
+	}
+	if err := s.Pool.QueryRow(ctx, teamPeriodSQL, workspace, start, end, team).Scan(&out.FirstReply, &out.Resolved); err != nil {
+		return out, err
+	}
+	// The same number of calendar days, so a daylight-saving change cannot shift it.
+	days := int(end.Sub(start).Round(24*time.Hour) / (24 * time.Hour))
+	before := start.AddDate(0, 0, -days)
+	if before.Before(started) {
+		return out, nil
+	}
+	var resolved int
+	err := s.Pool.QueryRow(ctx, teamPeriodSQL, workspace, before, start, team).Scan(&out.PreviousFirstReply, &resolved)
+	out.PreviousResolved = &resolved
+	return out, err
+}
+
+// Assignments use a start-date cohort with answers observed through the report
+// end. Resolution and distinct reply counts use the time of their own events.
+const agentPerformanceSQL = `
+WITH period AS (
+ SELECT * FROM agent_report_events
+ WHERE workspace_id=$1 AND happened_at >= $2 AND happened_at < $3
+   AND ($4='' OR team_id=nullif($4,'')::uuid)
+), assignments AS (
+ SELECT a.agent_id, count(*) AS assigned, count(*) FILTER (WHERE reply.id IS NULL AND ended.happened_at<$3) AS unanswered,
+        count(reply.id) AS first_reply_samples,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY
+          extract(epoch FROM reply.happened_at-greatest(a.happened_at,inbound.happened_at))) AS first_reply_seconds
+ FROM period a
+` + assignmentReplyJoins + ` WHERE a.kind='assigned' GROUP BY a.agent_id
 ), replies AS (
  SELECT agent_id,count(DISTINCT conversation_id) AS replied FROM period
  WHERE kind='reply' GROUP BY agent_id

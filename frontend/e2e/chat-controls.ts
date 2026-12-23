@@ -16,9 +16,11 @@ export async function conversationStatus(
   status: "Open" | "Closed",
 ) {
   await page
-    .getByRole("combobox", { name: "Conversation status", exact: true })
+    .getByRole("button", {
+      name: status === "Closed" ? "Resolve" : "Reopen",
+      exact: true,
+    })
     .click();
-  await page.getByRole("option", { name: status, exact: true }).click();
 }
 
 /** The inbox opens on the signed-in person's chats. */

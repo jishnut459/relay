@@ -246,8 +246,8 @@ metrics use the conversation team recorded when each event happened.
 
 First-reply samples belong to assignments started in the selected period. The
 timer begins at assignment or the first later customer message before the
-reply. An assignment without an accepted reply by the end of the period
-appears under **Unanswered**. Close credit goes to the closer. For conversations
+reply. An assignment that moved on or closed without an accepted reply by the end of the
+period appears under **Missed replies**; one still waiting does not. Close credit goes to the closer. For conversations
 already open when reporting starts, the first post-deployment close counts as a
 resolution, with unknown elapsed time and unknown prior reply status.
 
@@ -322,7 +322,8 @@ Moving a chat to a different team clears its assignee unless another eligible
 agent is supplied.
 
 Each person can **Go offline** from the account menu, until their next shift or
-until a chosen date and time. New chats skip anyone who is offline or outside
+until a chosen date and time. Someone without shifts (always available) must
+choose a date and time; the API rejects the request otherwise. New chats skip anyone who is offline or outside
 their working hours; their open chats stay with them. Nobody can be online
 outside their working hours.
 

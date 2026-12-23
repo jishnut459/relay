@@ -1,15 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CircleHelp, LogOut, MessageCircle, PanelLeftOpen } from "lucide-react";
-import { InboxDialogContent } from "@/components/inbox-dialog";
+import { LogOut, MessageCircle, PanelLeftOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { DropdownMenu } from "@/components/ui/overlays";
 import {
   AvailabilityItems,
@@ -42,7 +35,6 @@ export function WorkspaceHeader({
   onAccountOpen: () => void;
 }) {
   const [offlineOpen, setOfflineOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
   return (
     <header className="app-topbar">
       <div className="brand flex items-center gap-2.5">
@@ -113,13 +105,6 @@ export function WorkspaceHeader({
                 />
               )}
               <DropdownMenu.Item
-                onClick={() => setHelpOpen(true)}
-                className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-accent"
-              >
-                <CircleHelp size={15} />
-                Inbox help
-              </DropdownMenu.Item>
-              <DropdownMenu.Item
                 disabled={busy}
                 onClick={onSignOut}
                 className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-accent data-[disabled]:opacity-50"
@@ -132,35 +117,12 @@ export function WorkspaceHeader({
         </DropdownMenu.Root>
         <OfflineDialog
           open={offlineOpen}
-          scheduled={!!member?.work_hours}
+          hours={member?.work_hours}
+          timezone={timezone}
           busy={busy}
           onClose={() => setOfflineOpen(false)}
           onChange={onAvailability}
         />
-        <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
-          <InboxDialogContent>
-            <DialogHeader>
-              <DialogTitle>Inbox help</DialogTitle>
-              <DialogDescription>
-                Everything your team needs for a helpful conversation.
-              </DialogDescription>
-            </DialogHeader>
-            <ol className="inbox-dialog-body space-y-4 text-sm list-decimal pl-5 text-muted-foreground">
-              <li>
-                Choose a conversation, then assign a teammate or take it over
-                yourself.
-              </li>
-              <li>
-                Send a reply or switch to a private note to leave context for
-                your team.
-              </li>
-              <li>
-                Add tags to organize the conversation. Close it when you have
-                helped the customer.
-              </li>
-            </ol>
-          </InboxDialogContent>
-        </Dialog>
       </div>
     </header>
   );

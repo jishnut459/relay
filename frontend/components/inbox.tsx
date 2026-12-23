@@ -8,16 +8,13 @@ import {
   type ReactNode,
 } from "react";
 import {
-  CheckCheck,
-  Inbox as InboxIcon,
+  MessagesSquare,
   Paperclip,
   Send,
-  StickyNote,
   Lock,
   UserRound,
   Search,
   ContactRound,
-  CircleCheck,
   Zap,
   Smile,
   LayoutTemplate,
@@ -25,11 +22,12 @@ import {
 } from "lucide-react";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { ContactDetails } from "@/components/contact-details";
+import dynamic from "next/dynamic";
+import { hasTicks, MessageTicks } from "@/components/ui/message-ticks";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip } from "@/components/ui/tooltip";
-import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { ActiveChatHeader } from "@/components/active-chat-header";
 import { useAgentChatActivity } from "@/components/use-agent-chat-activity";
 import { QuickReplyInput } from "@/components/quick-reply-input";
@@ -51,6 +49,7 @@ import {
   api,
   type User,
   type Member,
+  type ContactInsights,
   type Conversation,
   type Message,
   type Team,
@@ -58,6 +57,11 @@ import {
   type Workspace,
 } from "@/lib/api";
 type Run = (f: () => Promise<void>) => Promise<void>;
+// The emoji list is large, so it loads the first time the picker opens.
+const EmojiPicker = dynamic(() => import("@/components/emoji-picker"), {
+  ssr: false,
+});
+
 function waited(ms: number) {
   const minutes = Math.max(0, Math.floor(ms / 60000));
   if (minutes < 60) return `${minutes}m`;
@@ -411,9 +415,30 @@ export function Inbox({
     setQuickRepliesOpen(false);
   }
 
+  const [insights, setInsights] = useState<{
+    path: string;
+    data: ContactInsights;
+  }>();
+  useEffect(() => {
+    if (!selected) return;
+    let current = true;
+    inboxRequest<ContactInsights>(`${path}/insights`)
+      .then((data) => {
+        // The preview has no history to report.
+        if (current && data?.times) setInsights({ path, data });
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [inboxRequest, path, selected, active?.status, active?.last_message_at]);
+  const customer = {
+    insights: insights?.path === path ? insights.data : undefined,
+    now,
+  };
   const tagEditor = (
     <form
-      className="tag-editor flex gap-2 mt-4"
+      className="tag-editor flex gap-2 mt-2"
       onSubmit={(e) => {
         e.preventDefault();
         if (tag.trim())
@@ -428,6 +453,7 @@ export function Inbox({
     >
       <Input
         aria-label="Add tag"
+        autoFocus
         placeholder="Add a tag…"
         className="h-7 text-xs max-w-40"
         value={tag}
@@ -588,11 +614,10 @@ export function Inbox({
                   <div className="conversation-preview-row">
                     <p className="conversation-preview truncate">
                       {c.last_message_direction === "outbound" &&
-                        c.last_message_state === "read" && (
-                          <CheckCheck
-                            size={12}
-                            className="inline mr-1 text-sky-500"
-                          />
+                        hasTicks(c.last_message_state ?? "") && (
+                          <span className="mr-1">
+                            <MessageTicks state={c.last_message_state!} />
+                          </span>
                         )}
                       {c.preview}
                     </p>
@@ -634,7 +659,7 @@ export function Inbox({
           )}
           {!loading && !visibleConversations.length && (
             <div className="p-8 text-center text-sm text-muted-foreground">
-              <InboxIcon className="mx-auto mb-3" size={26} />
+              <MessagesSquare className="mx-auto mb-3" size={26} />
               <p>
                 {conversations.length
                   ? "No chats match this view."
@@ -686,7 +711,7 @@ export function Inbox({
         {!selected ? (
           <div className="flex flex-1 flex-col justify-center items-center text-center p-8">
             <div className="bg-muted rounded-2xl p-5 mb-5">
-              <InboxIcon size={32} className="text-primary" />
+              <MessagesSquare size={32} className="text-foreground" />
             </div>
             <h3 className="font-semibold text-lg">
               A good conversation starts here
@@ -720,8 +745,9 @@ export function Inbox({
               history={audit}
               contactDetails={
                 <ContactDetails
+                  key={active?.id}
+                  {...customer}
                   conversation={active}
-                  members={members}
                   tagEditor={tagEditor}
                   notes={messages.filter((m) => m.direction === "note")}
                   onRemoveTag={(tag) =>
@@ -734,20 +760,20 @@ export function Inbox({
               }
             />
             {selected === initialConversation && firstConversationBanner}
-            <p className="px-4 py-1 text-xs text-muted-foreground">
-              {inboxRequest === api
-                ? "Active chat time is estimated while this chat is in focus and you’ve interacted within the past minute."
-                : "Preview messages are simulated."}
-            </p>
+            {inboxRequest !== api && (
+              <p className="px-4 py-1 text-xs text-muted-foreground">
+                Preview messages are simulated.
+              </p>
+            )}
             <div className="timeline-shell relative flex-1 min-h-0">
               <div
                 ref={timeline.viewport}
                 onScroll={timeline.onScroll}
-                className="message-timeline conversation-scroll h-full p-5"
+                className="message-timeline conversation-scroll h-full p-3"
                 aria-label="Message history"
                 aria-live="polite"
               >
-                <div ref={timeline.content} className="space-y-4">
+                <div ref={timeline.content}>
                   {hasMore && (
                     <Button
                       size="sm"
@@ -807,7 +833,7 @@ export function Inbox({
                       (a, b) =>
                         new Date(a.time).getTime() - new Date(b.time).getTime(),
                     )
-                    .map((item) => {
+                    .map((item, index, all) => {
                       if (item.kind === "activity")
                         return (
                           <div
@@ -830,20 +856,30 @@ export function Inbox({
                           </div>
                         );
                       const m = item.message;
+                      const before = all[index - 1];
+                      // Follow-ups from the same side share one sender label.
+                      const grouped =
+                        before?.kind === "message" &&
+                        before.message.direction === m.direction;
                       return (
                         <div
                           key={m.id}
                           data-timeline-id={`message-${m.id}`}
-                          className={`flex ${m.direction === "inbound" ? "justify-start" : m.direction === "note" ? "justify-center" : "justify-end"}`}
+                          className={`message-row flex ${grouped ? "grouped" : ""} ${m.direction === "inbound" ? "justify-start" : m.direction === "note" ? "justify-center" : "justify-end"}`}
                         >
                           <div
                             className={`bubble text-sm border ${m.direction === "inbound" ? "bubble-inbound" : m.direction === "note" ? "bubble-note" : "bubble-outbound"}`}
                           >
-                            <p className="bubble-sender">
+                            <p
+                              className={grouped ? "sr-only" : "bubble-sender"}
+                            >
                               {m.direction === "note" ? (
                                 <>
                                   <Lock size={14} aria-hidden="true" />
-                                  Private note
+                                  <span>Private note</span>
+                                  <span className="bubble-note-hint">
+                                    Only your team can see this
+                                  </span>
                                 </>
                               ) : m.direction === "inbound" ? (
                                 active?.name || "Customer"
@@ -851,11 +887,6 @@ export function Inbox({
                                 "Team reply"
                               )}
                             </p>
-                            {m.direction === "note" && (
-                              <p className="mb-2 text-xs text-muted-foreground">
-                                Only your team can see this
-                              </p>
-                            )}
                             {m.body}
                             {m.media_state === "pending" && (
                               <p
@@ -900,7 +931,7 @@ export function Inbox({
                                 Attachment
                               </a>
                             )}
-                            <div className="message-meta flex items-center justify-end gap-2 mt-2 text-[10px] text-muted-foreground">
+                            <div className="message-meta flex items-center gap-1 text-muted-foreground">
                               <time>
                                 {new Date(m.created_at).toLocaleTimeString([], {
                                   hour: "2-digit",
@@ -913,17 +944,15 @@ export function Inbox({
                                     m.state === "failed" ? "text-red-700" : ""
                                   }
                                 >
-                                  {m.state === "read" && (
-                                    <CheckCheck
-                                      size={12}
-                                      className="inline mr-1 text-sky-600"
-                                    />
+                                  {hasTicks(m.state) ? (
+                                    <MessageTicks state={m.state} />
+                                  ) : m.state === "uncertain" ? (
+                                    "Delivery uncertain"
+                                  ) : m.state === "confirmed" ? (
+                                    "Confirmed by teammate"
+                                  ) : (
+                                    m.state
                                   )}
-                                  {m.state === "uncertain"
-                                    ? "Delivery uncertain"
-                                    : m.state === "confirmed"
-                                      ? "Confirmed by teammate"
-                                      : m.state}
                                 </span>
                               )}
                             </div>
@@ -1230,50 +1259,32 @@ export function Inbox({
                             side="top"
                             align="start"
                             sideOffset={8}
-                            className="thread-dropdown grid grid-cols-4 gap-1"
+                            className="z-60 outline-none"
                             aria-label="Choose emoji"
                           >
-                            {[
-                              ["😀", "Smile"],
-                              ["👍", "Thumbs up"],
-                              ["🙏", "Thank you"],
-                              ["😊", "Happy"],
-                              ["❤️", "Heart"],
-                              ["✅", "Check mark"],
-                              ["🎉", "Celebrate"],
-                              ["👋", "Wave"],
-                            ].map(([emoji, label]) => (
-                              <button
-                                type="button"
-                                key={label}
-                                className="rounded-md p-2 text-lg hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-                                aria-label={label}
-                                onClick={() => {
-                                  const input = replyInput.current;
-                                  const start =
-                                    input?.selectionStart ?? body.length;
-                                  const end =
-                                    input?.selectionEnd ?? body.length;
-                                  setBody(
-                                    body.slice(0, start) +
-                                      emoji +
-                                      body.slice(end),
-                                  );
-                                  setEmojiOpen(false);
-                                  requestAnimationFrame(() => {
-                                    if (currentSelection(base, selected)) {
-                                      replyInput.current?.focus();
-                                      replyInput.current?.setSelectionRange(
-                                        start + emoji.length,
-                                        start + emoji.length,
-                                      );
-                                    }
-                                  });
-                                }}
-                              >
-                                {emoji}
-                              </button>
-                            ))}
+                            <EmojiPicker
+                              onPick={(emoji) => {
+                                const input = replyInput.current;
+                                const start =
+                                  input?.selectionStart ?? body.length;
+                                const end = input?.selectionEnd ?? body.length;
+                                setBody(
+                                  body.slice(0, start) +
+                                    emoji +
+                                    body.slice(end),
+                                );
+                                setEmojiOpen(false);
+                                requestAnimationFrame(() => {
+                                  if (currentSelection(base, selected)) {
+                                    replyInput.current?.focus();
+                                    replyInput.current?.setSelectionRange(
+                                      start + emoji.length,
+                                      start + emoji.length,
+                                    );
+                                  }
+                                });
+                              }}
+                            />
                           </Popover.Content>
                         </Popover.Portal>
                       </Popover.Root>
@@ -1330,8 +1341,17 @@ export function Inbox({
         </div>
         {active && selected ? (
           <ContactDetails
+            key={active.id}
+            {...customer}
             conversation={active}
-            members={members}
+            onAddNote={() => {
+              switchComposerMode(true);
+              document
+                .querySelector<HTMLTextAreaElement>(
+                  ".message-composer textarea",
+                )
+                ?.focus();
+            }}
             tagEditor={tagEditor}
             notes={messages.filter((m) => m.direction === "note")}
             onRemoveTag={(tag) =>
@@ -1422,117 +1442,5 @@ function ResolveDelivery({
         </Button>
       </InboxDialogContent>
     </Dialog>
-  );
-}
-
-function ContactDetails({
-  conversation: c,
-  members,
-  tagEditor,
-  notes = [],
-  onRemoveTag,
-  busy = false,
-}: {
-  conversation: Conversation | undefined;
-  members: Member[];
-  tagEditor?: ReactNode;
-  notes?: Message[];
-  onRemoveTag?: (tag: string) => void;
-  busy?: boolean;
-}) {
-  if (!c) return null;
-  return (
-    <div className="contact-overview">
-      <div className="contact-identity flex items-center gap-3">
-        <span className="customer-avatar size-10!">
-          {c.name.slice(0, 2).toUpperCase()}
-        </span>
-        <h3 className="text-sm font-semibold break-words">{c.name}</h3>
-      </div>
-      <details className="contact-card" open>
-        <summary className="contact-card-heading">
-          <ContactRound size={13} />
-          Contact info
-        </summary>
-        <dl className="contact-facts">
-          <dt>Display name</dt>
-          <dd>{c.name}</dd>
-          <dt>Phone</dt>
-          <dd>+{c.phone}</dd>
-          <dt>Channel</dt>
-          <dd className="flex items-center gap-1.5">
-            <WhatsAppIcon size={12} className="text-primary" />
-            WhatsApp
-          </dd>
-        </dl>
-      </details>
-      <details className="contact-card" open>
-        <summary className="contact-card-heading">
-          <UserRound size={13} />
-          Contact attributes
-        </summary>
-        <dl className="contact-facts">
-          <dt>Status</dt>
-          <dd className="capitalize flex gap-1.5 items-center">
-            <CircleCheck size={13} className="text-primary" />
-            {c.status}
-          </dd>
-          <dt>Assigned to</dt>
-          <dd className="break-all">
-            {members.find((m) => m.id === c.assigned_to)?.email || "Unassigned"}
-          </dd>
-          <dt>Last message</dt>
-          <dd>
-            {c.last_message_at
-              ? new Date(c.last_message_at).toLocaleDateString(undefined, {
-                  month: "short",
-                  day: "numeric",
-                })
-              : "No messages yet"}
-          </dd>
-        </dl>
-      </details>
-      <details className="contact-card" open>
-        <summary className="contact-card-heading">Tags</summary>
-        <div className="flex flex-wrap gap-1.5">
-          {c.tags.length ? (
-            c.tags.map((t) => (
-              <button
-                type="button"
-                key={t}
-                disabled={busy}
-                aria-label={`Remove tag ${t}`}
-                onClick={() => onRemoveTag?.(t)}
-              >
-                <Badge variant="outline" className="text-[10px]">
-                  {t} ×
-                </Badge>
-              </button>
-            ))
-          ) : (
-            <span className="text-xs text-muted-foreground">No tags added</span>
-          )}
-        </div>
-        {tagEditor}
-      </details>
-      <details className="contact-card">
-        <summary className="contact-card-heading">
-          <StickyNote size={13} />
-          Private notes
-        </summary>
-        {notes.length ? (
-          notes.map((note) => (
-            <div key={note.id} className="contact-note">
-              <p>{note.body || "Attachment"}</p>
-              <time dateTime={note.created_at}>
-                {new Date(note.created_at).toLocaleString()}
-              </time>
-            </div>
-          ))
-        ) : (
-          <p className="text-xs text-muted-foreground">No notes added yet</p>
-        )}
-      </details>
-    </div>
   );
 }

@@ -273,9 +273,6 @@
 .workspace-select {
   max-width: 200px;
   font-weight: 600;
-  border: none;
-  background: transparent;
-  padding-left: 4px;
   font-size: 13px;
 }
 .workspace-content {
@@ -581,16 +578,6 @@
 .thread-heading-right {
   flex-shrink: 0;
 }
-.thread-support-icon {
-  width: 31px;
-  height: 31px;
-  border: 1px solid #a2aaa6;
-  border-radius: 50%;
-  color: var(--secondary-text);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
 .thread-identity {
   min-width: 0;
 }
@@ -602,32 +589,27 @@
   white-space: nowrap;
 }
 .thread-identity p {
-  margin-top: 2px;
-  font-size: 10px;
+  font-size: 12px;
+  line-height: 16px;
   color: var(--secondary-text);
 }
-.thread-square-action {
-  background: var(--background);
-  border-radius: 5px;
-  width: 32px;
-  height: 32px;
+.thread-assignee {
+  gap: 5px;
+  font-size: 12px;
 }
 .thread-reply-window {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  color: var(--secondary-text);
-  font-size: 11px;
-  margin-right: 3px;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--quiet);
+  font-size: 12px;
   white-space: nowrap;
 }
-.thread-header [data-slot="select-trigger"] {
-  border-radius: 4px;
-  height: 32px;
+.thread-resolve {
   font-size: 12px;
-  padding: 3px 7px;
-  min-width: 73px;
-  box-shadow: none;
 }
 .thread-dropdown {
   z-index: 60;
@@ -651,6 +633,11 @@
 .thread-detail {
   container-type: inline-size;
 }
+@container (max-width: 640px) {
+  .thread-wide {
+    display: none;
+  }
+}
 @container (max-width: 520px) {
   .thread-header {
     flex-wrap: wrap;
@@ -673,8 +660,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
-  padding: 16px 4px;
+  gap: 2px;
+  padding: 6px 4px;
   text-align: center;
   color: var(--secondary-text);
   font-size: 11px;
@@ -923,6 +910,12 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   align-items: stretch;
+}
+/* The Automations page is full width; match the three template columns. */
+@media (min-width: 1280px) {
+  section[aria-label="Quick replies"] .quick-response-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .quick-response-card {
   position: relative;
@@ -1187,20 +1180,31 @@
 }
 .bubble {
   position: relative;
-  margin-bottom: 20px;
+  display: flow-root;
   max-width: 85%;
   overflow-wrap: anywhere;
   border-radius: 7px;
-  padding: 10px 14px;
+  padding: 4px 8px;
   white-space: pre-wrap;
-  line-height: 1.6;
+  line-height: 1.45;
   box-shadow: 0 1px 2px #263d2e06;
 }
+/* Time sits at the end of the last line, or wraps under it. */
 .message-meta {
-  position: static;
-  margin-top: 4px;
-  flex-wrap: wrap;
-  font-size: 11px;
+  position: relative;
+  top: 5px;
+  float: right;
+  margin-left: 10px;
+  white-space: nowrap;
+}
+.message-meta ~ * {
+  clear: both;
+}
+.message-row {
+  margin-top: 10px;
+}
+.message-row.grouped {
+  margin-top: 2px;
 }
 .message-meta .text-primary {
   color: #24596b;
@@ -1231,9 +1235,13 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 0 4px;
-  font-size: 12px;
+  margin: 0;
+  font-size: 11px;
   font-weight: 600;
+}
+.bubble-note-hint {
+  font-weight: 400;
+  color: var(--secondary-text);
 }
 .bubble-note .bubble-sender {
   color: #854d0e;
@@ -1269,92 +1277,18 @@
   background: #fff;
 }
 .contact-overview {
-  padding: 0 16px;
+  padding: 14px 16px 0;
   display: flex;
   flex-direction: column;
   gap: 0;
 }
-.contact-identity {
-  padding-block: 18px;
-  border-bottom: 1px solid var(--divider);
-}
-.contact-card {
-  background: white;
-  border-bottom: 1px solid var(--divider);
-  padding: 14px 0;
-  min-width: 0;
-}
-.contact-card-heading {
-  font-size: 10px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  list-style: none;
-  text-transform: uppercase;
-  letter-spacing: 0.035em;
-  color: var(--secondary-text);
-  font-weight: 600;
-  margin-bottom: 0;
-}
-.contact-card-heading::-webkit-details-marker {
-  display: none;
-}
-.contact-card-heading::after {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-right: 1px solid currentColor;
-  border-bottom: 1px solid currentColor;
-  transform: rotate(45deg);
-  margin-left: auto;
-}
-.contact-card[open] > .contact-card-heading {
-  margin-bottom: 14px;
-}
-.contact-card[open] > .contact-card-heading::after {
-  transform: rotate(225deg);
-}
-.contact-card-label {
-  font-size: 11px;
-  font-weight: 500;
-}
-.contact-note {
-  border: 1px solid #ebe6c4;
-  border-radius: 6px;
-  background: #fffdf2;
-  padding: 10px;
-  margin-top: 8px;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-.contact-note time {
-  display: block;
-  margin-top: 6px;
-  font-size: 10px;
-  color: var(--color-muted-foreground);
-}
 .tag-editor input {
   min-width: 0;
-}
-.contact-facts {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 7px;
-  font-size: 11px;
 }
 .message-composer button[type="submit"] {
   background: var(--primary);
   color: white;
   border-radius: 8px;
-}
-.contact-facts dt {
-  color: var(--color-muted-foreground);
-  margin-top: 8px;
-}
-.contact-facts dd {
-  font-weight: 500;
 }
 .auth-showcase {
   background: var(--quiet);
@@ -1505,7 +1439,6 @@
     min-width: 0;
     max-width: 128px;
     font-size: 12px;
-    padding-right: 0;
   }
   .account-avatar {
     width: 28px;
@@ -1532,9 +1465,6 @@
   }
   .thread-header h2 {
     font-size: 14px;
-  }
-  .thread-header p {
-    font-size: 10px;
   }
   .message-composer {
     padding: 12px;
@@ -1658,16 +1588,14 @@
 .conversation-time,
 .conversation-row-footer,
 .conversation-agent,
-.thread-identity p,
-.thread-reply-window,
-.contact-note time {
+.thread-reply-window {
   color: var(--foreground);
 }
 .conversation-status {
   color: var(--foreground);
 }
 .message-meta {
-  font-size: 12px;
+  font-size: 10px;
 }
 .message-composer button[type="submit"] {
   background: var(--primary);
@@ -1714,10 +1642,6 @@
   bottom: 0;
   background: inherit;
   padding-top: 4px;
-}
-.contact-card-heading:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 3px;
 }
 .mobile-inbox-menu {
   display: none;
@@ -1810,8 +1734,9 @@
     padding-inline-end: 56px;
   }
   .thread-header .thread-square-action,
+  .thread-header .thread-resolve,
   .thread-header .thread-back {
-    width: 44px;
+    min-width: 44px;
     height: 44px;
   }
 }
@@ -1884,8 +1809,7 @@
     cursor: pointer;
   }
 }
-.composer-attach:hover,
-.contact-card-heading:hover {
+.composer-attach:hover {
   background-color: var(--quiet);
 }
 .account-menu-trigger:hover .account-avatar {
@@ -1895,10 +1819,6 @@
 /* Team Inbox borrows WhatsApp's cues. The rest of Relay stays neutral. */
 .inbox-page {
   --primary: #0f7a5f;
-}
-.inbox-page .conversation-row.active {
-  background: #eef7f3;
-  box-shadow: inset 3px 0 var(--primary);
 }
 .inbox-page .message-timeline {
   background: #f6f4f0;

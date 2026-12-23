@@ -122,15 +122,17 @@ func (s *Server) availability(w http.ResponseWriter, r *http.Request, a actor) {
 		if fail(w, err) {
 			return
 		}
-		if next, ok := nextShift(hours, loc, now); ok {
-			until = &next
+		next, ok := nextShift(hours, loc, now)
+		if !ok {
+			problem(w, 400, "Choose when you will be back")
+			return
 		}
+		until = &next
 	}
-	// No time means offline until they switch back.
 	_, err := s.Pool.Exec(r.Context(), `UPDATE workspace_members
 		SET offline_until=CASE WHEN $1
 		-- Keep when they came back: handoff timers restart from it.
-		THEN CASE WHEN offline_until>now() THEN now() ELSE offline_until END ELSE coalesce($2::timestamptz,'infinity') END
+		THEN CASE WHEN offline_until>now() THEN now() ELSE offline_until END ELSE $2::timestamptz END
 		WHERE workspace_id=$3 AND user_id=$4`, in.Available, until, a.Workspace, a.ID)
 	if !fail(w, err) {
 		w.WriteHeader(204)
