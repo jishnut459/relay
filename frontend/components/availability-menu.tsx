@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Moon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Select, SelectItem } from "@/components/ui/select";
 import {
   Dialog,
@@ -19,6 +20,7 @@ import {
   nextShiftText,
   timeOptions,
 } from "@/lib/availability";
+import { keyDate } from "@/lib/calendar";
 import type { Member } from "@/lib/api";
 
 export type AvailabilityChange = { available: boolean; until?: string };
@@ -83,25 +85,11 @@ export function AvailabilityItems({
 const cardClass =
   "block cursor-pointer rounded-xl border p-3 has-[:checked]:border-foreground has-[:checked]:ring-1 has-[:checked]:ring-foreground has-[:focus-visible]:outline-2";
 
-// Local calendar days, so the picked time means what the person sees.
-function upcomingDays(count: number) {
-  const now = new Date();
-  return Array.from({ length: count }, (_, i) => {
-    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
-    return {
-      value: [day.getFullYear(), day.getMonth() + 1, day.getDate()].join("-"),
-      label: day.toLocaleDateString("en-GB", {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
-      }),
-    };
-  });
-}
-
+// Local time, so the picked time means what the person sees.
 function moment(day: string, minutes: string) {
-  const [year, month, date] = day.split("-").map(Number);
-  return new Date(year, month - 1, date, 0, Number(minutes));
+  const at = keyDate(day);
+  at.setHours(0, Number(minutes));
+  return at;
 }
 
 export function OfflineDialog({
@@ -135,19 +123,12 @@ export function OfflineDialog({
   }
   const picker = (
     <div className="mt-3 flex gap-2">
-      <Select
+      <DatePicker
         className="flex-1"
-        aria-label="Back on date"
-        placeholder="Date"
+        label="Back on date"
         value={day}
-        onValueChange={setDay}
-      >
-        {upcomingDays(60).map((d) => (
-          <SelectItem key={d.value} value={d.value}>
-            {d.label}
-          </SelectItem>
-        ))}
-      </Select>
+        onChange={setDay}
+      />
       <Select
         className="w-32"
         aria-label="Back at time"
@@ -186,7 +167,7 @@ export function OfflineDialog({
             close();
           }}
         >
-          <fieldset className="inbox-dialog-body space-y-2 text-sm">
+          <fieldset className="inbox-dialog-body -m-1 space-y-2 text-sm">
             <legend className="sr-only">Go offline until</legend>
             {nextShift ? (
               <>

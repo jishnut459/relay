@@ -163,8 +163,16 @@ test("admin invites an agent into a team, manages access and revokes invitations
   const confirm = away.getByRole("button", { name: "Go offline" });
   await expect(away.getByLabel("Until my next shift")).toHaveCount(0);
   await expect(confirm).toBeDisabled();
-  await away.getByRole("combobox", { name: "Back on date" }).click();
-  await page.getByRole("option").nth(1).click();
+  await away.getByRole("button", { name: "Back on date" }).click();
+  // The past cannot be picked: not this month's days, nor an earlier month.
+  await expect(
+    page.getByRole("button", { name: "Previous month" }),
+  ).toBeDisabled();
+  const days = page.locator('[data-slot="calendar"] button[data-day]');
+  const today = await page.evaluate(() => new Date().getDate());
+  await expect(days.and(page.locator(":disabled"))).toHaveCount(today - 1);
+  await page.getByRole("button", { name: "Next month" }).click();
+  await days.first().click();
   await expect(confirm).toBeDisabled();
   await away.getByRole("combobox", { name: "Back at time" }).click();
   await page.getByRole("option", { name: "9:00 AM", exact: true }).click();
