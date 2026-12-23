@@ -111,7 +111,7 @@ jobs:
         run: |
           docker compose stop api
           docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U whatsapp -d whatsapp -c "DELETE FROM river_job WHERE kind IN ('support_routing_timeout','support_signup_prune','support_coexistence_sync','support_routing_sweep')"
-          docker compose --profile tools run --rm migrate down 6
+          docker compose --profile tools run --rm migrate down 7
           if docker compose exec -T postgres psql -U whatsapp -d whatsapp -c 'SELECT imported_history FROM messages LIMIT 1' >/dev/null 2>&1; then
             echo "Coexistence history marker should be removed after rollback"
             exit 1
@@ -128,8 +128,12 @@ jobs:
             echo "routing settings should be removed after rollback"
             exit 1
           fi
+          if docker compose exec -T postgres psql -U whatsapp -d whatsapp -c 'SELECT count(*) FROM pending_signups' >/dev/null 2>&1; then
+            echo "pending signups should be removed after rollback"
+            exit 1
+          fi
           docker compose --profile tools run --rm migrate up
-          docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U whatsapp -d whatsapp -c 'SELECT count(*) FROM embedded_signup_attempts; SELECT count(*) FROM whatsapp_template_drafts; SELECT count(*) FROM team_routing; SELECT count(*) FROM conversations; SELECT imported_history FROM messages LIMIT 1'
+          docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U whatsapp -d whatsapp -c 'SELECT count(*) FROM pending_signups; SELECT count(*) FROM embedded_signup_attempts; SELECT count(*) FROM whatsapp_template_drafts; SELECT count(*) FROM team_routing; SELECT count(*) FROM conversations; SELECT imported_history FROM messages LIMIT 1'
           docker compose start api
       - name: Inspect services on failure
         if: failure()
