@@ -734,11 +734,11 @@ export function Inbox({
               }
             />
             {selected === initialConversation && firstConversationBanner}
-            <p className="px-4 py-1 text-xs text-muted-foreground">
-              {inboxRequest === api
-                ? "Active chat time is estimated while this chat is in focus and you’ve interacted within the past minute."
-                : "Preview messages are simulated."}
-            </p>
+            {inboxRequest !== api && (
+              <p className="px-4 py-1 text-xs text-muted-foreground">
+                Preview messages are simulated.
+              </p>
+            )}
             <div className="timeline-shell relative flex-1 min-h-0">
               <div
                 ref={timeline.viewport}

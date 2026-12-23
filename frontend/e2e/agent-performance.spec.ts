@@ -59,7 +59,7 @@ test("agent performance filters and focused activity sampling", async ({
   await page.clock.install();
   await page.goto("/");
   await page.getByRole("button", { name: /Reporting customer/ }).click();
-  await expect(page.getByText(/Active chat time is estimated/)).toBeVisible();
+  await expect(page.getByText(/Active chat time is estimated/)).toHaveCount(0);
   await expect.poll(() => samples.length).toBe(1);
   await page.clock.runFor(15_500);
   await expect.poll(() => samples.length).toBe(2);
