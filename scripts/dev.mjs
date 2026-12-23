@@ -44,6 +44,11 @@ export function isWatched(relativePath) {
   return /(\.go|(^|[\\/])go\.(mod|sum))$/.test(relativePath);
 }
 
+// Next prints its bind address, but sign-in only accepts the localhost origin.
+export function webLine(line, webPort) {
+  return line.replace(`http://127.0.0.1:${webPort}`, `http://localhost:${webPort}`);
+}
+
 // Windows allows the same port on different addresses, so try each one.
 export async function portFree(port) {
   for (const host of ["127.0.0.1", "0.0.0.0", "::"]) {
@@ -70,14 +75,14 @@ function requireTool(command, args, message) {
 
 const running = new Set();
 
-function start(label, command, args, options) {
+function start(label, command, args, options, format = (line) => line) {
   const child = spawn(command, args, {
     stdio: ["ignore", "pipe", "pipe"],
     detached: !windows, // a process group of its own, so the whole tree can be stopped
     ...options,
   });
   for (const stream of [child.stdout, child.stderr]) {
-    readline.createInterface({ input: stream }).on("line", (line) => console.log(`${label} | ${line}`));
+    readline.createInterface({ input: stream }).on("line", (line) => console.log(`${label} | ${format(line)}`));
   }
   running.add(child);
   child.done = new Promise((resolve) => {
@@ -182,11 +187,13 @@ async function main() {
   });
 
   await rebuild();
+  if (stopping) return; // Ctrl+C during the first build
   web = start(
     "web",
     process.execPath,
     [path.join(frontend, "node_modules", "next", "dist", "bin", "next"), "dev", "-H", "127.0.0.1", "-p", String(webPort)],
     { cwd: frontend, env: { ...process.env, ...webEnv } },
+    (line) => webLine(line, webPort),
   );
   web.done.then((code) => {
     if (!web.stopped && !stopping) {

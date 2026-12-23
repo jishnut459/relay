@@ -60,7 +60,7 @@ The script starts PostgreSQL and Mailpit in Docker, applies migrations, then run
 
 Then try the simulator:
 
-1. Create an account (password of 12 to 72 bytes) and a workspace.
+1. Create an account (password: at least 8 characters with an uppercase letter, a lowercase letter and a number, and no character three times in a row) and a workspace.
 2. Follow **Set up your WhatsApp inbox** and connect simulated WhatsApp.
 3. Use **Simulate message**, open the conversation and reply.
 4. Invite an agent and open the invitation from Mailpit in a separate browser profile.

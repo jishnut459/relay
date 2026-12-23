@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
-import { settings, isWatched, portFree } from "./dev.mjs";
+import { settings, isWatched, portFree, webLine } from "./dev.mjs";
 
 test("defaults need no .env", () => {
   const s = settings("", {});
@@ -45,4 +45,9 @@ test("detects a busy port", async () => {
   assert.equal(await portFree(port), false);
   await new Promise((r) => server.close(r));
   assert.equal(await portFree(port), true);
+});
+
+test("shows the origin that sign-in accepts", () => {
+  assert.equal(webLine("- Local:        http://127.0.0.1:3000", 3000), "- Local:        http://localhost:3000");
+  assert.equal(webLine("proxy to http://127.0.0.1:8080", 3000), "proxy to http://127.0.0.1:8080");
 });
