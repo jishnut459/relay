@@ -10,6 +10,17 @@ export function defaultHours(): Window[] {
 export const clock = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
+export const clock12 = (minutes: number) =>
+  `${Math.floor(minutes / 60) % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${minutes < 720 ? "AM" : "PM"}`;
+
+/** Every half hour of the day, plus a saved time that falls between them. */
+export function timeOptions(current: number): number[] {
+  const halves = Array.from({ length: 48 }, (_, i) => i * 30);
+  return halves.includes(current)
+    ? halves
+    : [...halves, current].sort((a, b) => a - b);
+}
+
 export function describeHours(hours: Window[] | null | undefined): string {
   if (!hours?.length) return "Always available";
   // Weeks start on Monday here, so Sunday sorts last.

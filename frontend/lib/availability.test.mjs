@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  clock12,
+  timeOptions,
   defaultHours,
   describeHours,
   describeStatus,
@@ -44,4 +46,14 @@ test("working hours are read in the workspace timezone", () => {
   assert.equal(inHours(defaultHours(), "Asia/Kolkata", monday), true);
   assert.equal(inHours(defaultHours(), "Not/AZone", monday), false);
   assert.equal(inHours(null, "UTC", monday), true);
+});
+
+test("time options are half hours and keep an off-step saved time", () => {
+  assert.equal(timeOptions(540).length, 48);
+  assert.equal(timeOptions(540)[0], 0);
+  assert.equal(timeOptions(540).at(-1), 1410);
+  assert.deepEqual(timeOptions(555).slice(18, 21), [540, 555, 570]);
+  assert.equal(clock12(0), "12:00 AM");
+  assert.equal(clock12(720), "12:00 PM");
+  assert.equal(clock12(1080), "6:00 PM");
 });

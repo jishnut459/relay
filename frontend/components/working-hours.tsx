@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Input } from "@/components/ui/input";
-import { clock, type Window } from "@/lib/availability";
+import { Select, SelectItem } from "@/components/ui/select";
+import { clock12, timeOptions, type Window } from "@/lib/availability";
 
 const days = [
   [1, "Mon"],
@@ -14,10 +14,30 @@ const days = [
   [0, "Sun"],
 ] as const;
 
-const minutesOf = (value: string) => {
-  const [hours, minutes] = value.split(":").map(Number);
-  return hours * 60 + minutes;
-};
+function TimeSelect({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (minutes: number) => void;
+}) {
+  return (
+    <Select
+      className="w-32"
+      aria-label={label}
+      value={String(value)}
+      onValueChange={(next) => onChange(Number(next))}
+    >
+      {timeOptions(value).map((minutes) => (
+        <SelectItem key={minutes} value={String(minutes)}>
+          {clock12(minutes)}
+        </SelectItem>
+      ))}
+    </Select>
+  );
+}
 
 /** Days and one daily time range. `null` means always available. */
 export function WorkingHours({
@@ -62,27 +82,19 @@ export function WorkingHours({
             ))}
           </div>
           <div className="flex items-center gap-2">
-            <Input
-              type="time"
-              required
-              className="w-32"
-              aria-label={`${label}: start`}
-              value={clock(start)}
-              onChange={(e) => {
-                const from = minutesOf(e.target.value || "00:00");
+            <TimeSelect
+              label={`${label}: start`}
+              value={start}
+              onChange={(from) => {
                 setStart(from);
                 set(open, from, end);
               }}
             />
             <span className="text-sm text-muted-foreground">to</span>
-            <Input
-              type="time"
-              required
-              className="w-32"
-              aria-label={`${label}: end`}
-              value={clock(end)}
-              onChange={(e) => {
-                const to = minutesOf(e.target.value || "00:00");
+            <TimeSelect
+              label={`${label}: end`}
+              value={end}
+              onChange={(to) => {
                 setEnd(to);
                 set(open, start, to);
               }}

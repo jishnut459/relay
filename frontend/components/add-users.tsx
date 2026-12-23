@@ -121,28 +121,30 @@ export function AddUsers({
           }}
         >
           <div className="inbox-dialog-body space-y-4">
-            <label className="block space-y-2">
-              Role
-              <Select
-                name="role"
-                aria-label="Invitation role"
-                value={role}
-                onValueChange={setRole}
-              >
-                <SelectItem value="agent">Agent</SelectItem>
-                <SelectItem value="admin">Administrator</SelectItem>
-              </Select>
-            </label>
-            <p className="text-xs text-muted-foreground">
-              {role === "admin"
-                ? "Administrators manage users, workspace settings and all conversations."
-                : `Agents see only chats assigned to them. ${agentsUsed} of ${agentLimit} agent places used.`}
-            </p>
+            <div className="space-y-2">
+              <label className="flex flex-col gap-2">
+                Role
+                <Select
+                  name="role"
+                  aria-label="Invitation role"
+                  value={role}
+                  onValueChange={setRole}
+                >
+                  <SelectItem value="agent">Agent</SelectItem>
+                  <SelectItem value="admin">Administrator</SelectItem>
+                </Select>
+              </label>
+              <p className="text-xs text-muted-foreground">
+                {role === "admin"
+                  ? "Administrators manage users, workspace settings and all conversations."
+                  : `Agents see only chats assigned to them. ${agentsUsed} of ${agentLimit} agent places used.`}
+              </p>
+            </div>
             {role === "agent" && (
               <fieldset className="space-y-2">
                 <legend className="mb-2 text-sm font-medium">Teams</legend>
                 {teams.map((t) => (
-                  <label key={t.id} className="flex items-start gap-2 text-sm">
+                  <label key={t.id} className="flex items-center gap-2 text-sm">
                     <input
                       type="checkbox"
                       className="accent-primary"
@@ -160,7 +162,8 @@ export function AddUsers({
                 ))}
               </fieldset>
             )}
-            <div className="space-y-3">
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-medium">People</p>
               {rows.map((row, index) => (
                 <div key={row.key} className="space-y-2">
                   <div className="grid grid-cols-[1fr_1.4fr_auto] items-center gap-2">
@@ -188,7 +191,7 @@ export function AddUsers({
                     />
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="outline"
                       size="icon"
                       aria-label={`Remove row ${index + 1}`}
                       disabled={rows.length === 1}
@@ -205,17 +208,20 @@ export function AddUsers({
                     </p>
                   )}
                   {role === "agent" && !shared && (
-                    <WorkingHours
-                      label={`Working hours for ${row.name || row.email || `person ${index + 1}`}`}
-                      value={row.hours}
-                      onChange={(v) => change(row.key, { hours: v })}
-                    />
+                    <div className="border-l-2 pl-3">
+                      <WorkingHours
+                        label={`Working hours for ${row.name || row.email || `person ${index + 1}`}`}
+                        value={row.hours}
+                        onChange={(v) => change(row.key, { hours: v })}
+                      />
+                    </div>
                   )}
                 </div>
               ))}
               <Button
                 type="button"
                 variant="link"
+                className="h-auto self-start p-0"
                 onClick={() => setRows([...rows, blank()])}
               >
                 + Add another
@@ -226,6 +232,11 @@ export function AddUsers({
             </div>
             {role === "agent" && (
               <div className="space-y-2">
+                {shared ? (
+                  <WorkingHours value={hours} onChange={setHours} />
+                ) : (
+                  <p className="text-sm font-medium">Working hours</p>
+                )}
                 <label className="flex items-center gap-2 text-sm">
                   <input
                     type="checkbox"
@@ -238,9 +249,8 @@ export function AddUsers({
                       setShared(e.target.checked);
                     }}
                   />
-                  Apply to everyone
+                  Use the same hours for everyone
                 </label>
-                {shared && <WorkingHours value={hours} onChange={setHours} />}
               </div>
             )}
             {over > 0 && (

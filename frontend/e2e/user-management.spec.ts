@@ -52,6 +52,8 @@ test("admin invites an agent into a team, manages access and revokes invitations
   await dialog.getByLabel(/Default team/).uncheck();
   await dialog.getByLabel("Support", { exact: true }).check();
   await expect(dialog).toContainText("0 of 10 agent places used");
+  await dialog.getByRole("combobox", { name: "Working hours: start" }).click();
+  await page.getByRole("option", { name: "8:30 AM", exact: true }).click();
   await dialog
     .getByRole("button", { name: "Send invitation", exact: true })
     .click();
@@ -113,7 +115,7 @@ test("admin invites an agent into a team, manages access and revokes invitations
     agent.getByRole("combobox", { name: "Filter assignment" }),
   ).toHaveCount(0);
   await agent.getByRole("button", { name: "Account menu" }).click();
-  await expect(agent.getByText("Mon to Sat, 09:00 to 18:00")).toBeVisible();
+  await expect(agent.getByText("Mon to Sat, 08:30 to 18:00")).toBeVisible();
   await agent.getByRole("menuitem", { name: "Go offline" }).click();
   await agent
     .getByRole("dialog")
@@ -146,7 +148,7 @@ test("admin invites an agent into a team, manages access and revokes invitations
   const row = page.getByRole("row").filter({ hasText: agentEmail });
   await expect(row).toContainText("Maya Support");
   await expect(row).toContainText("Support");
-  await expect(row).toContainText("Mon to Sat, 09:00 to 18:00");
+  await expect(row).toContainText("Mon to Sat, 08:30 to 18:00");
   await row
     .getByRole("button", { name: `Edit ${agentEmail}`, exact: true })
     .click();
