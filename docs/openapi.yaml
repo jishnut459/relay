@@ -2463,8 +2463,8 @@
     "/api/v1/workspaces/{workspace}/templates": {
       "get": {
         "operationId": "templates",
-        "summary": "List approved text templates for the inbox",
-        "description": "Reads every page of the connected WABA catalog and returns approved body/footer templates with up to 20 named or positional fields. The version binds the connected account, Meta record, category, and visible definition. Returns an empty array when disconnected, and 503 when the connected catalog is unavailable.",
+        "summary": "List approved templates the inbox can send",
+        "description": "Reads every page of the connected WABA catalog and returns approved text templates with an optional text header, footer and buttons, and up to 20 named or positional body fields. The version binds the connected account, Meta record, category, and visible definition. Returns an empty array when disconnected, and 503 when the connected catalog is unavailable.",
         "security": [
           {
             "session": []
@@ -5321,6 +5321,16 @@
             "type": "string",
             "pattern": "^[a-f0-9]{64}$",
             "description": "Version shown in the picker. Required for named templates and recommended for positional templates."
+          },
+          "template_extra_values": {
+            "type": "object",
+            "maxProperties": 11,
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "description": "Header and button values: key header, or button.<index> for a variable link or a coupon code."
           }
         },
         "required": [
@@ -5379,6 +5389,44 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "header": {
+            "type": "string"
+          },
+          "header_parameter": {
+            "type": "string"
+          },
+          "buttons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "enum": [
+                    "QUICK_REPLY",
+                    "URL",
+                    "PHONE_NUMBER",
+                    "COPY_CODE"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "phone_number": {
+                  "type": "string"
+                },
+                "example": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            }
+          },
           "name": {
             "type": "string"
           },
@@ -5414,6 +5462,9 @@
           }
         },
         "required": [
+          "header",
+          "header_parameter",
+          "buttons",
           "name",
           "language",
           "body",
@@ -5429,6 +5480,49 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "category": {
+            "enum": [
+              "UTILITY",
+              "MARKETING"
+            ]
+          },
+          "header": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "buttons": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "enum": [
+                    "QUICK_REPLY",
+                    "URL",
+                    "PHONE_NUMBER",
+                    "COPY_CODE"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "phone_number": {
+                  "type": "string"
+                },
+                "example": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            }
+          },
           "name": {
             "type": "string",
             "maxLength": 512
@@ -5457,10 +5551,14 @@
               "type": "string",
               "maxLength": 1024
             },
-            "maxProperties": 20
+            "maxProperties": 21,
+            "description": "Samples by variable name. A header variable uses header:<name>."
           }
         },
         "required": [
+          "category",
+          "header",
+          "buttons",
           "name",
           "language",
           "body",
@@ -5473,6 +5571,49 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "category": {
+            "enum": [
+              "UTILITY",
+              "MARKETING"
+            ]
+          },
+          "header": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "buttons": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "enum": [
+                    "QUICK_REPLY",
+                    "URL",
+                    "PHONE_NUMBER",
+                    "COPY_CODE"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "phone_number": {
+                  "type": "string"
+                },
+                "example": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            }
+          },
           "name": {
             "type": "string",
             "maxLength": 512
@@ -5501,7 +5642,8 @@
               "type": "string",
               "maxLength": 1024
             },
-            "maxProperties": 20
+            "maxProperties": 21,
+            "description": "Samples by variable name. A header variable uses header:<name>."
           },
           "revision": {
             "type": "integer",
@@ -5536,6 +5678,44 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "header": {
+            "type": "string"
+          },
+          "header_parameter": {
+            "type": "string"
+          },
+          "buttons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "enum": [
+                    "QUICK_REPLY",
+                    "URL",
+                    "PHONE_NUMBER",
+                    "COPY_CODE"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "phone_number": {
+                  "type": "string"
+                },
+                "example": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            }
+          },
           "name": {
             "type": "string"
           },
@@ -5583,7 +5763,8 @@
               "type": "string",
               "maxLength": 1024
             },
-            "maxProperties": 20
+            "maxProperties": 21,
+            "description": "Samples by variable name. A header variable uses header:<name>."
           },
           "status": {
             "type": "string"
@@ -5605,6 +5786,9 @@
           }
         },
         "required": [
+          "header",
+          "header_parameter",
+          "buttons",
           "name",
           "language",
           "body",

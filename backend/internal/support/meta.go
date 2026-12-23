@@ -292,11 +292,11 @@ type metaValue struct {
 		Text      struct {
 			Body string `json:"body"`
 		} `json:"text"`
-		Image       *mediaSource `json:"image"`
-		Document    *mediaSource `json:"document"`
-		Audio       *mediaSource `json:"audio"`
-		Video       *mediaSource `json:"video"`
-		Sticker     *mediaSource `json:"sticker"`
+		Image    *mediaSource `json:"image"`
+		Document *mediaSource `json:"document"`
+		Audio    *mediaSource `json:"audio"`
+		Video    *mediaSource `json:"video"`
+		Sticker  *mediaSource `json:"sticker"`
 		// Button is a tap on a template's quick reply.
 		Button struct {
 			Text string `json:"text"`
