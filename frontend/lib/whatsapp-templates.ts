@@ -85,3 +85,45 @@ export function contactNameFor(field: string, name: string) {
       return "";
   }
 }
+
+/** The header and button values an agent supplies, keyed as the API expects. */
+export function templateExtraFields(
+  template: Pick<Template, "header_parameter" | "buttons">,
+) {
+  const fields: { key: string; label: string; max: number }[] = [];
+  if (template.header_parameter)
+    fields.push({
+      key: "header",
+      label: `Header: ${templateFieldLabel(template.header_parameter)}`,
+      max: 1024,
+    });
+  template.buttons.forEach((button, index) => {
+    if (button.type === "URL" && button.url?.includes("{{"))
+      fields.push({
+        key: `button.${index}`,
+        label: `${button.text} link ending`,
+        max: 1024,
+      });
+    if (button.type === "COPY_CODE")
+      fields.push({ key: `button.${index}`, label: "Coupon code", max: 20 });
+  });
+  return fields;
+}
+
+/** The text the server will store for this send. */
+export function renderedTemplate(
+  template: Pick<Template, "header" | "body" | "footer" | "buttons">,
+  values: Record<string, string>,
+  extra: Record<string, string>,
+) {
+  const header = template.header.replace(
+    /\{\{([a-z_]+|[1-9][0-9]?)\}\}/g,
+    (token) => templateValue(extra, "header") || token,
+  );
+  const labels = template.buttons
+    .map((b) => `[${b.type === "COPY_CODE" ? "Copy offer code" : b.text}]`)
+    .join("\n");
+  return [header, templateText(template.body, values), template.footer, labels]
+    .filter(Boolean)
+    .join("\n\n");
+}

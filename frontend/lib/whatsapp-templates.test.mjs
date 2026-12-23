@@ -2,6 +2,8 @@
 import { test } from "node:test";
 import {
   contactNameFor,
+  renderedTemplate,
+  templateExtraFields,
   templateMatches,
   templateText,
   templateValue,
@@ -53,4 +55,31 @@ test("template values match the server limits and suggest names only for matchin
   assert.equal(contactNameFor("customer_name", "Priya Rao"), "Priya Rao");
   assert.equal(contactNameFor("first_name", "Priya Rao"), "Priya");
   assert.equal(contactNameFor("order_number", "Priya Rao"), "");
+});
+
+test("header and button values are named, limited and rendered", () => {
+  const template = {
+    header: "For {{city}}",
+    header_parameter: "city",
+    body: "Hi.",
+    footer: "Bye",
+    buttons: [
+      { type: "QUICK_REPLY", text: "Yes" },
+      { type: "URL", text: "Track", url: "https://e.test/{{1}}" },
+      { type: "URL", text: "Home", url: "https://e.test" },
+      { type: "COPY_CODE" },
+    ],
+  };
+  assert.deepEqual(
+    templateExtraFields(template).map((f) => [f.key, f.label, f.max]),
+    [
+      ["header", "Header: City", 1024],
+      ["button.1", "Track link ending", 1024],
+      ["button.3", "Coupon code", 20],
+    ],
+  );
+  assert.equal(
+    renderedTemplate(template, {}, { header: "Pune" }),
+    "For Pune\n\nHi.\n\nBye\n\n[Yes]\n[Track]\n[Home]\n[Copy offer code]",
+  );
 });

@@ -16,9 +16,10 @@ import { api, type Template } from "@/lib/api";
 import {
   contactNameFor,
   languageLabel,
+  renderedTemplate,
+  templateExtraFields,
   templateFieldLabel,
   templateMatches,
-  templateText,
   templateValue,
   validTemplateValue,
 } from "@/lib/whatsapp-templates";
@@ -44,13 +45,21 @@ export function WhatsAppTemplatePicker({
     template: Template,
     values: Record<string, string>,
     key: string,
+    extra: Record<string, string>,
   ) => Promise<void>;
 }) {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [search, setSearch] = useState("");
   const [selection, setSelection] = useState<Template | null>(null);
   const [drafts, setDrafts] = useState<
-    Record<string, { key: string; values: Record<string, string> }>
+    Record<
+      string,
+      {
+        key: string;
+        values: Record<string, string>;
+        extra: Record<string, string>;
+      }
+    >
   >({});
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -107,14 +116,19 @@ export function WhatsAppTemplatePicker({
   const matches = templates.filter((item) => templateMatches(item, search));
   const draft = selection ? drafts[selection.version] : undefined;
   const values = draft?.values ?? {};
-  const rendered = selection
-    ? templateText(selection.body, values) +
-      (selection.footer ? "\n\n" + selection.footer : "")
-    : "";
+  const extra = draft?.extra ?? {};
+  const extraFields = selection ? templateExtraFields(selection) : [];
+  const rendered = selection ? renderedTemplate(selection, values, extra) : "";
   const valid =
     selection?.parameters.every((field) =>
       validTemplateValue(templateValue(values, field)),
-    ) && new TextEncoder().encode(rendered).length <= 4096;
+    ) &&
+    extraFields.every(
+      ({ key, max }) =>
+        validTemplateValue(templateValue(extra, key)) &&
+        [...templateValue(extra, key)].length <= max,
+    ) &&
+    new TextEncoder().encode(rendered).length <= 4096;
   const canSend =
     !!selection &&
     connected &&
@@ -131,7 +145,7 @@ export function WhatsAppTemplatePicker({
         ? previous
         : {
             ...previous,
-            [template.version]: { key, values: {} },
+            [template.version]: { key, values: {}, extra: {} },
           },
     );
     dialogTitle.current?.focus();
@@ -151,12 +165,24 @@ export function WhatsAppTemplatePicker({
     setError("");
   }
 
+  function changeExtra(field: string, value: string) {
+    if (!selection || !draft) return;
+    setDrafts((previous) => ({
+      ...previous,
+      [selection.version]: {
+        ...draft,
+        extra: { ...draft.extra, [field]: value },
+      },
+    }));
+    setError("");
+  }
+
   async function send() {
     if (!selection || !draft || !canSend) return;
     setSending(true);
     setError("");
     try {
-      await onSend(selection, values, draft.key);
+      await onSend(selection, values, draft.key, extra);
       setDrafts((previous) => {
         const next = { ...previous };
         delete next[selection.version];
@@ -227,6 +253,18 @@ export function WhatsAppTemplatePicker({
               {selection.simulated && (
                 <Badge variant="secondary">Simulated delivery</Badge>
               )}
+              {extraFields.map(({ key, label, max }) => (
+                <label key={key} className="block space-y-1 text-sm">
+                  <span>{label}</span>
+                  <Input
+                    required
+                    maxLength={max}
+                    value={templateValue(extra, key)}
+                    disabled={sending}
+                    onChange={(event) => changeExtra(key, event.target.value)}
+                  />
+                </label>
+              ))}
               {selection.parameters.map((field) => {
                 const suggested = contactNameFor(field, contactName);
                 const label = templateFieldLabel(field);
@@ -259,6 +297,9 @@ export function WhatsAppTemplatePicker({
                 );
               })}
               <WhatsAppTemplatePreview
+                header={selection.header}
+                headerValue={templateValue(extra, "header")}
+                buttons={selection.buttons}
                 body={selection.body}
                 footer={selection.footer}
                 values={values}
