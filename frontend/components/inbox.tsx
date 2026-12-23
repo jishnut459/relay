@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from "react";
 import {
-  CheckCheck,
   MessagesSquare,
   Paperclip,
   Send,
@@ -25,6 +24,7 @@ import {
 } from "lucide-react";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { hasTicks, MessageTicks } from "@/components/ui/message-ticks";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -588,11 +588,10 @@ export function Inbox({
                   <div className="conversation-preview-row">
                     <p className="conversation-preview truncate">
                       {c.last_message_direction === "outbound" &&
-                        c.last_message_state === "read" && (
-                          <CheckCheck
-                            size={12}
-                            className="inline mr-1 text-sky-500"
-                          />
+                        hasTicks(c.last_message_state ?? "") && (
+                          <span className="mr-1">
+                            <MessageTicks state={c.last_message_state!} />
+                          </span>
                         )}
                       {c.preview}
                     </p>
@@ -918,14 +917,8 @@ export function Inbox({
                                     m.state === "failed" ? "text-red-700" : ""
                                   }
                                 >
-                                  {m.state === "read" && (
-                                    <CheckCheck
-                                      size={12}
-                                      className="inline text-sky-600"
-                                    />
-                                  )}
-                                  {m.state === "read" ? (
-                                    <span className="sr-only">read</span>
+                                  {hasTicks(m.state) ? (
+                                    <MessageTicks state={m.state} />
                                   ) : m.state === "uncertain" ? (
                                     "Delivery uncertain"
                                   ) : m.state === "confirmed" ? (
