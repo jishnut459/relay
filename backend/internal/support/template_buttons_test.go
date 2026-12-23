@@ -332,3 +332,42 @@ func TestTemplateExtraValuesSend(t *testing.T) {
 		t.Fatal(err, state)
 	}
 }
+
+func TestInboundTemplateButtonReply(t *testing.T) {
+	pool := database(t)
+	ctx := context.Background()
+	auth := identity.NewHTTPHandler(identity.NewStore(pool))
+	auth.Local = true
+	s := &Server{Pool: pool, Auth: auth}
+	if err := s.Queue(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	var wid string
+	if err := pool.QueryRow(ctx, `INSERT INTO workspaces(name) VALUES('Buttons') RETURNING id`).Scan(&wid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO connections(workspace_id,mode,phone_id,waba_id,secret,status) VALUES($1,'live','123','456','x','connected')`, wid); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"tap": "Track order", "blank": "[button message]"} {
+		text := want
+		if id == "blank" {
+			text = ""
+		}
+		if err := s.ingest(ctx, envelop(map[string]any{"metadata": map[string]string{"phone_number_id": "123"}, "messages": []any{map[string]any{
+			"id": "wamid." + id, "from": "919000000002", "type": "button", "button": map[string]string{"text": text, "payload": "p"}}}})); err != nil {
+			t.Fatal(err)
+		}
+		var event string
+		if err := pool.QueryRow(ctx, `SELECT id FROM webhook_events WHERE processed_at IS NULL`).Scan(&event); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.processEvent(ctx, event); err != nil {
+			t.Fatal(err)
+		}
+		var body string
+		if err := pool.QueryRow(ctx, `SELECT body FROM messages WHERE provider_id=$1`, "wamid."+id).Scan(&body); err != nil || body != want {
+			t.Fatal(id, body, err)
+		}
+	}
+}

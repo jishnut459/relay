@@ -297,6 +297,10 @@ type metaValue struct {
 		Audio       *mediaSource `json:"audio"`
 		Video       *mediaSource `json:"video"`
 		Sticker     *mediaSource `json:"sticker"`
+		// Button is a tap on a template's quick reply.
+		Button struct {
+			Text string `json:"text"`
+		} `json:"button"`
 		Interactive struct {
 			Button struct {
 				Title string `json:"title"`
@@ -448,6 +452,9 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 					} else if len(source.ID) > 100 || len(source.MIME) > 100 || len(source.SHA256) > 100 || source.ID == "" {
 						mediaState, mediaFailure = "failed", "Invalid attachment metadata"
 					}
+				}
+				if m.Type == "button" {
+					body = m.Button.Text
 				}
 				if m.Type == "interactive" {
 					body = m.Interactive.Button.Title
