@@ -121,7 +121,7 @@ for (const width of [320, 390, 768, 1440]) {
     await expect(page.getByText("Attachment ready")).toBeVisible();
     await composer.getByRole("button", { name: "Private note" }).click();
     await expect(noteEditor).toHaveValue("Private draft");
-    await page.getByRole("button", { name: "Add note" }).click();
+    await page.getByRole("button", { name: "Add note", exact: true }).click();
     await expect(
       history.locator(".bubble-note").filter({ hasText: "Private draft" }),
     ).toBeVisible();

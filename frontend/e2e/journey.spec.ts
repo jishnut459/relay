@@ -267,6 +267,12 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
   await expect(page.getByLabel("Message history")).toContainText(
     "Hi, I can help with that.",
   );
+  const customer = agent.getByRole("complementary", {
+    name: "Customer overview",
+  });
+  await expect(customer).toContainText("Free reply window");
+  await expect(customer).toContainText("time getting in touch");
+  await customer.getByRole("button", { name: "+ Add tag" }).click();
   await agent.getByLabel("Add tag").fill("follow-up");
   // The reply may be visible to the owner before the agent's send/refresh has
   // finished. Clicking waits for the submit button to become enabled; pressing
@@ -313,7 +319,7 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
   await agent
     .getByRole("textbox", { name: "Private note", exact: true })
     .fill("Follow up tomorrow");
-  await agent.getByRole("button", { name: "Add note" }).click();
+  await agent.getByRole("button", { name: "Add note", exact: true }).click();
   await expect(page.getByLabel("Message history")).toContainText(
     "Follow up tomorrow",
   );

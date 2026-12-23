@@ -1284,92 +1284,18 @@
   background: #fff;
 }
 .contact-overview {
-  padding: 0 16px;
+  padding: 14px 16px 0;
   display: flex;
   flex-direction: column;
   gap: 0;
 }
-.contact-identity {
-  padding-block: 18px;
-  border-bottom: 1px solid var(--divider);
-}
-.contact-card {
-  background: white;
-  border-bottom: 1px solid var(--divider);
-  padding: 14px 0;
-  min-width: 0;
-}
-.contact-card-heading {
-  font-size: 10px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  list-style: none;
-  text-transform: uppercase;
-  letter-spacing: 0.035em;
-  color: var(--secondary-text);
-  font-weight: 600;
-  margin-bottom: 0;
-}
-.contact-card-heading::-webkit-details-marker {
-  display: none;
-}
-.contact-card-heading::after {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-right: 1px solid currentColor;
-  border-bottom: 1px solid currentColor;
-  transform: rotate(45deg);
-  margin-left: auto;
-}
-.contact-card[open] > .contact-card-heading {
-  margin-bottom: 14px;
-}
-.contact-card[open] > .contact-card-heading::after {
-  transform: rotate(225deg);
-}
-.contact-card-label {
-  font-size: 11px;
-  font-weight: 500;
-}
-.contact-note {
-  border: 1px solid #ebe6c4;
-  border-radius: 6px;
-  background: #fffdf2;
-  padding: 10px;
-  margin-top: 8px;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-.contact-note time {
-  display: block;
-  margin-top: 6px;
-  font-size: 10px;
-  color: var(--color-muted-foreground);
-}
 .tag-editor input {
   min-width: 0;
-}
-.contact-facts {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 7px;
-  font-size: 11px;
 }
 .message-composer button[type="submit"] {
   background: var(--primary);
   color: white;
   border-radius: 8px;
-}
-.contact-facts dt {
-  color: var(--color-muted-foreground);
-  margin-top: 8px;
-}
-.contact-facts dd {
-  font-weight: 500;
 }
 .auth-showcase {
   background: var(--quiet);
@@ -1674,8 +1600,7 @@
 .conversation-row-footer,
 .conversation-agent,
 .thread-identity p,
-.thread-reply-window,
-.contact-note time {
+.thread-reply-window {
   color: var(--foreground);
 }
 .conversation-status {
@@ -1729,10 +1654,6 @@
   bottom: 0;
   background: inherit;
   padding-top: 4px;
-}
-.contact-card-heading:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 3px;
 }
 .mobile-inbox-menu {
   display: none;
@@ -1899,8 +1820,7 @@
     cursor: pointer;
   }
 }
-.composer-attach:hover,
-.contact-card-heading:hover {
+.composer-attach:hover {
   background-color: var(--quiet);
 }
 .account-menu-trigger:hover .account-avatar {

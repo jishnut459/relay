@@ -137,6 +137,7 @@ func (s *Server) Register(m *http.ServeMux) {
 	s.route(m, "POST /api/v1/workspaces/{workspace}/conversations/{conversation}/messages/{message}/media/retry", false, s.retryInboundMedia)
 	s.route(m, "POST /api/v1/workspaces/{workspace}/conversations/{conversation}/messages/{message}/resolve", false, s.resolveSend)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/conversations/{conversation}/audit", false, s.history)
+	s.route(m, "GET /api/v1/workspaces/{workspace}/conversations/{conversation}/insights", false, s.contactInsights)
 	s.route(m, "POST /api/v1/workspaces/{workspace}/media", false, s.upload)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/media/{media}", false, s.media)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/events", false, s.events)

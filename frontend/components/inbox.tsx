@@ -11,12 +11,10 @@ import {
   MessagesSquare,
   Paperclip,
   Send,
-  StickyNote,
   Lock,
   UserRound,
   Search,
   ContactRound,
-  CircleCheck,
   Zap,
   Smile,
   LayoutTemplate,
@@ -24,12 +22,11 @@ import {
 } from "lucide-react";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { ContactDetails } from "@/components/contact-details";
 import { hasTicks, MessageTicks } from "@/components/ui/message-ticks";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip } from "@/components/ui/tooltip";
-import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { ActiveChatHeader } from "@/components/active-chat-header";
 import { useAgentChatActivity } from "@/components/use-agent-chat-activity";
 import { QuickReplyInput } from "@/components/quick-reply-input";
@@ -51,6 +48,7 @@ import {
   api,
   type User,
   type Member,
+  type ContactInsights,
   type Conversation,
   type Message,
   type Team,
@@ -411,9 +409,30 @@ export function Inbox({
     setQuickRepliesOpen(false);
   }
 
+  const [insights, setInsights] = useState<{
+    path: string;
+    data: ContactInsights;
+  }>();
+  useEffect(() => {
+    if (!selected) return;
+    let current = true;
+    inboxRequest<ContactInsights>(`${path}/insights`)
+      .then((data) => {
+        // The preview has no history to report.
+        if (current && data?.times) setInsights({ path, data });
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [inboxRequest, path, selected, active?.status, active?.last_message_at]);
+  const customer = {
+    insights: insights?.path === path ? insights.data : undefined,
+    now,
+  };
   const tagEditor = (
     <form
-      className="tag-editor flex gap-2 mt-4"
+      className="tag-editor flex gap-2 mt-2"
       onSubmit={(e) => {
         e.preventDefault();
         if (tag.trim())
@@ -428,6 +447,7 @@ export function Inbox({
     >
       <Input
         aria-label="Add tag"
+        autoFocus
         placeholder="Add a tag…"
         className="h-7 text-xs max-w-40"
         value={tag}
@@ -719,8 +739,9 @@ export function Inbox({
               history={audit}
               contactDetails={
                 <ContactDetails
+                  key={active?.id}
+                  {...customer}
                   conversation={active}
-                  members={members}
                   tagEditor={tagEditor}
                   notes={messages.filter((m) => m.direction === "note")}
                   onRemoveTag={(tag) =>
@@ -1332,8 +1353,17 @@ export function Inbox({
         </div>
         {active && selected ? (
           <ContactDetails
+            key={active.id}
+            {...customer}
             conversation={active}
-            members={members}
+            onAddNote={() => {
+              switchComposerMode(true);
+              document
+                .querySelector<HTMLTextAreaElement>(
+                  ".message-composer textarea",
+                )
+                ?.focus();
+            }}
             tagEditor={tagEditor}
             notes={messages.filter((m) => m.direction === "note")}
             onRemoveTag={(tag) =>
@@ -1424,117 +1454,5 @@ function ResolveDelivery({
         </Button>
       </InboxDialogContent>
     </Dialog>
-  );
-}
-
-function ContactDetails({
-  conversation: c,
-  members,
-  tagEditor,
-  notes = [],
-  onRemoveTag,
-  busy = false,
-}: {
-  conversation: Conversation | undefined;
-  members: Member[];
-  tagEditor?: ReactNode;
-  notes?: Message[];
-  onRemoveTag?: (tag: string) => void;
-  busy?: boolean;
-}) {
-  if (!c) return null;
-  return (
-    <div className="contact-overview">
-      <div className="contact-identity flex items-center gap-3">
-        <span className="customer-avatar size-10!">
-          {c.name.slice(0, 2).toUpperCase()}
-        </span>
-        <h3 className="text-sm font-semibold break-words">{c.name}</h3>
-      </div>
-      <details className="contact-card" open>
-        <summary className="contact-card-heading">
-          <ContactRound size={13} />
-          Contact info
-        </summary>
-        <dl className="contact-facts">
-          <dt>Display name</dt>
-          <dd>{c.name}</dd>
-          <dt>Phone</dt>
-          <dd>+{c.phone}</dd>
-          <dt>Channel</dt>
-          <dd className="flex items-center gap-1.5">
-            <WhatsAppIcon size={12} className="text-primary" />
-            WhatsApp
-          </dd>
-        </dl>
-      </details>
-      <details className="contact-card" open>
-        <summary className="contact-card-heading">
-          <UserRound size={13} />
-          Contact attributes
-        </summary>
-        <dl className="contact-facts">
-          <dt>Status</dt>
-          <dd className="capitalize flex gap-1.5 items-center">
-            <CircleCheck size={13} className="text-primary" />
-            {c.status}
-          </dd>
-          <dt>Assigned to</dt>
-          <dd className="break-all">
-            {members.find((m) => m.id === c.assigned_to)?.email || "Unassigned"}
-          </dd>
-          <dt>Last message</dt>
-          <dd>
-            {c.last_message_at
-              ? new Date(c.last_message_at).toLocaleDateString(undefined, {
-                  month: "short",
-                  day: "numeric",
-                })
-              : "No messages yet"}
-          </dd>
-        </dl>
-      </details>
-      <details className="contact-card" open>
-        <summary className="contact-card-heading">Tags</summary>
-        <div className="flex flex-wrap gap-1.5">
-          {c.tags.length ? (
-            c.tags.map((t) => (
-              <button
-                type="button"
-                key={t}
-                disabled={busy}
-                aria-label={`Remove tag ${t}`}
-                onClick={() => onRemoveTag?.(t)}
-              >
-                <Badge variant="outline" className="text-[10px]">
-                  {t} ×
-                </Badge>
-              </button>
-            ))
-          ) : (
-            <span className="text-xs text-muted-foreground">No tags added</span>
-          )}
-        </div>
-        {tagEditor}
-      </details>
-      <details className="contact-card">
-        <summary className="contact-card-heading">
-          <StickyNote size={13} />
-          Private notes
-        </summary>
-        {notes.length ? (
-          notes.map((note) => (
-            <div key={note.id} className="contact-note">
-              <p>{note.body || "Attachment"}</p>
-              <time dateTime={note.created_at}>
-                {new Date(note.created_at).toLocaleString()}
-              </time>
-            </div>
-          ))
-        ) : (
-          <p className="text-xs text-muted-foreground">No notes added yet</p>
-        )}
-      </details>
-    </div>
   );
 }

@@ -336,17 +336,14 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
       ),
     ).toBeTruthy();
     if (width >= 1280) {
-      const notes = page
-        .locator(".contact-panel details")
-        .filter({ has: page.getByText("Private notes", { exact: true }) });
-      await notes.locator("summary").click();
       await expect(
-        notes.getByText(
-          "Customer asked for an update. Check with the delivery team before replying.",
-          { exact: true },
-        ),
+        page
+          .locator(".contact-panel")
+          .getByText(
+            "Customer asked for an update. Check with the delivery team before replying.",
+            { exact: true },
+          ),
       ).toBeVisible();
-      await notes.locator("summary").click();
       await expect(page.locator(".contact-panel")).toBeVisible();
       await expect(page.locator(".thread-list")).toBeVisible();
       await expect(
@@ -362,7 +359,7 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
         page.getByRole("dialog").getByText("Private notes", { exact: true }),
       ).toBeVisible();
       await expect(
-        page.getByRole("dialog").getByLabel("Add tag"),
+        page.getByRole("dialog").getByRole("button", { name: "+ Add tag" }),
       ).toBeVisible();
       await page.keyboard.press("Escape");
     }
