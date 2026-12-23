@@ -257,6 +257,8 @@ export function EmbeddedSignup({
         });
       return requests;
     };
+    const cancelled =
+      "Meta signup was cancelled. You can start again when you’re ready.";
     const cancel = (detail: string) => {
       void submit({ cancel: true }).then(() => stop(detail));
     };
@@ -274,9 +276,7 @@ export function EmbeddedSignup({
         const result = JSON.parse(event.data);
         if (result?.type !== "WA_EMBEDDED_SIGNUP") return;
         if (result.event === "CANCEL" && !hasCode && !hasAssets) {
-          cancel(
-            "Meta signup was cancelled. You can start again when you’re ready.",
-          );
+          cancel(cancelled);
         } else if (
           result.event === "ERROR" ||
           (typeof result.event === "string" &&
@@ -323,14 +323,15 @@ export function EmbeddedSignup({
 
     currentFlow.current = cleanup;
     window.addEventListener("message", receive);
-    function waitForReturn(delay: number) {
+    function waitForReturn(
+      delay: number,
+      unauthorized = "Meta didn’t return authorization. Allow popups, grant WhatsApp permissions, and click Finish in Meta.",
+    ) {
       window.clearTimeout(timeout);
       timeout = window.setTimeout(() => {
         if (!alive) return;
         if (!hasCode) {
-          cancel(
-            "Meta didn’t return authorization. Allow popups, grant WhatsApp permissions, and click Finish in Meta.",
-          );
+          cancel(unauthorized);
         } else {
           stop(
             "Meta didn’t return the WhatsApp account. If the popup is closed, start again.",
@@ -359,7 +360,8 @@ export function EmbeddedSignup({
           if (!alive || hasCode) return;
           const code = response.authResponse?.code;
           if (!code) {
-            waitForReturn(1500);
+            // Cancel on Meta's first screen ends here without a CANCEL message.
+            waitForReturn(1500, cancelled);
             return;
           }
           hasCode = true;

@@ -35,6 +35,11 @@ for (const [order, coexistence] of [
           if (options.config_id !== '202' || options.response_type !== 'code' || options.extras.version !== 'v5') throw new Error('wrong SDK options');
           if (window.mockMetaOutcome === 'blocked') return;
           const popup = window.open('/mock-meta', 'meta-signup', 'popup');
+          // Cancel on Meta's first screen returns no code and sends no message.
+          if (window.mockMetaOutcome === 'closed') {
+            setTimeout(() => callback({}), 50);
+            return;
+          }
           if (window.mockMetaOutcome === 'cancelled') {
             setTimeout(() => window.dispatchEvent(new MessageEvent('message', {
               origin: 'https://www.facebook.com', source: popup,
@@ -219,6 +224,19 @@ for (const [order, coexistence] of [
       await expect(
         page.getByText("The Meta popup could not open.", { exact: false }),
       ).toBeVisible();
+      await page.evaluate(() =>
+        Object.assign(window, { mockMetaOutcome: "closed" }),
+      );
+      const [closed] = await Promise.all([
+        page.waitForEvent("popup"),
+        page
+          .getByRole("button", { name: "Restart Meta signup", exact: true })
+          .click(),
+      ]);
+      await expect(
+        page.getByText("Meta signup was cancelled.", { exact: false }),
+      ).toBeVisible();
+      await closed.close();
       await page.evaluate(() =>
         Object.assign(window, { mockMetaOutcome: "cancelled" }),
       );
