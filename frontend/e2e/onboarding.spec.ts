@@ -16,7 +16,7 @@ async function openSetup(page: Page) {
     .getByRole("button", { name: "Workspace settings", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Start guided setup", exact: true })
+    .getByRole("button", { name: "Continue setup", exact: true })
     .click();
   await expect(page.getByRole("region", { name: "Inbox setup" })).toBeVisible();
 }
@@ -168,16 +168,31 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
     "step",
   );
   await expect(setup).toContainText("Reply failed");
-  await page.getByRole("button", { name: "Open first conversation" }).click();
-  await page
+  // Reply from a second tab: once setup is finished there is no way back to it,
+  // so this tab stays open on the setup screen.
+  const sender = await page.context().newPage();
+  await sender.goto("/");
+  await openSetup(sender);
+  await sender.getByRole("button", { name: "Open first conversation" }).click();
+  await sender
     .getByLabel("Reply message", { exact: true })
     .fill("Thanks for getting in touch!");
-  await page.getByRole("button", { name: "Send reply", exact: true }).click();
-  await expect(threadSetup).toContainText("Simulated conversation complete");
-  await openSetup(page);
+  await sender.getByRole("button", { name: "Send reply", exact: true }).click();
+  await expect(
+    sender.getByRole("complementary", { name: "First conversation setup" }),
+  ).toContainText("Simulated conversation complete");
+  await sender.getByRole("button", { name: "Workspace settings" }).click();
+  await expect(
+    sender.getByRole("heading", { name: "Settings", exact: true }),
+  ).toBeVisible();
+  await expect(
+    sender.getByRole("button", { name: "Continue setup" }),
+  ).toHaveCount(0);
+  await sender.close();
+  await page.bringToFront();
   await expect(
     page.getByText("Simulated conversation complete", { exact: true }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15000 });
   await expect(milestones.getByRole("listitem").nth(3)).toContainText(
     "Complete",
   );

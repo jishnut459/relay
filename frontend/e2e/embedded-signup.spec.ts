@@ -198,7 +198,7 @@ for (const [order, coexistence] of [
       ) {
         await launch.click();
         await page
-          .getByRole("button", { name: "Start guided setup", exact: true })
+          .getByRole("button", { name: "Continue setup", exact: true })
           .click();
       }
     }
