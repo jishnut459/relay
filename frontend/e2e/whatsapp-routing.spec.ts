@@ -227,7 +227,6 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
 
   await page.getByRole("button", { name: "Reports", exact: true }).click();
   await expect(page.getByText("Simulator data")).toBeVisible();
-  await page.getByRole("button", { name: "Show all metrics" }).click();
   const filteredReport = page.waitForResponse(
     (response) =>
       response.ok() &&
@@ -247,27 +246,18 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
   const nextRow = report.getByRole("row", {
     name: new RegExp(nextAgent.label),
   });
+  // Open now, resolved, first reply, unanswered, time to resolve.
   await expect(firstRow.getByRole("cell")).toHaveText([
-    "0.0 min",
-    "2",
     "1",
     "0",
-    "0",
-    "0",
     "—",
-    "0",
     "2",
     "—",
   ]);
   await expect(nextRow.getByRole("cell")).toHaveText([
-    "0.0 min",
-    "3",
     "2",
     "1",
-    "1",
-    "0",
     /^\d+s$/,
-    "1",
     "2",
     /^\d+s$/,
   ]);

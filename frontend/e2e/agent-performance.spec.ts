@@ -94,13 +94,15 @@ test("agent performance filters and focused activity sampling", async ({
   await expect(page.getByText("Simulator data")).toBeVisible();
   await expect(page.getByText(/Asia\/Kolkata.*Reporting began/)).toBeVisible();
   const row = page.getByRole("row", { name: new RegExp(credentials.email) });
-  await page.getByRole("button", { name: "Show all metrics" }).click();
-  await expect(row.getByRole("cell").nth(1)).toHaveText("1");
-  await expect(row.getByRole("cell").nth(2)).toHaveText("1");
-  await expect(row.getByRole("cell").nth(6)).toHaveText("—");
-  await page.getByRole("button", { name: "Assigned", exact: true }).click();
   await expect(
-    page.getByRole("columnheader", { name: "Assigned", exact: true }),
+    page.getByRole("button", { name: "Show all metrics" }),
+  ).toHaveCount(0);
+  await expect(row.getByRole("cell").nth(0)).toHaveText("1");
+  await expect(row.getByRole("cell").nth(2)).toHaveText("—");
+  await expect(row.getByRole("cell").nth(3)).toHaveText("1");
+  await page.getByRole("button", { name: "Unanswered", exact: true }).click();
+  await expect(
+    page.getByRole("columnheader", { name: "Unanswered", exact: true }),
   ).toHaveAttribute("aria-sort", "descending");
   await page.getByRole("button", { name: "Custom", exact: true }).click();
   await page.getByRole("combobox", { name: "Team" }).click();
@@ -122,8 +124,8 @@ test("agent performance filters and focused activity sampling", async ({
   );
   await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.getByText("Refreshing report…")).toBeVisible();
-  await expect(row.getByRole("cell").nth(1)).toHaveText("1");
+  await expect(row.getByRole("cell").nth(3)).toHaveText("1");
   finishRefresh();
-  await expect(row.getByRole("cell").nth(1)).toHaveText("0");
-  await expect(row.getByRole("cell").nth(2)).toHaveText("1");
+  await expect(row.getByRole("cell").nth(3)).toHaveText("0");
+  await expect(row.getByRole("cell").nth(0)).toHaveText("1");
 });

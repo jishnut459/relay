@@ -36,29 +36,14 @@ type Report = {
 
 const columns = [
   ["name", "Teammate"],
-  ["active_seconds", "Active chat time"],
-  ["assigned", "Assigned"],
   ["open", "Open now"],
-  ["replied", "Replied to"],
   ["resolved", "Resolved"],
-  ["without_reply", "Closed without reply"],
   ["first_reply_seconds", "Median first reply"],
-  ["first_reply_samples", "Reply samples"],
   ["unanswered", "Unanswered"],
   ["resolve_seconds", "Median time to resolve"],
 ] as const;
 
 type Column = (typeof columns)[number][0];
-
-// The rest of the columns sit behind "Show all metrics".
-const mainColumns: Column[] = [
-  "name",
-  "open",
-  "resolved",
-  "first_reply_seconds",
-  "unanswered",
-  "resolve_seconds",
-];
 
 const ranges = [
   ["Today", 1],
@@ -93,7 +78,6 @@ export function AgentPerformance({ base }: { base: string }) {
   const [team, setTeam] = useState("");
   const [today, setToday] = useState("");
   const [range, setRange] = useState("7 days");
-  const [allMetrics, setAllMetrics] = useState(false);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<{ key: Column; descending: boolean }>({
     key: "name",
@@ -165,20 +149,12 @@ export function AgentPerformance({ base }: { base: string }) {
 
   const cell: Record<Column, (agent: Agent) => React.ReactNode> = {
     name: (agent) => agent.name,
-    active_seconds: (agent) => `${(agent.active_seconds / 60).toFixed(1)} min`,
-    assigned: (agent) => agent.assigned,
     open: (agent) => report?.open_now[agent.agent_id] ?? 0,
-    replied: (agent) => agent.replied,
     resolved: (agent) => agent.resolved,
-    without_reply: (agent) => agent.without_reply,
     first_reply_seconds: (agent) => elapsed(agent.first_reply_seconds),
-    first_reply_samples: (agent) => agent.first_reply_samples,
     unanswered: (agent) => agent.unanswered,
     resolve_seconds: (agent) => elapsed(agent.resolve_seconds),
   };
-  const shown = columns.filter(
-    ([key]) => allMetrics || mainColumns.includes(key),
-  );
   const everyone = report?.agents ?? [];
   const sum = (count: (agent: Agent) => number) =>
     everyone.reduce((total, agent) => total + count(agent), 0);
@@ -357,7 +333,7 @@ export function AgentPerformance({ base }: { base: string }) {
             id="metrics-scroll-hint"
             className="text-sm text-muted-foreground lg:sr-only"
           >
-            Scroll the table sideways to see more metrics.
+            Scroll the table sideways to see every metric.
           </p>
           <div
             className="overflow-x-auto rounded-lg border bg-white"
@@ -370,7 +346,7 @@ export function AgentPerformance({ base }: { base: string }) {
             <table className="w-full text-sm">
               <thead className="bg-muted/60">
                 <tr>
-                  {shown.map(([key, label]) => {
+                  {columns.map(([key, label]) => {
                     const SortIcon =
                       key !== sort.key
                         ? ArrowUpDown
@@ -413,7 +389,7 @@ export function AgentPerformance({ base }: { base: string }) {
               <tbody>
                 {agents.map((agent) => (
                   <tr key={agent.agent_id} className="border-t">
-                    {shown.map(([key]) =>
+                    {columns.map(([key]) =>
                       key === "name" ? (
                         <th
                           key={key}
@@ -443,19 +419,6 @@ export function AgentPerformance({ base }: { base: string }) {
               </p>
             )}
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            aria-expanded={allMetrics}
-            onClick={() => {
-              // A hidden column must not keep sorting the table.
-              if (allMetrics && !mainColumns.includes(sort.key))
-                setSort({ key: "name", descending: false });
-              setAllMetrics(!allMetrics);
-            }}
-          >
-            {allMetrics ? "Show fewer metrics" : "Show all metrics"}
-          </Button>
           <p className="text-xs text-muted-foreground">
             {report.from} through {report.through} · {report.timezone} ·
             Reporting began {report.reporting_started}. Open counts are live and
