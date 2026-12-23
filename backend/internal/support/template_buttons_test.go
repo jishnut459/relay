@@ -1,13 +1,22 @@
 package support
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jishnut459/whatsapp-saas/backend/internal/identity"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 )
 
 func quickReply(text string) templateButton {
@@ -190,5 +199,136 @@ func TestTemplateDefinition(t *testing.T) {
 	d.Buttons[0].Text = "Maybe"
 	if d.matches(m, account) {
 		t.Fatal("changed button still matches")
+	}
+}
+
+func TestTemplateRenderAndPayloadWithExtras(t *testing.T) {
+	tpl := Template{Name: "n", Language: "en_US", Format: named, Header: "For {{city}}", HeaderParameter: "city",
+		Body: "Hi {{name}}.", Footer: "Bye", Parameters: []string{"name"}, Buttons: []templateButton{
+			quickReply("Yes"), link("https://e.test/o?c={{1}}", ""), {Type: "COPY_CODE"}}}
+	extra := map[string]string{"header": "Pune", "button.1": "a b?#&", "button.2": "SAVE20"}
+	got, err := tpl.render([]string{"Sam"}, extra)
+	if err != nil || got != "For Pune\n\nHi Sam.\n\nBye\n\n[Yes]\n[Track]\n[Copy offer code]" {
+		t.Fatal(got, err)
+	}
+	for name, bad := range map[string]map[string]string{
+		"missing":     {"header": "Pune", "button.1": "a"},
+		"unknown":     {"header": "Pune", "button.1": "a", "button.2": "b", "button.0": "c"},
+		"newline":     {"header": "Pu\nne", "button.1": "a", "button.2": "b"},
+		"long coupon": {"header": "Pune", "button.1": "a", "button.2": strings.Repeat("x", 21)},
+	} {
+		if _, err := tpl.render([]string{"Sam"}, bad); err == nil {
+			t.Error("accepted", name)
+		}
+	}
+	data, _ := json.Marshal(tpl.payload([]string{"Sam"}, extra)["components"])
+	want := `[{"parameters":[{"parameter_name":"city","text":"Pune","type":"text"}],"type":"header"},` +
+		`{"parameters":[{"parameter_name":"name","text":"Sam","type":"text"}],"type":"body"},` +
+		`{"index":"1","parameters":[{"text":"a%20b%3F%23%26","type":"text"}],"sub_type":"url","type":"button"},` +
+		`{"index":"2","parameters":[{"coupon_code":"SAVE20","type":"coupon_code"}],"sub_type":"copy_code","type":"button"}]`
+	if string(data) != want {
+		t.Fatal(string(data))
+	}
+}
+
+func TestTemplateExtraValuesSend(t *testing.T) {
+	pool := database(t)
+	ctx := context.Background()
+	auth := identity.NewHTTPHandler(identity.NewStore(pool))
+	auth.Local = true
+	key, _ := Key("", true)
+	s := &Server{Pool: pool, Auth: auth, Key: key, GraphVersion: "v24.0"}
+	if err := s.Queue(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	auth.Register(mux)
+	s.Register(mux)
+	server := httptest.NewServer(identity.Protect("http://localhost:3000", mux))
+	defer server.Close()
+	owner := &testClient{t: t, url: server.URL}
+	owner.login("extra-owner@example.test")
+	wid := owner.workspace("Extras")
+	secret, _ := s.seal([]byte("token"))
+	if _, err := pool.Exec(ctx, `INSERT INTO connections(workspace_id,mode,phone_id,waba_id,secret,status) VALUES($1,'live','123','456',$2,'connected')`, wid, secret); err != nil {
+		t.Fatal(err)
+	}
+	var contact, conversation string
+	if err := pool.QueryRow(ctx, `INSERT INTO contacts(workspace_id,phone,name) VALUES($1,'919876543210','Customer') RETURNING id`, wid).Scan(&contact); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO conversations(workspace_id,contact_id,last_inbound) VALUES($1,$2,now()-interval '25 hours') RETURNING id`, wid, contact).Scan(&conversation); err != nil {
+		t.Fatal(err)
+	}
+	label, sent := "Track", ""
+	s.HTTPClient = &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		var response []byte
+		if r.Method == "GET" {
+			response, _ = json.Marshal(map[string]any{"data": []any{map[string]any{"id": "7", "name": "tracked", "language": "en_US", "status": "APPROVED",
+				"components": []any{map[string]any{"type": "BODY", "text": "On its way."}, map[string]any{"type": "BUTTONS",
+					"buttons": []any{map[string]any{"type": "URL", "text": label, "url": "https://e.test/{{1}}", "example": []string{"https://e.test/SAMPLE"}}}}}}}})
+		} else {
+			b, _ := io.ReadAll(r.Body)
+			sent, response = string(b), []byte(`{"messages":[{"id":"wamid.extra.`+label+`"}]}`)
+		}
+		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(string(response)))}, nil
+	})}
+	listed := owner.request("GET", "/api/v1/workspaces/"+wid+"/templates", nil, 200)
+	if strings.Contains(string(listed), "SAMPLE") {
+		t.Fatal("sample exposed to the inbox", string(listed))
+	}
+	var templates []Template
+	if err := json.Unmarshal(listed, &templates); err != nil || len(templates) != 1 {
+		t.Fatal(err, templates)
+	}
+	base := "/api/v1/workspaces/" + wid + "/conversations/" + conversation + "/messages"
+	input := map[string]any{"template": "tracked", "language": "en_US", "template_version": templates[0].Version,
+		"template_extra_values": map[string]string{"button.0": "ORD-9"}, "client_key": "extra-send-001"}
+	owner.request("POST", base, map[string]any{"template": "tracked", "language": "en_US", "template_version": templates[0].Version, "client_key": "extra-missing"}, 400)
+	owner.request("POST", base, map[string]any{"body": "x", "template_extra_values": map[string]string{"header": "x"}, "client_key": "extra-no-template"}, 400)
+	queue := func() string {
+		t.Helper()
+		var out struct{ ID string }
+		_ = json.Unmarshal(owner.request("POST", base, input, 201), &out)
+		return out.ID
+	}
+	run := func(id string) string {
+		t.Helper()
+		if err := (&sendWorker{s: s}).Work(ctx, &river.Job[SendArgs]{JobRow: &rivertype.JobRow{Attempt: 1}, Args: SendArgs{Workspace: wid, Message: id}}); err != nil {
+			t.Fatal(err)
+		}
+		var state string
+		if err := pool.QueryRow(ctx, `SELECT state FROM messages WHERE id=$1`, id).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	id := queue()
+	var body string
+	if err := pool.QueryRow(ctx, `SELECT body FROM messages WHERE id=$1`, id).Scan(&body); err != nil || body != "On its way.\n\n[Track]" {
+		t.Fatal(err, body)
+	}
+	if state := run(id); state != "sent" || !strings.Contains(sent, `"sub_type":"url"`) || !strings.Contains(sent, `"text":"ORD-9"`) {
+		t.Fatal(state, sent)
+	}
+	input["client_key"] = "extra-send-002"
+	id = queue()
+	label, sent = "Follow", ""
+	if state := run(id); state != "failed" || sent != "" {
+		t.Fatal("changed button was sent", state, sent)
+	}
+	rollback, err := os.ReadFile("../../db/migrations/000124_message_template_extra.down.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE messages SET state='queued' WHERE id=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, string(rollback)); err != nil {
+		t.Fatal(err)
+	}
+	var state string
+	if err := pool.QueryRow(ctx, `SELECT state FROM messages WHERE id=$1`, id).Scan(&state); err != nil || state != "failed" {
+		t.Fatal(err, state)
 	}
 }

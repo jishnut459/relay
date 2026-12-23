@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -88,7 +89,21 @@ func templateFields(body, format string) ([]string, bool) {
 	return parameters, true
 }
 
-func (t Template) render(values []string) (string, error) {
+// extraFields names the header and button values a send must supply.
+func (t Template) extraFields() []string {
+	fields := []string{}
+	if t.HeaderParameter != "" {
+		fields = append(fields, "header")
+	}
+	for i, b := range t.Buttons {
+		if b.dynamicLink() || b.Type == "COPY_CODE" {
+			fields = append(fields, "button."+strconv.Itoa(i))
+		}
+	}
+	return fields
+}
+
+func (t Template) render(values []string, extra map[string]string) (string, error) {
 	format := t.Format
 	if format == "" {
 		format = positional
@@ -105,11 +120,37 @@ func (t Template) render(values []string) (string, error) {
 			return "", fmt.Errorf("Template values must be nonempty single lines of at most 1024 bytes")
 		}
 	}
+	required := t.extraFields()
+	if len(extra) != len(required) {
+		return "", fmt.Errorf("Provide all header and button values")
+	}
+	for _, field := range required {
+		if !templateValueValid(extra[field]) {
+			return "", fmt.Errorf("Header and button values must be nonempty single lines of at most 1024 bytes")
+		}
+	}
 	body := templateVariable.ReplaceAllStringFunc(t.Body, func(token string) string {
 		return values[slices.Index(parameters, token[2:len(token)-2])]
 	})
+	if t.Header != "" {
+		body = templateVariable.ReplaceAllLiteralString(t.Header, extra["header"]) + "\n\n" + body
+	}
 	if t.Footer != "" {
 		body += "\n\n" + t.Footer
+	}
+	labels := []string{}
+	for i, b := range t.Buttons {
+		label := b.Text
+		if b.Type == "COPY_CODE" {
+			label = "Copy offer code"
+			if utf8.RuneCountInString(extra["button."+strconv.Itoa(i)]) > 20 {
+				return "", fmt.Errorf("A coupon code can be at most 20 characters")
+			}
+		}
+		labels = append(labels, "["+label+"]")
+	}
+	if len(labels) > 0 {
+		body += "\n\n" + strings.Join(labels, "\n")
 	}
 	if len(body) > 4096 {
 		return "", fmt.Errorf("Rendered template exceeds 4096 bytes")
@@ -142,18 +183,46 @@ func (t Template) orderedValues(values []string, namedValues map[string]string) 
 	return values, nil
 }
 
-func (t Template) payload(values []string) map[string]any {
+func (t Template) payload(values []string, extra map[string]string) map[string]any {
 	payload := map[string]any{"name": t.Name, "language": map[string]string{"code": t.Language}}
+	text := func(value, name string) map[string]string {
+		p := map[string]string{"type": "text", "text": value}
+		if t.Format == named && name != "" {
+			p["parameter_name"] = name
+		}
+		return p
+	}
+	components := []map[string]any{}
+	if t.HeaderParameter != "" {
+		components = append(components, map[string]any{"type": "header", "parameters": []map[string]string{text(extra["header"], t.HeaderParameter)}})
+	}
 	if len(values) > 0 {
 		parameters := make([]map[string]string, 0, len(values))
 		for i, value := range values {
-			p := map[string]string{"type": "text", "text": value}
+			name := ""
 			if t.Format == named {
-				p["parameter_name"] = t.Parameters[i]
+				name = t.Parameters[i]
 			}
-			parameters = append(parameters, p)
+			parameters = append(parameters, text(value, name))
 		}
-		payload["components"] = []map[string]any{{"type": "body", "parameters": parameters}}
+		components = append(components, map[string]any{"type": "body", "parameters": parameters})
+	}
+	for i, b := range t.Buttons {
+		index := strconv.Itoa(i)
+		value := extra["button."+index]
+		switch {
+		case b.dynamicLink():
+			// Meta appends the text to the link, so it must already be encoded.
+			encoded := strings.ReplaceAll(url.QueryEscape(value), "+", "%20")
+			components = append(components, map[string]any{"type": "button", "sub_type": "url", "index": index,
+				"parameters": []map[string]string{text(encoded, "")}})
+		case b.Type == "COPY_CODE":
+			components = append(components, map[string]any{"type": "button", "sub_type": "copy_code", "index": index,
+				"parameters": []map[string]string{{"type": "coupon_code", "coupon_code": value}}})
+		}
+	}
+	if len(components) > 0 {
+		payload["components"] = components
 	}
 	return payload
 }
@@ -383,14 +452,18 @@ func (s *Server) approvedTemplates(ctx context.Context, workspace string, a temp
 	return templates, nil
 }
 
-func (s *Server) validateQueuedTemplate(ctx context.Context, workspace string, account templateAccount, name, language, version, body string, saved []byte) (Template, []string, error) {
+func (s *Server) validateQueuedTemplate(ctx context.Context, workspace string, account templateAccount, name, language, version, body string, saved, savedExtra []byte) (Template, []string, map[string]string, error) {
 	templates, err := s.approvedTemplates(ctx, workspace, account)
 	if err != nil {
 		var pe providerError
 		if errors.Is(err, templateConnection) || (errors.As(err, &pe) && pe.permissions()) {
-			return Template{}, nil, sendPolicyError(templateCatalogError(err) + " Choose a template after access is restored.")
+			return Template{}, nil, nil, sendPolicyError(templateCatalogError(err) + " Choose a template after access is restored.")
 		}
-		return Template{}, nil, err
+		return Template{}, nil, nil, err
+	}
+	var extra map[string]string
+	if len(savedExtra) > 0 && json.Unmarshal(savedExtra, &extra) != nil {
+		return Template{}, nil, nil, templateChanged
 	}
 	for _, t := range templates {
 		if t.Name != name || t.Language != language || ((version != "" || t.Format == named) && t.Version != version) {
@@ -410,12 +483,12 @@ func (s *Server) validateQueuedTemplate(ctx context.Context, workspace string, a
 		if err != nil {
 			break
 		}
-		rendered, err := t.render(values)
+		rendered, err := t.render(values, extra)
 		if err == nil && rendered == body {
-			return t, values, nil
+			return t, values, extra, nil
 		}
 	}
-	return Template{}, nil, templateChanged
+	return Template{}, nil, nil, templateChanged
 }
 
 func templateCatalogError(err error) string {

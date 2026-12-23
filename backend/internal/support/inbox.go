@@ -307,6 +307,7 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 		TemplateValues  []string          `json:"template_values"`
 		NamedValues     map[string]string `json:"template_named_values"`
 		TemplateVersion string            `json:"template_version"`
+		ExtraValues     map[string]string `json:"template_extra_values"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -347,6 +348,14 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 		problem(w, 400, "Template values require a selected template and at most 20 parameters")
 		return
 	}
+	if len(in.ExtraValues) > 11 || (in.Template == "" && len(in.ExtraValues) > 0) {
+		problem(w, 400, "Header and button values require a selected template")
+		return
+	}
+	extraJSON := []byte("{}")
+	if len(in.ExtraValues) > 0 {
+		extraJSON, _ = json.Marshal(in.ExtraValues)
+	}
 	var account templateAccount
 	var version string
 	var savedValues any = in.TemplateValues
@@ -380,7 +389,7 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 				}
 				values, err := t.orderedValues(in.TemplateValues, in.NamedValues)
 				if err == nil {
-					in.Body, err = t.render(values)
+					in.Body, err = t.render(values, in.ExtraValues)
 				}
 				if err != nil {
 					problem(w, 400, err.Error())
@@ -473,7 +482,7 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 	}
 	var id string
 	valuesJSON, _ := json.Marshal(savedValues)
-	e = tx.QueryRow(r.Context(), `INSERT INTO messages(workspace_id,conversation_id,direction,body,media_id,client_key,state,template_name,template_language,template_values,connection_mode,connection_phone_id,report_sender_id,template_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce((SELECT mode FROM connections WHERE workspace_id=$1),''),coalesce((SELECT phone_id FROM connections WHERE workspace_id=$1),''),CASE WHEN $3='outbound' THEN $11::uuid END,$12) ON CONFLICT(workspace_id,client_key) DO NOTHING RETURNING id`, a.Workspace, r.PathValue("conversation"), direction, in.Body, media, in.ClientKey, state, in.Template, in.Language, valuesJSON, a.ID, version).Scan(&id)
+	e = tx.QueryRow(r.Context(), `INSERT INTO messages(workspace_id,conversation_id,direction,body,media_id,client_key,state,template_name,template_language,template_values,connection_mode,connection_phone_id,report_sender_id,template_version,template_extra) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce((SELECT mode FROM connections WHERE workspace_id=$1),''),coalesce((SELECT phone_id FROM connections WHERE workspace_id=$1),''),CASE WHEN $3='outbound' THEN $11::uuid END,$12,$13) ON CONFLICT(workspace_id,client_key) DO NOTHING RETURNING id`, a.Workspace, r.PathValue("conversation"), direction, in.Body, media, in.ClientKey, state, in.Template, in.Language, valuesJSON, a.ID, version, extraJSON).Scan(&id)
 	if e == pgx.ErrNoRows {
 		var conv string
 		e = tx.QueryRow(r.Context(), `SELECT id,conversation_id FROM messages WHERE workspace_id=$1 AND client_key=$2`, a.Workspace, in.ClientKey).Scan(&id, &conv)
