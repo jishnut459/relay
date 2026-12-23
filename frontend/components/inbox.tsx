@@ -743,11 +743,11 @@ export function Inbox({
               <div
                 ref={timeline.viewport}
                 onScroll={timeline.onScroll}
-                className="message-timeline conversation-scroll h-full p-5"
+                className="message-timeline conversation-scroll h-full p-3"
                 aria-label="Message history"
                 aria-live="polite"
               >
-                <div ref={timeline.content} className="space-y-4">
+                <div ref={timeline.content}>
                   {hasMore && (
                     <Button
                       size="sm"
@@ -807,7 +807,7 @@ export function Inbox({
                       (a, b) =>
                         new Date(a.time).getTime() - new Date(b.time).getTime(),
                     )
-                    .map((item) => {
+                    .map((item, index, all) => {
                       if (item.kind === "activity")
                         return (
                           <div
@@ -830,20 +830,30 @@ export function Inbox({
                           </div>
                         );
                       const m = item.message;
+                      const before = all[index - 1];
+                      // Follow-ups from the same side share one sender label.
+                      const grouped =
+                        before?.kind === "message" &&
+                        before.message.direction === m.direction;
                       return (
                         <div
                           key={m.id}
                           data-timeline-id={`message-${m.id}`}
-                          className={`flex ${m.direction === "inbound" ? "justify-start" : m.direction === "note" ? "justify-center" : "justify-end"}`}
+                          className={`message-row flex ${grouped ? "grouped" : ""} ${m.direction === "inbound" ? "justify-start" : m.direction === "note" ? "justify-center" : "justify-end"}`}
                         >
                           <div
                             className={`bubble text-sm border ${m.direction === "inbound" ? "bubble-inbound" : m.direction === "note" ? "bubble-note" : "bubble-outbound"}`}
                           >
-                            <p className="bubble-sender">
+                            <p
+                              className={grouped ? "sr-only" : "bubble-sender"}
+                            >
                               {m.direction === "note" ? (
                                 <>
                                   <Lock size={14} aria-hidden="true" />
-                                  Private note
+                                  <span>Private note</span>
+                                  <span className="bubble-note-hint">
+                                    Only your team can see this
+                                  </span>
                                 </>
                               ) : m.direction === "inbound" ? (
                                 active?.name || "Customer"
@@ -851,11 +861,6 @@ export function Inbox({
                                 "Team reply"
                               )}
                             </p>
-                            {m.direction === "note" && (
-                              <p className="mb-2 text-xs text-muted-foreground">
-                                Only your team can see this
-                              </p>
-                            )}
                             {m.body}
                             {m.media_state === "pending" && (
                               <p
@@ -900,7 +905,7 @@ export function Inbox({
                                 Attachment
                               </a>
                             )}
-                            <div className="message-meta flex items-center justify-end gap-2 mt-2 text-[10px] text-muted-foreground">
+                            <div className="message-meta flex items-center gap-1 text-muted-foreground">
                               <time>
                                 {new Date(m.created_at).toLocaleTimeString([], {
                                   hour: "2-digit",
@@ -916,14 +921,18 @@ export function Inbox({
                                   {m.state === "read" && (
                                     <CheckCheck
                                       size={12}
-                                      className="inline mr-1 text-sky-600"
+                                      className="inline text-sky-600"
                                     />
                                   )}
-                                  {m.state === "uncertain"
-                                    ? "Delivery uncertain"
-                                    : m.state === "confirmed"
-                                      ? "Confirmed by teammate"
-                                      : m.state}
+                                  {m.state === "read" ? (
+                                    <span className="sr-only">read</span>
+                                  ) : m.state === "uncertain" ? (
+                                    "Delivery uncertain"
+                                  ) : m.state === "confirmed" ? (
+                                    "Confirmed by teammate"
+                                  ) : (
+                                    m.state
+                                  )}
                                 </span>
                               )}
                             </div>
