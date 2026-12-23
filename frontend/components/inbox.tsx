@@ -9,7 +9,7 @@ import {
 } from "react";
 import {
   CheckCheck,
-  Inbox as InboxIcon,
+  MessagesSquare,
   Paperclip,
   Send,
   StickyNote,
@@ -634,7 +634,7 @@ export function Inbox({
           )}
           {!loading && !visibleConversations.length && (
             <div className="p-8 text-center text-sm text-muted-foreground">
-              <InboxIcon className="mx-auto mb-3" size={26} />
+              <MessagesSquare className="mx-auto mb-3" size={26} />
               <p>
                 {conversations.length
                   ? "No chats match this view."
@@ -686,7 +686,7 @@ export function Inbox({
         {!selected ? (
           <div className="flex flex-1 flex-col justify-center items-center text-center p-8">
             <div className="bg-muted rounded-2xl p-5 mb-5">
-              <InboxIcon size={32} className="text-primary" />
+              <MessagesSquare size={32} className="text-foreground" />
             </div>
             <h3 className="font-semibold text-lg">
               A good conversation starts here
