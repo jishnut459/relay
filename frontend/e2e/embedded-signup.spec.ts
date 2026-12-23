@@ -35,6 +35,11 @@ for (const [order, coexistence] of [
           if (options.config_id !== '202' || options.response_type !== 'code' || options.extras.version !== 'v5') throw new Error('wrong SDK options');
           if (window.mockMetaOutcome === 'blocked') return;
           const popup = window.open('/mock-meta', 'meta-signup', 'popup');
+          // Cancel on Meta's first screen returns no code and sends no message.
+          if (window.mockMetaOutcome === 'closed') {
+            setTimeout(() => callback({}), 50);
+            return;
+          }
           if (window.mockMetaOutcome === 'cancelled') {
             setTimeout(() => window.dispatchEvent(new MessageEvent('message', {
               origin: 'https://www.facebook.com', source: popup,
@@ -153,6 +158,7 @@ for (const [order, coexistence] of [
         if (attempt.state === "pending") {
           expect(route.request().postDataJSON()).toEqual({ pin: "" });
           attempt.state = "needs_pin";
+          Object.assign(attempt, { display_phone: "+1 202-555-0199" });
           return route.fulfill({ json: attempt });
         }
         if (!failedRegistration) {
@@ -220,6 +226,19 @@ for (const [order, coexistence] of [
         page.getByText("The Meta popup could not open.", { exact: false }),
       ).toBeVisible();
       await page.evaluate(() =>
+        Object.assign(window, { mockMetaOutcome: "closed" }),
+      );
+      const [closed] = await Promise.all([
+        page.waitForEvent("popup"),
+        page
+          .getByRole("button", { name: "Restart Meta signup", exact: true })
+          .click(),
+      ]);
+      await expect(
+        page.getByText("Meta signup was cancelled.", { exact: false }),
+      ).toBeVisible();
+      await closed.close();
+      await page.evaluate(() =>
         Object.assign(window, { mockMetaOutcome: "cancelled" }),
       );
       const [cancelled] = await Promise.all([
@@ -269,7 +288,23 @@ for (const [order, coexistence] of [
 
     await page.reload();
     await openSetup();
-    await page.getByLabel("Six-digit WhatsApp verification PIN").fill("012345");
+    await expect(page.getByText("Meta setup complete")).toBeVisible();
+    await expect(page.getByText("for +1 202-555-0199")).toBeVisible();
+    await expect(
+      page.getByText("Meta will guide you through setup.", { exact: false }),
+    ).toHaveCount(0);
+    await expect(page.getByText("Already using another provider?")).toHaveCount(
+      0,
+    );
+    const pin = page.getByLabel("Six-digit WhatsApp verification PIN");
+    await pin.fill("01a2");
+    await expect(pin).toHaveValue("012");
+    await page.getByRole("button", { name: "Register and connect" }).click();
+    await expect(page.getByText("Enter all six digits.")).toBeVisible();
+    await expect(pin).toHaveAttribute("type", "password");
+    await page.getByRole("button", { name: "Show PIN" }).click();
+    await expect(pin).toHaveAttribute("type", "text");
+    await pin.fill("012345");
     await page.getByRole("button", { name: "Register and connect" }).click();
     await expect(
       page.getByRole("region", { name: "Inbox setup" }).getByRole("alert"),

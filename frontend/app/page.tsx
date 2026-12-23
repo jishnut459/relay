@@ -1,10 +1,5 @@
 "use client";
-import {
-  useCallback,
-  useEffect,
-  useState,
-  useRef,
-} from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import {
   Workflow,
   Plus,
@@ -548,6 +543,7 @@ export default function Home() {
                 firstConversationBanner={
                   onboardingConversation && workspace.role !== "agent" ? (
                     <OnboardingThread
+                      key={base}
                       base={base}
                       conversation={onboardingConversation}
                       revision={revision}

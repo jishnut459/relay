@@ -6,11 +6,11 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
 } from "react";
-import { Info } from "lucide-react";
+import { Check, Info } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 
 type Attempt = {
   id: string;
@@ -29,6 +29,7 @@ type Attempt = {
     | "restart"
     | "expired";
   expires_at: string;
+  display_phone?: string;
 };
 type Setup = {
   enabled: boolean;
@@ -127,20 +128,96 @@ function message(error: unknown) {
     : "Meta signup is unavailable. Check your progress and try again.";
 }
 
+// One real input drawn as six boxes, so typing, paste and screen readers work
+// as they do in any other field.
+function PinField({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+}) {
+  const [visible, setVisible] = useState(false);
+  const [invalid, setInvalid] = useState(false);
+  return (
+    <div className="space-y-2">
+      <div className="relative mx-auto w-fit">
+        <div aria-hidden="true" className="flex gap-2">
+          {Array.from({ length: 6 }, (_, index) => (
+            <span
+              key={index}
+              className={`flex h-13 w-11 items-center justify-center rounded-lg border bg-background text-xl ${invalid ? "border-destructive" : "border-input"}`}
+            >
+              {value[index] ? (visible ? value[index] : "•") : ""}
+            </span>
+          ))}
+        </div>
+        <input
+          aria-label="Six-digit WhatsApp verification PIN"
+          aria-describedby="pin-help"
+          aria-invalid={invalid}
+          className="absolute inset-0 w-full cursor-text rounded-lg bg-transparent text-transparent caret-transparent outline-none selection:bg-transparent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-offset-4 focus-visible:ring-offset-background"
+          type={visible ? "text" : "password"}
+          inputMode="numeric"
+          autoComplete="off"
+          required
+          pattern="[0-9]{6}"
+          maxLength={6}
+          disabled={disabled}
+          value={value}
+          onInvalid={(event) => {
+            event.preventDefault();
+            setInvalid(true);
+          }}
+          onChange={(event) => {
+            setInvalid(false);
+            onChange(event.target.value.replace(/\D/g, ""));
+          }}
+        />
+      </div>
+      {invalid && (
+        <p role="alert" className="text-sm text-destructive">
+          Enter all six digits.
+        </p>
+      )}
+      <p id="pin-help" className="text-sm text-muted-foreground">
+        Enter the number’s existing two-step verification PIN, or choose a new
+        one and keep it safe.
+      </p>
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        onClick={() => setVisible(!visible)}
+      >
+        {visible ? "Hide PIN" : "Show PIN"}
+      </Button>
+    </div>
+  );
+}
+
 export function EmbeddedSignup({
   base,
   onConnected,
   replacing = false,
+  intro,
+  help,
 }: {
   base: string;
   onConnected: () => Promise<void>;
   replacing?: boolean;
+  // Guidance about starting signup, hidden once only the PIN remains.
+  intro?: ReactNode;
+  help?: ReactNode;
 }) {
   const endpoint = `${base}/connection/signup`;
   const [setup, setSetup] = useState<Setup>();
   const [attempt, setAttempt] = useState<Attempt>();
   const [sdk, setSDK] = useState<Facebook>();
   const [busy, setBusy] = useState(false);
+  const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const currentFlow = useRef<(() => void) | null>(null);
   const scope = useRef(0);
@@ -257,6 +334,8 @@ export function EmbeddedSignup({
         });
       return requests;
     };
+    const cancelled =
+      "Meta signup was cancelled. You can start again when you’re ready.";
     const cancel = (detail: string) => {
       void submit({ cancel: true }).then(() => stop(detail));
     };
@@ -274,9 +353,7 @@ export function EmbeddedSignup({
         const result = JSON.parse(event.data);
         if (result?.type !== "WA_EMBEDDED_SIGNUP") return;
         if (result.event === "CANCEL" && !hasCode && !hasAssets) {
-          cancel(
-            "Meta signup was cancelled. You can start again when you’re ready.",
-          );
+          cancel(cancelled);
         } else if (
           result.event === "ERROR" ||
           (typeof result.event === "string" &&
@@ -323,14 +400,15 @@ export function EmbeddedSignup({
 
     currentFlow.current = cleanup;
     window.addEventListener("message", receive);
-    function waitForReturn(delay: number) {
+    function waitForReturn(
+      delay: number,
+      unauthorized = "Meta didn’t return authorization. Allow popups, grant WhatsApp permissions, and click Finish in Meta.",
+    ) {
       window.clearTimeout(timeout);
       timeout = window.setTimeout(() => {
         if (!alive) return;
         if (!hasCode) {
-          cancel(
-            "Meta didn’t return authorization. Allow popups, grant WhatsApp permissions, and click Finish in Meta.",
-          );
+          cancel(unauthorized);
         } else {
           stop(
             "Meta didn’t return the WhatsApp account. If the popup is closed, start again.",
@@ -359,7 +437,8 @@ export function EmbeddedSignup({
           if (!alive || hasCode) return;
           const code = response.authResponse?.code;
           if (!code) {
-            waitForReturn(1500);
+            // Cancel on Meta's first screen ends here without a CANCEL message.
+            waitForReturn(1500, cancelled);
             return;
           }
           hasCode = true;
@@ -397,9 +476,10 @@ export function EmbeddedSignup({
       form,
       (event.nativeEvent as SubmitEvent).submitter,
     );
-    const pin = data.has("check") ? "" : String(data.get("pin") ?? "");
+    const entered = data.has("check") ? "" : pin;
     form.reset();
-    await finish(attempt, pin);
+    setPin("");
+    await finish(attempt, entered);
   }
 
   async function finish(attempt: Attempt, pin: string) {
@@ -437,6 +517,7 @@ export function EmbeddedSignup({
     (attempt?.signup_type === "coexistence" && checkRegistration);
   return (
     <div className="space-y-3">
+      {!needsPIN && intro}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -492,26 +573,30 @@ export function EmbeddedSignup({
           ) : needsPIN || checkRegistration ? (
             <form
               onSubmit={(event) => void complete(event)}
-              className="space-y-3"
+              className={
+                needsPIN
+                  ? "mx-auto flex max-w-sm flex-col items-center gap-4 py-2 text-center"
+                  : "space-y-3"
+              }
             >
               {needsPIN && (
-                <label className="block max-w-xs space-y-2">
-                  <span>Six-digit WhatsApp verification PIN</span>
-                  <Input
-                    required
-                    name="pin"
-                    type="password"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    pattern="[0-9]{6}"
-                    maxLength={6}
-                    disabled={busy}
-                  />
-                  <span className="text-sm text-muted-foreground">
-                    Choose and keep this PIN. You’ll need it to manage the
-                    number in WhatsApp Manager.
-                  </span>
-                </label>
+                <>
+                  <p className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                    <Check aria-hidden="true" className="size-4" />
+                    Meta setup complete
+                  </p>
+                  <div>
+                    <h3 className="text-lg font-semibold">
+                      Set your WhatsApp PIN
+                    </h3>
+                    <p className="text-sm text-muted-foreground">
+                      {attempt?.display_phone
+                        ? `for ${attempt.display_phone}`
+                        : "for the number you added in Meta"}
+                    </p>
+                  </div>
+                  <PinField value={pin} onChange={setPin} disabled={busy} />
+                </>
               )}
               {checkRegistration && (
                 <p>Check whether Meta completed the previous registration.</p>
@@ -523,7 +608,7 @@ export function EmbeddedSignup({
                   submitting a PIN.
                 </p>
               )}
-              <Button disabled={busy}>
+              <Button disabled={busy} className={needsPIN ? "w-full" : ""}>
                 {needsPIN ? "Register and connect" : "Check registration"}
               </Button>
               {attempt?.state === "retry_registration" && (
@@ -557,6 +642,7 @@ export function EmbeddedSignup({
           Retry loading Meta signup
         </Button>
       )}
+      {!needsPIN && help}
     </div>
   );
 }

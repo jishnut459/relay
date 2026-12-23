@@ -287,6 +287,14 @@ func TestEmbeddedSignupAttemptsAndRecovery(t *testing.T) {
 	if verified.State != "needs_pin" || verified.Version != "v5" || verified.Type != "dedicated" {
 		t.Fatalf("the provider check should request the PIN for an unregistered dedicated number: %+v", verified)
 	}
+	// The PIN screen names the number, including after a reload.
+	var reloaded signupProgress
+	if err := json.Unmarshal(owner.request("GET", dedicatedBase, nil, 200), &reloaded); err != nil {
+		t.Fatal(err)
+	}
+	if verified.DisplayPhone != "+1 202-555-0299" || reloaded.Attempt == nil || reloaded.Attempt.DisplayPhone != verified.DisplayPhone {
+		t.Fatalf("the PIN step should name the verified number: %+v, %+v", verified, reloaded.Attempt)
+	}
 	mu.Lock()
 	if registrations != 1 {
 		t.Errorf("checking v5 signup registered the number before receiving a PIN: %d calls", registrations)
