@@ -1,25 +1,11 @@
+import { mailTo, mailToken, setPassword, signUpThroughEmail } from "./account";
 import { freshAuthWindow } from "./auth-window";
 import { assignAgent, conversationStatus, showChats } from "./chat-controls";
 import { verifyEmailPreview } from "./email-preview";
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 const password = "Qa7-correct-horse-battery-staple";
 freshAuthWindow();
 
-async function signup(page: Page, email: string) {
-  await page.goto("/");
-  await page
-    .getByRole("button", { name: "New to Relay? Create an account" })
-    .click();
-  await page.getByLabel("Work email").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByLabel("Confirm password").fill(password);
-  await page
-    .getByRole("button", { name: "Create account", exact: true })
-    .click();
-  await expect(
-    page.getByText("Make room for great support", { exact: true }),
-  ).toBeVisible();
-}
 test("signup shows field errors and lets users reveal both passwords", async ({
   page,
 }) => {
@@ -27,21 +13,26 @@ test("signup shows field errors and lets users reveal both passwords", async ({
   await page
     .getByRole("button", { name: "New to Relay? Create an account" })
     .click();
-
   const email = page.getByLabel("Work email");
+  await expect(page.getByLabel("Password", { exact: true })).toHaveCount(0);
+  await email.fill("invalid-email");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(email).toBeFocused();
+  await expect(email).toHaveAccessibleDescription(
+    "Enter a valid email address.",
+  );
+
+  // Opening a link checks nothing; only submitting a password does.
+  await page.goto("/?verify=not-a-real-link");
   const chosen = page.getByLabel("Password", { exact: true });
   const confirmation = page.getByLabel("Confirm password");
-  await email.fill("invalid-email");
   await chosen.fill("aaa");
   await confirmation.fill("different");
   await page
     .getByRole("button", { name: "Create account", exact: true })
     .click();
 
-  await expect(email).toBeFocused();
-  await expect(email).toHaveAccessibleDescription(
-    "Enter a valid email address.",
-  );
+  await expect(chosen).toBeFocused();
   await expect(chosen).toHaveAccessibleDescription(
     /Use at least 8 characters.*Add an uppercase letter.*Add a number.*Avoid using the same character three times in a row/,
   );
@@ -69,6 +60,18 @@ test("signup shows field errors and lets users reveal both passwords", async ({
   await confirmation.fill(password);
   await expect(confirmation).not.toHaveAttribute("aria-invalid", "true");
   await expect(chosen).not.toHaveAttribute("aria-invalid", "true");
+  await page
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "This verification link is invalid or has expired" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Request a new link" }).click();
+  await expect(
+    page.getByRole("button", { name: "Continue", exact: true }),
+  ).toBeVisible();
 });
 
 test("onboarding and two-agent support", async ({ page, browser, request }) => {
@@ -82,7 +85,21 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
     fullPage: true,
     animations: "disabled",
   });
-  await signup(page, ownerEmail);
+  await signUpThroughEmail(page, ownerEmail, password);
+  const welcome = await mailTo(page.request, ownerEmail);
+  expect(welcome.Subject).toBe("Verify your email");
+  const verifyURL = new URL(
+    `/?verify=${await mailToken(page.request, ownerEmail, "verify")}`,
+    page.url(),
+  ).href;
+  await verifyEmailPreview(browser, welcome.HTML, "Verify email", verifyURL);
+  await page.goto(verifyURL);
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "Sign out to finish creating the other account." }),
+  ).toBeVisible();
+  await page.goto("/");
   await page
     .getByRole("textbox", { name: "Workspace name" })
     .fill("Acme Support");
@@ -169,8 +186,8 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
     baseURL: process.env.E2E_URL || "http://localhost:3000",
   });
   const agent = await second.newPage();
-  await signup(agent, agentEmail);
   await agent.goto(`/?invite=${token}`);
+  await setPassword(agent, password);
   await agent.getByRole("button", { name: "Accept invitation" }).click();
   await expect(
     agent.getByRole("heading", { name: "Team Inbox", exact: true }),
@@ -433,7 +450,11 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
 });
 
 test("order update template values preview and delivery", async ({ page }) => {
-  await signup(page, `templates-${Date.now()}@example.test`);
+  await signUpThroughEmail(
+    page,
+    `templates-${Date.now()}@example.test`,
+    password,
+  );
   await page.getByLabel("Workspace name").fill("Order updates");
   await page
     .getByRole("button", { name: "Create workspace", exact: true })
@@ -538,7 +559,7 @@ test("password reset through local email revokes sessions and changes login", as
   test.setTimeout(90000);
   const email = `reset-${Date.now()}@example.test`;
   const replacement = "Qa7-a-new-local-test-password";
-  await signup(page, email);
+  await signUpThroughEmail(page, email, password);
   const second = await browser.newContext({
     baseURL: process.env.E2E_URL || "http://localhost:3000",
   });

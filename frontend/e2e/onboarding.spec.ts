@@ -1,3 +1,4 @@
+import { signUpThroughEmail } from "./account";
 import { test, expect, type Page } from "@playwright/test";
 
 async function openSetup(page: Page) {
@@ -38,15 +39,7 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
   await expect(focusedEmail).toBeFocused();
   await expect(focusedEmail).toHaveCSS("outline-style", "solid");
   await page.emulateMedia({ forcedColors: "none" });
-  await page
-    .getByRole("button", { name: "New to Relay? Create an account" })
-    .click();
-  await page.getByLabel("Work email").fill(credentials.email);
-  await page.getByLabel("Password", { exact: true }).fill(credentials.password);
-  await page.getByLabel("Confirm password").fill(credentials.password);
-  await page
-    .getByRole("button", { name: "Create account", exact: true })
-    .click();
+  await signUpThroughEmail(page, credentials.email, credentials.password);
   await page.getByLabel("Workspace name").fill("Guided Support");
   await page
     .getByRole("button", { name: "Create workspace", exact: true })

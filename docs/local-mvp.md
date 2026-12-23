@@ -161,12 +161,12 @@ roll back, stop API/workers, run `docker compose run --rm migrate down 1`, and
 deploy the previous application. Message history survives; the attribution
 and saved display number are removed. The older app ignores `connection_path`.
 
-1. Create an account with a password (at least 8 characters with an uppercase letter, a lowercase letter and a number, and no character three times in a row), then create a workspace.
+1. Create an account: enter your email, select **Verify email** in Mailpit and set a password (at least 8 characters with an uppercase letter, a lowercase letter and a number, and no character three times in a row), then create a workspace.
 2. Open Workspace settings, save a business profile/timezone, and connect simulated WhatsApp.
    Expand **Prepare a real WhatsApp connection** to review the credential-free
    account/service checklist. Local mode keeps real credentials disabled; no
    Meta request is sent when viewing the checklist.
-3. Invite an agent. Open the invitation in Mailpit. Register/sign in using the
+3. Invite an agent. Open the invitation in Mailpit. Set a password, or sign in, using the
    invited address in another browser session, then accept the single-use link.
    Use a separate browser profile or an incognito window for the agent: ordinary
    tabs share login cookies. Login/logout refreshes other tabs so their identity

@@ -1,4 +1,4 @@
-import { setTimeout } from "node:timers/promises";
+import { createAccount } from "./account";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
 test("team routing assigns simulated inbound chats and hands off on timeout", async ({
@@ -22,17 +22,7 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
   ) {
     const send = () =>
       client.fetch(`/api/v1${path}`, { method, headers, data });
-    let response = await send();
-    if (
-      response.status() === 429 &&
-      (path === "/auth/signup" || path === "/auth/login")
-    ) {
-      const retryAfter = Number(response.headers()["retry-after"]);
-      expect(retryAfter).toBeGreaterThan(0);
-      expect(retryAfter).toBeLessThanOrEqual(60);
-      await setTimeout(retryAfter * 1000);
-      response = await send();
-    }
+    const response = await send();
     expect(
       response.ok(),
       `${method} ${path} returned ${response.status()}`,
@@ -41,8 +31,7 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
     return body ? JSON.parse(body) : undefined;
   }
   async function register(client: APIRequestContext, email: string) {
-    await api(client, "/auth/signup", "POST", { email, password });
-    await api(client, "/auth/login", "POST", { email, password });
+    await createAccount(client, email, password);
     return (await api(client, "/auth/session")).id as string;
   }
 

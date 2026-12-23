@@ -1,3 +1,4 @@
+import { createAccount } from "./account";
 import { freshAuthWindow } from "./auth-window";
 import { test, expect } from "@playwright/test";
 import { verifyEmailPreview } from "./email-preview";
@@ -15,13 +16,7 @@ test("admin invites an agent into a team, manages access and revokes invitations
   const email = `team-owner-${stamp}@example.test`;
   const agentEmail = `team-agent-${stamp}@example.test`;
   const password = "Qa7-user-management-test-password";
-  for (const path of ["signup", "login"]) {
-    const res = await page.request.post(`/api/v1/auth/${path}`, {
-      headers,
-      data: { email, password },
-    });
-    expect(res.ok()).toBeTruthy();
-  }
+  await createAccount(page.request, email, password);
   const created = await page.request.post("/api/v1/workspaces", {
     headers,
     data: { name: "Acme user management" },

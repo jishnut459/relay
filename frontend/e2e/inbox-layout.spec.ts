@@ -1,3 +1,4 @@
+import { createAccount } from "./account";
 import { assignAgent, conversationStatus, showChats } from "./chat-controls";
 import { test, expect } from "@playwright/test";
 
@@ -19,8 +20,7 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
     email: `layout-${Date.now()}@example.test`,
     password: "Qa7-local-inbox-layout-password",
   };
-  await api("/auth/signup", "POST", credentials);
-  await api("/auth/login", "POST", credentials);
+  await createAccount(page.request, credentials.email, credentials.password);
   const user = await api("/auth/session");
   const workspace = await api("/workspaces", "POST", { name: "Acme Support" });
   const base = `/workspaces/${workspace.id}`;

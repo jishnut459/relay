@@ -1,3 +1,4 @@
+import { createAccount } from "./account";
 import { expect, test } from "@playwright/test";
 
 test("agent performance filters and focused activity sampling", async ({
@@ -19,8 +20,7 @@ test("agent performance filters and focused activity sampling", async ({
     email: `report-${Date.now()}@example.test`,
     password: "Qa7-local-reports-test-password",
   };
-  await api("/auth/signup", "POST", credentials);
-  await api("/auth/login", "POST", credentials);
+  await createAccount(page.request, credentials.email, credentials.password);
   const owner = await api("/auth/session");
   const workspace = await api("/workspaces", "POST", {
     name: "Support metrics",

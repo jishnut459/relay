@@ -1,3 +1,4 @@
+import { createAccount } from "./account";
 import { test, expect } from "@playwright/test";
 
 test("business navigation stays on the left on desktop and mobile", async ({
@@ -8,13 +9,7 @@ test("business navigation stays on the left on desktop and mobile", async ({
     email: `navigation-${Date.now()}@example.test`,
     password: "Qa7-local-navigation-password",
   };
-  for (const path of ["/auth/signup", "/auth/login"]) {
-    const response = await page.request.post(`/api/v1${path}`, {
-      headers: { Origin: origin, "X-CSRF": "1" },
-      data: credentials,
-    });
-    expect(response.ok()).toBeTruthy();
-  }
+  await createAccount(page.request, credentials.email, credentials.password);
   const workspace = await page.request.post("/api/v1/workspaces", {
     headers: { Origin: origin, "X-CSRF": "1" },
     data: { name: "Navigation checks" },

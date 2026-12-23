@@ -1,4 +1,5 @@
-﻿import { createHmac, randomUUID } from "node:crypto";
+import { createAccount } from "./account";
+import { createHmac, randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
 test("owner reviews drafts and an agent sends an approved template after expiry", async ({
@@ -33,12 +34,7 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
     const text = await response.text();
     return text ? JSON.parse(text) : undefined;
   }
-  for (const action of ["signup", "login"]) {
-    await api(page.request, `/auth/${action}`, "POST", {
-      email: ownerEmail,
-      password,
-    });
-  }
+  await createAccount(page.request, ownerEmail, password);
   const { id } = await api(page.request, "/workspaces", "POST", {
     name: "Template acceptance",
   });
@@ -131,12 +127,7 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   const agentContext = await browser.newContext({ baseURL: origin });
   try {
     const agent = await agentContext.newPage();
-    for (const action of ["signup", "login"]) {
-      await api(agent.request, `/auth/${action}`, "POST", {
-        email: agentEmail,
-        password,
-      });
-    }
+    await createAccount(agent.request, agentEmail, password);
     await api(agent.request, "/invitations/accept", "POST", { token });
     await api(agent.request, `${base}/template-library`, "GET", undefined, 403);
 
@@ -287,8 +278,7 @@ test("template cards stay the same size and open in full", async ({ page }) => {
     email: `template-cards-${Date.now()}@example.test`,
     password: "Qa7-whatsapp-template-test-password",
   };
-  await api("/auth/signup", "POST", credentials);
-  await api("/auth/login", "POST", credentials);
+  await createAccount(page.request, credentials.email, credentials.password);
   const { id } = await api("/workspaces", "POST", { name: "Cards" });
   const base = `/workspaces/${id}`;
   await api(base, "PATCH", {
