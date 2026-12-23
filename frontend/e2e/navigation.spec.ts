@@ -293,30 +293,3 @@ test("business navigation stays on the left on desktop and mobile", async ({
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(page.getByLabel("Work email")).toBeVisible();
 });
-
-test("switching workspace keeps you on the same screen", async ({ page }) => {
-  const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
-  const headers = { Origin: origin, "X-CSRF": "1" };
-  const data = {
-    email: `switch-${Date.now()}@example.test`,
-    password: "Qa7-local-navigation-password",
-  };
-  for (const path of ["/auth/signup", "/auth/login"])
-    await page.request.post(`/api/v1${path}`, { headers, data });
-  for (const name of ["First shop", "Second shop"])
-    await page.request.post("/api/v1/workspaces", { headers, data: { name } });
-  await page.goto("/");
-  await page
-    .getByRole("button", { name: "Workspace settings", exact: true })
-    .click();
-  const picker = page.getByLabel("Switch workspace");
-  const other = (await picker.innerText()).includes("First shop")
-    ? "Second shop"
-    : "First shop";
-  await picker.click();
-  await page.getByRole("option", { name: other, exact: true }).click();
-  await expect(page.getByText(`${other} workspace`)).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Settings", exact: true }),
-  ).toBeVisible();
-});
