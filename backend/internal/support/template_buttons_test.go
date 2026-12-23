@@ -1,8 +1,11 @@
 package support
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -127,5 +130,65 @@ func TestTemplateDraftComponents(t *testing.T) {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("missing %s in %s", want, data)
 		}
+	}
+}
+
+func catalogTemplate(t *testing.T, components string) metaTemplate {
+	t.Helper()
+	m := metaTemplate{ID: "1", Name: "order_update", Language: "en_US", Category: "UTILITY", Status: "APPROVED", Format: "NAMED"}
+	if err := json.Unmarshal([]byte(components), &m.Components); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestTemplateDefinition(t *testing.T) {
+	account := templateAccount{Mode: "live", WABA: "456", Phone: "123"}
+	full := `[{"type":"HEADER","format":"TEXT","text":"For {{city}}"},{"type":"BODY","text":"Hi {{customer_name}}."},{"type":"FOOTER","text":"Bye"},
+		{"type":"BUTTONS","buttons":[{"type":"QUICK_REPLY","text":"Yes"},{"type":"URL","text":"Track","url":"https://e.test/{{1}}","example":["https://e.test/a"]},
+		{"type":"PHONE_NUMBER","text":"Call","phone_number":"+919800000000"},{"type":"COPY_CODE","example":"SAVE20"}]}]`
+	got, unsupported := catalogTemplate(t, full).definition(account)
+	if unsupported != "" || got.Header != "For {{city}}" || got.HeaderParameter != "city" || len(got.Buttons) != 4 ||
+		got.Buttons[1].URL != "https://e.test/{{1}}" || got.Buttons[3].Example != "SAVE20" || got.Version == "" {
+		t.Fatal(unsupported, got)
+	}
+	body := `{"type":"BODY","text":"Hi."}`
+	for name, components := range map[string]string{
+		"image header":  `[{"type":"HEADER","format":"IMAGE"},` + body + `]`,
+		"no format":     `[{"type":"HEADER","text":"x"},` + body + `]`,
+		"flow button":   `[` + body + `,{"type":"BUTTONS","buttons":[{"type":"FLOW","text":"x"}]}]`,
+		"two groups":    `[` + body + `,{"type":"BUTTONS","buttons":[]},{"type":"BUTTONS","buttons":[]}]`,
+		"inner url var": `[` + body + `,{"type":"BUTTONS","buttons":[{"type":"URL","text":"x","url":"https://e.test/{{1}}/x"}]}]`,
+		"carousel":      `[` + body + `,{"type":"CAROUSEL"}]`,
+	} {
+		if d, reason := catalogTemplate(t, components).definition(account); reason == "" || d.Version != "" || d.Buttons == nil {
+			t.Errorf("%s: %q %v", name, reason, d)
+		}
+	}
+	// Body-and-footer versions must not change: queued messages refer to them.
+	plain, _ := catalogTemplate(t, `[`+body+`,{"type":"FOOTER","text":"Bye"}]`).definition(account)
+	encoded, _ := json.Marshal([]string{"live", "456", "123", "1", "order_update", "en_US", "UTILITY", "NAMED", "Hi.", "Bye"})
+	hash := sha256.Sum256(encoded)
+	if plain.Version != hex.EncodeToString(hash[:]) {
+		t.Fatal("version changed", plain.Version)
+	}
+	for _, changed := range []string{strings.Replace(full, `"Yes"`, `"No"`, 1), strings.Replace(full, "For ", "To ", 1)} {
+		if other, _ := catalogTemplate(t, changed).definition(account); other.Version == got.Version {
+			t.Fatal("version ignores a header or button change")
+		}
+	}
+
+	d := fullDraft()
+	d.normalize()
+	m := metaTemplate{ID: "2", Name: d.Name, Language: d.Language, Format: d.Format, Category: d.Category, Components: d.components()}
+	definition, reason := m.definition(account)
+	detected := draftFromMeta(m, definition)
+	if reason != "" || detected.Category != "MARKETING" || detected.Header != d.Header || !slices.Equal(detected.Buttons, d.Buttons) ||
+		detected.Examples["header:city"] != "Pune" || !d.matches(m, account) {
+		t.Fatal(reason, detected)
+	}
+	d.Buttons[0].Text = "Maybe"
+	if d.matches(m, account) {
+		t.Fatal("changed button still matches")
 	}
 }

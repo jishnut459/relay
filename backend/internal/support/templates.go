@@ -222,12 +222,13 @@ type metaTemplate struct {
 }
 
 func (m metaTemplate) definition(a templateAccount) (Template, string) {
-	t := Template{Name: m.Name, Language: m.Language, Format: strings.ToUpper(m.Format), Category: m.Category, Simulated: a.Mode == "fake", Parameters: []string{}}
+	t := Template{Name: m.Name, Language: m.Language, Format: strings.ToUpper(m.Format), Category: m.Category, Simulated: a.Mode == "fake", Parameters: []string{}, Buttons: []templateButton{}}
 	if t.Format == "" {
 		t.Format = positional
 	}
-	var bodies, footers int
+	var bodies, footers, headers, buttonGroups int
 	reason := ""
+	const unsupported = "This template has a part the inbox cannot send yet."
 	for _, c := range m.Components {
 		switch strings.ToUpper(c.Type) {
 		case "BODY":
@@ -236,23 +237,80 @@ func (m metaTemplate) definition(a templateAccount) (Template, string) {
 		case "FOOTER":
 			t.Footer = c.Text
 			footers++
+		case "HEADER":
+			t.Header = c.Text
+			headers++
+			if !strings.EqualFold(c.Format, "TEXT") || c.Text == "" {
+				reason = unsupported
+			}
+		case "BUTTONS":
+			buttonGroups++
+			for _, b := range c.Buttons {
+				button, ok := b.button()
+				if !ok {
+					reason = unsupported
+				}
+				t.Buttons = append(t.Buttons, button)
+			}
 		default:
-			reason = "Only templates with a text body and optional footer can be sent from the inbox."
+			reason = unsupported
 		}
 	}
 	fields, ok := templateFields(t.Body, t.Format)
-	if bodies != 1 || footers > 1 || t.Body == "" || len(t.Body)+len(t.Footer) > 4096 ||
-		strings.Contains(t.Footer, "{{") || !ok {
+	headerFields, headerOK := templateFields(t.Header, t.Format)
+	if bodies != 1 || footers > 1 || headers > 1 || buttonGroups > 1 || len(t.Buttons) > 10 || t.Body == "" ||
+		len(t.Header)+len(t.Body)+len(t.Footer) > 4096 || strings.Contains(t.Footer, "{{") || !ok ||
+		!headerOK || len(headerFields) > 1 {
 		reason = "This template contains an unsupported text definition."
 	}
 	if reason == "" {
 		t.Parameters = fields
+		if len(headerFields) == 1 {
+			t.HeaderParameter = headerFields[0]
+		}
 		// Bind the preview to the account, provider record and visible definition.
-		encoded, _ := json.Marshal([]string{a.Mode, a.WABA, a.Phone, m.ID, t.Name, t.Language, t.Category, t.Format, t.Body, t.Footer})
+		parts := []string{a.Mode, a.WABA, a.Phone, m.ID, t.Name, t.Language, t.Category, t.Format, t.Body, t.Footer}
+		// Added only when present, so versions of plainer templates never change.
+		if t.Header != "" || len(t.Buttons) > 0 {
+			parts = append(parts, t.Header)
+			for _, b := range t.Buttons {
+				parts = append(parts, b.Type, b.Text, b.URL, b.Phone)
+			}
+		}
+		encoded, _ := json.Marshal(parts)
 		hash := sha256.Sum256(encoded)
 		t.Version = hex.EncodeToString(hash[:])
 	}
 	return t, reason
+}
+
+// button reads Meta's shape. It reports false for kinds the inbox cannot send.
+func (b metaButton) button() (templateButton, bool) {
+	out := templateButton{Type: strings.ToUpper(b.Type), Text: b.Text, URL: b.URL, Phone: b.Phone}
+	var list []string
+	var single string
+	if json.Unmarshal(b.Example, &list) == nil && len(list) > 0 {
+		out.Example = list[0]
+	} else if json.Unmarshal(b.Example, &single) == nil {
+		out.Example = single
+	}
+	if _, known := buttonLimits[out.Type]; !known {
+		return out, false
+	}
+	if out.Type == "COPY_CODE" {
+		out.Text = "" // Meta supplies its own label.
+	}
+	if out.dynamicLink() {
+		base, found := strings.CutSuffix(out.URL, "{{1}}")
+		if !found || strings.Contains(base, "{{") {
+			return out, false
+		}
+		// Meta may echo the whole example link rather than the variable part.
+		out.Example = strings.TrimPrefix(out.Example, base)
+	} else if out.Type == "URL" {
+		out.Example = ""
+	}
+	return out, true
 }
 
 func (s *Server) templateCatalog(ctx context.Context, workspace string, a templateAccount) ([]metaTemplate, error) {
@@ -314,6 +372,10 @@ func (s *Server) approvedTemplates(ctx context.Context, workspace string, a temp
 	for _, m := range rows {
 		if m.Status == "APPROVED" {
 			if definition, unsupported := m.definition(a); unsupported == "" {
+				// Samples are for reviewers; they never reach a chat.
+				for i := range definition.Buttons {
+					definition.Buttons[i].Example = ""
+				}
 				templates = append(templates, definition)
 			}
 		}

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -249,8 +250,17 @@ func (d templateDraft) components() []templateComponent {
 }
 
 func draftFromMeta(m metaTemplate, t Template) templateDraft {
-	d := templateDraft{Name: t.Name, Language: t.Language, Body: t.Body, Footer: t.Footer, Format: t.Format, Examples: map[string]string{}}
+	d := templateDraft{Name: t.Name, Language: t.Language, Category: t.Category, Header: t.Header, Body: t.Body,
+		Footer: t.Footer, Buttons: t.Buttons, Format: t.Format, Examples: map[string]string{}}
 	for _, c := range m.Components {
+		if strings.ToUpper(c.Type) == "HEADER" && c.Example != nil {
+			for _, example := range c.Example.HeaderNamed {
+				d.Examples["header:"+example.Name] = example.Value
+			}
+			if len(c.Example.HeaderPositional) > 0 {
+				d.Examples["header:1"] = c.Example.HeaderPositional[0]
+			}
+		}
 		if strings.ToUpper(c.Type) != "BODY" || c.Example == nil {
 			continue
 		}
@@ -276,21 +286,34 @@ func draftFromMeta(m metaTemplate, t Template) templateDraft {
 func (d templateDraft) matches(m metaTemplate, a templateAccount) bool {
 	t, unsupported := m.definition(a)
 	expectedFormat := d.Format
-	if len(t.Parameters) == 0 {
+	if len(t.Parameters) == 0 && t.HeaderParameter == "" {
 		// Meta may represent a static template with its default format.
 		expectedFormat = t.Format
 	}
 	if unsupported != "" || m.Name != d.Name || m.Language != d.Language || t.Format != expectedFormat ||
-		t.Body != d.Body || t.Footer != d.Footer {
+		t.Body != d.Body || t.Footer != d.Footer || t.Header != d.Header || !slices.EqualFunc(t.Buttons, d.Buttons, sameButton) {
 		return false
 	}
 	detected := draftFromMeta(m, t)
-	for _, field := range t.Parameters {
+	fields := slices.Clone(t.Parameters)
+	if t.HeaderParameter != "" {
+		fields = append(fields, "header:"+t.HeaderParameter)
+	}
+	for _, field := range fields {
 		if detected.Examples[field] != d.Examples[field] {
 			return false
 		}
 	}
 	return true
+}
+
+// sameButton compares a catalog button with the drafted one. A coupon button's
+// label belongs to Meta.
+func sameButton(provider, drafted templateButton) bool {
+	if drafted.Type == "COPY_CODE" {
+		drafted.Text = ""
+	}
+	return provider == drafted
 }
 
 type templateDraftRecord struct {
