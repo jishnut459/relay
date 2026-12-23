@@ -63,7 +63,9 @@ function route(path,method,id,summary,{input,output,status=200,publicRoute=false
 }
 const p="/api/v1",w=p+"/workspaces/{workspace}",c=w+"/conversations/{conversation}";
 route("/healthz","get","health","Check API and database readiness",{publicRoute:true,output:object({status:{const:"ok",type:"string"}})});
-route(p+"/auth/signup","post","signup","Register account",{input:object({...credentials.properties,password:newPassword}),status:201,publicRoute:true});
+route(p+"/auth/signup","post","signup","Email a single-use 24-hour verification link",{input:object({email:{type:"string",format:"email",maxLength:254}}),status:202,publicRoute:true,description:"Creates no account. Also used to resend; a new link replaces the previous one. The response is the same when the address already has an account, which is emailed a sign-in notice instead. 3 requests per address per 15 minutes, then 429. 503 when the email cannot be delivered."});
+route(p+"/auth/signup/confirm","post","confirmSignup","Create the account from a verification link and sign in",{input:object({token:str(),password:newPassword}),status:204,publicRoute:true,description:"400 for an invalid, expired, used or replaced link."});
+route(p+"/auth/signup/invite","post","inviteSignup","Create the account for an invitation's address and sign in",{input:object({token:str(),password:newPassword}),status:204,publicRoute:true,description:"The address comes from the unexpired invitation, which still has to be accepted. 400 for an invalid link, 409 when the account already exists."});
 route(p+"/auth/login","post","login","Create HTTP-only session cookie",{input:credentials,status:204,publicRoute:true});
 route(p+"/auth/logout","post","logout","Revoke session and clear cookie",{status:204});
 route(p+"/auth/session","get","session","Look up current user",{output:ref("User")});

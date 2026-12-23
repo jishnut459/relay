@@ -1,3 +1,4 @@
+import { createAccount } from "./account";
 import { test, expect, type Page } from "@playwright/test";
 
 const origin = () =>
@@ -18,8 +19,7 @@ async function setup(page: Page) {
     email: `automations-${Date.now()}@example.test`,
     password: "Qa7-automations-test-password",
   };
-  await api("/auth/signup", "POST", credentials);
-  await api("/auth/login", "POST", credentials);
+  await createAccount(page.request, credentials.email, credentials.password);
   const workspace = await api("/workspaces", "POST", { name: "Automations" });
   const base = `/workspaces/${workspace.id}`;
   await api(base, "PATCH", {

@@ -10,7 +10,9 @@ import (
 	"testing"
 )
 
-func TestPersistedIdentity(t *testing.T) {
+// testDatabase creates a throwaway database with every migration applied.
+func testDatabase(t *testing.T) *pgxpool.Pool {
+	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
 		t.Skip("TEST_DATABASE_URL unset")
@@ -20,14 +22,12 @@ func TestPersistedIdentity(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer admin.Close()
 	var b [8]byte
 	rand.Read(b[:])
 	name := "identity_test_" + hex.EncodeToString(b[:])
 	if _, e = admin.Exec(ctx, "CREATE DATABASE "+name); e != nil {
 		t.Fatal(e)
 	}
-	defer admin.Exec(ctx, "DROP DATABASE "+name+" WITH (FORCE)")
 	cfg, e := pgxpool.ParseConfig(url)
 	if e != nil {
 		t.Fatal(e)
@@ -37,16 +37,31 @@ func TestPersistedIdentity(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer pool.Close()
-	for _, version := range []string{"000001_initial_schema", "000002_identity", "000003_identity_completion"} {
-		data, e := os.ReadFile(filepath.Join("../../db/migrations", version+".up.sql"))
+	t.Cleanup(func() {
+		pool.Close()
+		_, _ = admin.Exec(ctx, "DROP DATABASE "+name+" WITH (FORCE)")
+		admin.Close()
+	})
+	files, e := filepath.Glob("../../db/migrations/*.up.sql")
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, f := range files {
+		data, e := os.ReadFile(f)
 		if e != nil {
 			t.Fatal(e)
 		}
 		if _, e = pool.Exec(ctx, string(data)); e != nil {
-			t.Fatal(e)
+			t.Fatalf("%s: %v", f, e)
 		}
 	}
+	return pool
+}
+
+func TestPersistedIdentity(t *testing.T) {
+	ctx := context.Background()
+	pool := testDatabase(t)
+	var e error
 	s := NewStore(pool)
 	if e = s.Register(ctx, "owner@example.test", "Qa7-correct-horse-battery-staple"); e != nil {
 		t.Fatal(e)

@@ -27,6 +27,10 @@ import (
 	"time"
 )
 
+// accounts creates test users in the database of the running test. Tests in
+// this package do not run in parallel.
+var accounts *identity.Store
+
 // Each run creates and drops its own database; it never truncates a developer database.
 func database(t *testing.T) *pgxpool.Pool {
 	t.Helper()
@@ -69,7 +73,7 @@ func database(t *testing.T) *pgxpool.Pool {
 		}
 	}
 	// Verify the new schema can be rolled back and reapplied before loading fixtures.
-	for _, f := range []string{"../../db/migrations/000121_agent_visibility.down.sql", "../../db/migrations/000120_agent_availability.down.sql", "../../db/migrations/000119_coexistence_signup.down.sql", "../../db/migrations/000118_embedded_signup.down.sql", "../../db/migrations/000117_whatsapp_templates.down.sql", "../../db/migrations/000116_inbound_routing.down.sql", "../../db/migrations/000115_agent_performance.down.sql", "../../db/migrations/000012_onboarding.down.sql", "../../db/migrations/000011_remove_automations.down.sql", "../../db/migrations/000010_user_management.down.sql", "../../db/migrations/000008_quick_replies.down.sql", "../../db/migrations/000007_send_recovery.down.sql", "../../db/migrations/000006_template_parameters.down.sql", "../../db/migrations/000005_inbound_media.down.sql", "../../db/migrations/000004_support_mvp.down.sql", "../../db/migrations/000003_identity_completion.down.sql", "../../db/migrations/000003_identity_completion.up.sql", "../../db/migrations/000004_support_mvp.up.sql", "../../db/migrations/000005_inbound_media.up.sql", "../../db/migrations/000006_template_parameters.up.sql", "../../db/migrations/000007_send_recovery.up.sql", "../../db/migrations/000008_quick_replies.up.sql", "../../db/migrations/000010_user_management.up.sql", "../../db/migrations/000011_remove_automations.up.sql", "../../db/migrations/000012_onboarding.up.sql", "../../db/migrations/000115_agent_performance.up.sql", "../../db/migrations/000116_inbound_routing.up.sql", "../../db/migrations/000117_whatsapp_templates.up.sql", "../../db/migrations/000118_embedded_signup.up.sql", "../../db/migrations/000119_coexistence_signup.up.sql", "../../db/migrations/000120_agent_availability.up.sql", "../../db/migrations/000121_agent_visibility.up.sql"} {
+	for _, f := range []string{"../../db/migrations/000122_pending_signups.down.sql", "../../db/migrations/000121_agent_visibility.down.sql", "../../db/migrations/000120_agent_availability.down.sql", "../../db/migrations/000119_coexistence_signup.down.sql", "../../db/migrations/000118_embedded_signup.down.sql", "../../db/migrations/000117_whatsapp_templates.down.sql", "../../db/migrations/000116_inbound_routing.down.sql", "../../db/migrations/000115_agent_performance.down.sql", "../../db/migrations/000012_onboarding.down.sql", "../../db/migrations/000011_remove_automations.down.sql", "../../db/migrations/000010_user_management.down.sql", "../../db/migrations/000008_quick_replies.down.sql", "../../db/migrations/000007_send_recovery.down.sql", "../../db/migrations/000006_template_parameters.down.sql", "../../db/migrations/000005_inbound_media.down.sql", "../../db/migrations/000004_support_mvp.down.sql", "../../db/migrations/000003_identity_completion.down.sql", "../../db/migrations/000003_identity_completion.up.sql", "../../db/migrations/000004_support_mvp.up.sql", "../../db/migrations/000005_inbound_media.up.sql", "../../db/migrations/000006_template_parameters.up.sql", "../../db/migrations/000007_send_recovery.up.sql", "../../db/migrations/000008_quick_replies.up.sql", "../../db/migrations/000010_user_management.up.sql", "../../db/migrations/000011_remove_automations.up.sql", "../../db/migrations/000012_onboarding.up.sql", "../../db/migrations/000115_agent_performance.up.sql", "../../db/migrations/000116_inbound_routing.up.sql", "../../db/migrations/000117_whatsapp_templates.up.sql", "../../db/migrations/000118_embedded_signup.up.sql", "../../db/migrations/000119_coexistence_signup.up.sql", "../../db/migrations/000120_agent_availability.up.sql", "../../db/migrations/000121_agent_visibility.up.sql", "../../db/migrations/000122_pending_signups.up.sql"} {
 		data, e := os.ReadFile(f)
 		if e != nil {
 			t.Fatal(e)
@@ -78,6 +82,7 @@ func database(t *testing.T) *pgxpool.Pool {
 			t.Fatalf("rollback/reapply %s: %v", f, e)
 		}
 	}
+	accounts = identity.NewStore(pool)
 	return pool
 }
 func smtpCapture(t *testing.T) (string, chan string) {
@@ -194,8 +199,14 @@ func (c *testClient) request(method, path string, body any, status int) []byte {
 	}
 	return v
 }
+func (c *testClient) register(email string) {
+	c.t.Helper()
+	if err := accounts.Register(context.Background(), email, "Qa7-correct-horse-battery-staple"); err != nil {
+		c.t.Fatal(err)
+	}
+}
 func (c *testClient) login(email string) {
-	c.request("POST", "/api/v1/auth/signup", map[string]string{"email": email, "password": "Qa7-correct-horse-battery-staple"}, 201)
+	c.register(email)
 	c.request("POST", "/api/v1/auth/login", map[string]string{"email": email, "password": "Qa7-correct-horse-battery-staple"}, 204)
 }
 func (c *testClient) workspace(name string) string {

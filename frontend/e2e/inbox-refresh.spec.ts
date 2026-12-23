@@ -1,3 +1,4 @@
+import { createAccount } from "./account";
 import { test, expect, type Route } from "@playwright/test";
 import { conversationStatus } from "./chat-controls";
 
@@ -19,8 +20,7 @@ test("stale inbox responses cannot undo close or mix selected threads and filter
     email: `inbox-race-${Date.now()}@example.test`,
     password: "Qa7-local-inbox-race-password",
   };
-  await api("/auth/signup", "POST", credentials);
-  await api("/auth/login", "POST", credentials);
+  await createAccount(page.request, credentials.email, credentials.password);
   const workspace = await api("/workspaces", "POST", {
     name: "Inbox ordering",
   });

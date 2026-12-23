@@ -1,3 +1,4 @@
+import { createAccount } from "./account";
 import { test, expect, type Page, type Locator } from "@playwright/test";
 
 async function setup(page: Page, notes = 0) {
@@ -16,8 +17,7 @@ async function setup(page: Page, notes = 0) {
     email: `usability-${crypto.randomUUID()}@example.test`,
     password: "Qa7-local-usability-test-password",
   };
-  await api("/auth/signup", "POST", account);
-  await api("/auth/login", "POST", account);
+  await createAccount(page.request, account.email, account.password);
   const workspace = await api("/workspaces", "POST", {
     name: "Inbox usability",
   });

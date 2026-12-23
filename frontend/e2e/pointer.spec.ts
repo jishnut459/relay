@@ -1,3 +1,4 @@
+import { createAccount } from "./account";
 import { test, expect } from "@playwright/test";
 
 test("clickable controls show a pointer and a hover state", async ({
@@ -14,8 +15,7 @@ test("clickable controls show a pointer and a hover state", async ({
     email: `pointer-${Date.now()}@example.test`,
     password: "Qa7-pointer-test-password",
   };
-  await page.request.post("/api/v1/auth/signup", { headers, data });
-  await page.request.post("/api/v1/auth/login", { headers, data });
+  await createAccount(page.request, data.email, data.password);
   await page.request.post("/api/v1/workspaces", {
     headers,
     data: { name: "Pointer" },

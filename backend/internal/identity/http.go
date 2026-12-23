@@ -1,7 +1,9 @@
 package identity
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -15,17 +17,21 @@ const SessionCookie = "session"
 type HTTPHandler struct {
 	store   *Store
 	limiter *RateLimiter
-	Local   bool
-	Origin  string
-	SMTP    string
-	Mailer  *Mailer
+	// emailLimiter bounds how often one address can be sent a signup email.
+	emailLimiter *RateLimiter
+	Local        bool
+	Origin       string
+	SMTP         string
+	Mailer       *Mailer
 }
 
 func NewHTTPHandler(store *Store) *HTTPHandler {
-	return &HTTPHandler{store: store, limiter: NewRateLimiter(20, time.Minute)}
+	return &HTTPHandler{store: store, limiter: NewRateLimiter(20, time.Minute), emailLimiter: NewRateLimiter(3, 15*time.Minute)}
 }
 func (h *HTTPHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/auth/signup", h.signup)
+	mux.HandleFunc("POST /api/v1/auth/signup/confirm", h.confirmSignup)
+	mux.HandleFunc("POST /api/v1/auth/signup/invite", h.inviteSignup)
 	mux.HandleFunc("POST /api/v1/auth/login", h.login)
 	mux.HandleFunc("POST /api/v1/auth/logout", h.logout)
 	mux.HandleFunc("GET /api/v1/auth/session", h.session)
@@ -92,11 +98,16 @@ func validEmail(s string) bool {
 	a, e := mail.ParseAddress(s)
 	return e == nil && a.Address == s && len(s) <= 254
 }
+
+// signup only emails a link. The account is created once the link holder sets a
+// password, and the response never says whether the address already has one.
 func (h *HTTPHandler) signup(w http.ResponseWriter, r *http.Request) {
 	if h.limited(w, r) {
 		return
 	}
-	var in credentials
+	var in struct {
+		Email string `json:"email"`
+	}
 	if !Decode(w, r, &in) {
 		return
 	}
@@ -105,14 +116,72 @@ func (h *HTTPHandler) signup(w http.ResponseWriter, r *http.Request) {
 		Problem(w, 400, "Enter a valid email address")
 		return
 	}
+	if !h.emailLimiter.Allow(in.Email, time.Now()) {
+		w.Header().Set("Retry-After", "900")
+		Problem(w, 429, "Too many emails for this address. Try again in 15 minutes")
+		return
+	}
+	exists, err := h.store.HasAccount(r.Context(), in.Email)
+	if err != nil {
+		Problem(w, 503, "Please retry later")
+		return
+	}
+	send := func(email Email, err error) error {
+		if err != nil {
+			return err
+		}
+		return SendEmail(r.Context(), h.Mailer, h.Local, h.SMTP, in.Email, email)
+	}
+	if exists {
+		err = send(existingAccountEmail(h.Origin))
+	} else {
+		err = h.store.StartSignup(r.Context(), in.Email, func(token string) error {
+			return send(verificationEmail(h.Origin, token))
+		})
+	}
+	if err != nil {
+		Problem(w, 503, "Email delivery unavailable")
+		return
+	}
+	w.WriteHeader(202)
+}
+
+type tokenPassword struct {
+	Token    string `json:"token"`
+	Password string `json:"password"`
+}
+
+func (h *HTTPHandler) confirmSignup(w http.ResponseWriter, r *http.Request) {
+	h.finishSignup(w, r, h.store.ConfirmSignup, "This verification link is invalid or has expired")
+}
+
+func (h *HTTPHandler) inviteSignup(w http.ResponseWriter, r *http.Request) {
+	h.finishSignup(w, r, h.store.SignupFromInvite, "This invitation link is invalid or has expired")
+}
+
+func (h *HTTPHandler) finishSignup(w http.ResponseWriter, r *http.Request, create func(context.Context, string, string) (string, error), invalid string) {
+	if h.limited(w, r) {
+		return
+	}
+	var in tokenPassword
+	if !Decode(w, r, &in) {
+		return
+	}
 	if !validateNewPassword(w, in.Password) {
 		return
 	}
-	if err := h.store.Register(r.Context(), in.Email, in.Password); err != nil {
-		Problem(w, 400, "Registration unavailable for these details")
-		return
+	session, err := create(r.Context(), in.Token, in.Password)
+	switch {
+	case errors.Is(err, ErrInvalidToken):
+		Problem(w, 400, invalid)
+	case errors.Is(err, ErrAccountExists):
+		Problem(w, 409, "An account already exists for this email. Sign in instead.")
+	case err != nil:
+		Problem(w, 503, "Please retry later")
+	default:
+		h.cookie(w, session, 30*86400)
+		w.WriteHeader(204)
 	}
-	w.WriteHeader(201)
 }
 func (h *HTTPHandler) cookie(w http.ResponseWriter, token string, max int) {
 	http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: token, Path: "/", HttpOnly: true, Secure: !h.Local, SameSite: http.SameSiteLaxMode, MaxAge: max})
