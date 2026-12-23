@@ -247,7 +247,7 @@ export function TemplateBuilder({
           </p>
         )}
         <div className="min-h-0 flex-1 overflow-auto">
-          <div className="mx-auto grid max-w-5xl items-start gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="mx-auto grid max-w-5xl grid-cols-1 items-start gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_340px]">
             <div className="min-w-0 space-y-4">
               <Section title="Basics">
                 <div className="grid gap-3 sm:grid-cols-3">

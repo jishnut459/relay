@@ -398,6 +398,24 @@ test("template cards stay the same size and open in full", async ({ page }) => {
   await expect(
     page.getByRole("dialog", { name: "Edit WhatsApp template draft" }),
   ).toBeVisible();
+  // The builder is still open at phone width: nothing may spill off screen.
+  const builder = page.getByRole("dialog", {
+    name: "Edit WhatsApp template draft",
+  });
+  for (const control of [
+    builder.getByRole("button", { name: "Back" }),
+    builder.getByRole("button", { name: "Save draft" }),
+    builder.getByLabel("Template name"),
+    builder.getByLabel("Message body"),
+    builder.getByLabel("Message preview"),
+  ]) {
+    await expect
+      .poll(async () => {
+        const box = (await control.boundingBox())!;
+        return box.x >= 0 && box.x + box.width <= 320;
+      })
+      .toBeTruthy();
+  }
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: long }).click();
