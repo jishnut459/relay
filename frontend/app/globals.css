@@ -273,9 +273,6 @@
 .workspace-select {
   max-width: 200px;
   font-weight: 600;
-  border: none;
-  background: transparent;
-  padding-left: 4px;
   font-size: 13px;
 }
 .workspace-content {
@@ -1436,7 +1433,6 @@
     min-width: 0;
     max-width: 128px;
     font-size: 12px;
-    padding-right: 0;
   }
   .account-avatar {
     width: 28px;
