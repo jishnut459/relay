@@ -220,7 +220,7 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
     .getByRole("button", { name: "Invite a teammate (optional)" })
     .click();
   await expect(
-    page.getByRole("button", { name: "Add user", exact: true }),
+    page.getByRole("button", { name: "Add users", exact: true }),
   ).toBeVisible();
   // Switching workspaces exposes neither the other setup nor its conversation target.
   const other = await (

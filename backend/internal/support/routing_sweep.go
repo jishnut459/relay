@@ -26,8 +26,9 @@ func (w *routingSweepWorker) Work(ctx context.Context, _ *river.Job[routingSweep
 }
 
 // waitingChats lists open chats whose customer is waiting on a person, oldest
-// first. The automatic no-agent message and failed sends are not answers, and
-// nothing is listed once the 24-hour reply window has closed.
+// first. The automatic no-agent message and failed sends are not answers.
+// Assigned chats drop off once the 24-hour reply window has closed. Unassigned
+// ones stay for a week, so a weekend of messages still reaches someone.
 const waitingChats = `
 SELECT c.workspace_id::text, c.id::text, coalesce(c.team_id::text,''), coalesce(c.assigned_to::text,''),
 	first.id::text, first.created_at, last.created_at,
@@ -56,7 +57,8 @@ LEFT JOIN LATERAL (
 	WHERE e.workspace_id=c.workspace_id AND e.conversation_id=c.id AND e.kind='assigned'
 	ORDER BY e.id DESC LIMIT 1
 ) a ON true
-WHERE c.status='open' AND c.last_inbound > $1::timestamptz - interval '24 hours'
+WHERE c.status='open' AND c.last_inbound > $1::timestamptz
+	- CASE WHEN c.assigned_to IS NULL THEN interval '7 days' ELSE interval '24 hours' END
 	-- A person who took the chat off someone keeps it unassigned until the
 	-- customer writes again. Losing access or membership does not count.
 	AND NOT (c.assigned_to IS NULL AND EXISTS(
@@ -65,7 +67,7 @@ WHERE c.status='open' AND c.last_inbound > $1::timestamptz - interval '24 hours'
 			ORDER BY e.id DESC LIMIT 1) latest
 		WHERE latest.kind='unassigned' AND latest.actor_id IS NOT NULL AND latest.happened_at>=last.created_at
 			AND EXISTS(SELECT 1 FROM workspace_members w WHERE w.workspace_id=c.workspace_id AND w.user_id=latest.agent_id)
-			AND can_access_conversation(c.workspace_id,latest.agent_id,c.id)))
+			AND in_conversation_team(c.workspace_id,latest.agent_id,c.id)))
 	AND ($2='' OR c.id=nullif($2,'')::uuid)
 ORDER BY first.created_at, c.id`
 
@@ -94,23 +96,6 @@ func readWaiting(ctx context.Context, db interface {
 		w.manual = manual != nil && *manual
 		return w, err
 	})
-}
-
-// openedAt is when the current working-hours window began. Time outside working
-// hours never counts towards the timeout.
-func (r routingSettings) openedAt(now time.Time, timezone string) time.Time {
-	loc, err := time.LoadLocation(timezone)
-	if err != nil || timezone == "Local" {
-		loc = time.UTC
-	}
-	local := now.In(loc)
-	minute := local.Hour()*60 + local.Minute()
-	for _, window := range r.WorkingHours {
-		if int(local.Weekday()) == window.Day && window.Start <= minute && minute < window.End {
-			return time.Date(local.Year(), local.Month(), local.Day(), 0, window.Start, 0, 0, loc)
-		}
-	}
-	return time.Time{}
 }
 
 func (s *Server) sweepRouting(ctx context.Context, now time.Time) error {
@@ -147,7 +132,7 @@ func (s *Server) sweepChat(ctx context.Context, now time.Time, workspace, conver
 	if err != nil {
 		return err
 	}
-	if (policy.Mode != routingRotation && policy.Mode != routingLeast) || !policy.withinHours(now, policy.timezone) {
+	if policy.Mode != routingRotation && policy.Mode != routingLeast {
 		return nil
 	}
 	var next, reason string
@@ -159,7 +144,7 @@ func (s *Server) sweepChat(ctx context.Context, now time.Time, workspace, conver
 		choice.Mode = routingLeast
 		routed := chat.routingChat
 		routed.assignee = chat.previous
-		if next, err = choice.pick(ctx, tx, routed, nil, chat.previous != ""); err != nil {
+		if next, err = choice.pick(ctx, tx, routed, nil, chat.previous != "", now); err != nil {
 			return err
 		}
 		reason = "waiting chat assigned"
@@ -178,7 +163,22 @@ func (s *Server) sweepChat(ctx context.Context, now time.Time, workspace, conver
 				since = *chat.assignedAt
 			}
 		}
-		if opened := policy.openedAt(now, policy.timezone); opened.After(since) {
+		// Their chats wait while they are away, and the timer starts with their shift.
+		var here bool
+		var returned *time.Time
+		if err = tx.QueryRow(ctx, `SELECT member_available($1,$2,$3),
+			(SELECT CASE WHEN offline_until<=$3 THEN offline_until END FROM workspace_members WHERE workspace_id=$1 AND user_id=$2)`,
+			workspace, current, now).Scan(&here, &returned); err != nil || !here {
+			return err
+		}
+		if returned != nil && returned.After(since) {
+			since = *returned
+		}
+		hours, loc, err := memberHours(ctx, tx, workspace, current)
+		if err != nil {
+			return err
+		}
+		if opened := shiftStart(hours, loc, now); opened.After(since) {
 			since = opened
 		}
 		if now.Sub(since) < time.Duration(policy.TimeoutSeconds)*time.Second {
@@ -190,12 +190,12 @@ func (s *Server) sweepChat(ctx context.Context, now time.Time, workspace, conver
 			return err
 		}
 		tried = append(tried, current)
-		if next, err = policy.pick(ctx, tx, chat.routingChat, tried, false); err != nil {
+		if next, err = policy.pick(ctx, tx, chat.routingChat, tried, false, now); err != nil {
 			return err
 		}
 		if next == "" { // Everyone has had a turn: start another round.
 			tried = []string{current}
-			if next, err = policy.pick(ctx, tx, chat.routingChat, tried, false); err != nil {
+			if next, err = policy.pick(ctx, tx, chat.routingChat, tried, false, now); err != nil {
 				return err
 			}
 		}

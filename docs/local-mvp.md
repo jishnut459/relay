@@ -20,7 +20,8 @@ Team Inbox fills the area below the header with a WATI-inspired layout. Wide
 screens have a WhatsApp-only filter panel, a compact chat list, the conversation
 and collapsible contact-info, attributes, tags and private-note sections. Use
 **Search chats** to open search, and the **All**, **Open**, **Unread** and **Closed**
-pills to change the view. Assignment filters remain available on smaller screens,
+tabs, each with a count, to change the view. The **Team Inbox** menu item shows
+unread messages in your chats and unassigned ones. Assignment filters remain available on smaller screens,
 where **Contact details** opens the customer sections. Lists and history scroll
 independently. Customer messages appear on the left and team replies appear on the right with
 delivery status. Inset amber cards identify private notes in the same timeline.
@@ -289,13 +290,19 @@ actual callback correlation, timeout behavior and recipient checks.
 ## User Management and agent invitations
 
 Owners and administrators open **Workspace settings > User Management**. The
-**Users** tab lists active members, roles, teams and chat visibility; search matches
-names, emails and roles. **Add user** asks for the teammate's full name, email,
-Agent/Administrator role and team membership. For an agent, optionally enable
-**View only assigned conversations**. Save sends a single-use invitation valid
-for 48 hours. **Pending invitations** shows expiry and supports Resend and Revoke.
-Resend replaces the old link after email succeeds; email failure preserves the
-previous link. Duplicate members and outstanding invitations are rejected.
+**Users** tab lists members, roles, teams, working hours and status, and shows how
+many of the 10 agent places are used. **Add users** takes one or many rows of name
+and email, or rows pasted from a spreadsheet, with one role and team choice.
+Agents get working hours (Monday to Saturday, 09:00 to 18:00 by default), either
+the same for everyone or per person, or **Always available**. Each person gets a
+single-use invitation valid for 48 hours. **Pending invitations** shows expiry and
+supports Resend and Revoke. Resend replaces the old link after email succeeds;
+email failure preserves the previous link. Duplicate members and outstanding
+invitations are rejected.
+
+A workspace holds at most 10 agents. Active agents and unexpired agent
+invitations both count. Owners and administrators do not. A workspace that
+already has more keeps them but cannot add agents.
 
 The invitation email identifies the workspace and invited email address. Opening
 its link shows the workspace name and prefills the invited email. A new teammate
@@ -307,16 +314,19 @@ to resend. A signed-in user with a different email must sign out first. In local
 Compose, invitation emails are captured at http://localhost:8025.
 
 Use the **Teams** tab to create or rename a team. Assign users to one or more
-teams through Add user or Edit user. Each workspace has one Default team; its
-agents can see all workspace conversations. Agents belonging only to custom
-teams can see only conversations routed to those teams. Assigned-only visibility
-further requires that the conversation is assigned directly to that agent.
-Owners and administrators have full workspace access. Team Inbox's **Manage
-assignment** includes an **Assign team** selector. Moving a chat to a different
-team clears its assignee unless another eligible agent is supplied. Automatic
-assignment picks an available eligible member with the fewest open chats.
+teams through Add users or Edit user. Teams decide who can be given a chat: the
+Default team's agents can take any chat, other agents only their teams' chats.
+**Agents see only chats assigned to them.** Owners and administrators see every
+chat. Team Inbox's **Manage assignment** includes an **Assign team** selector.
+Moving a chat to a different team clears its assignee unless another eligible
+agent is supplied.
 
-Names, roles and team access can be edited after joining. Removing a user revokes
+Each person can **Go offline** from the account menu, until their next shift or
+until a chosen date and time. New chats skip anyone who is offline or outside
+their working hours; their open chats stay with them. Nobody can be online
+outside their working hours.
+
+Names, roles, teams and working hours can be edited after joining. Removing a user revokes
 only that workspace membership and unassigns their conversations; it preserves
 their account and other workspaces. Owners cannot be edited or removed, and users
 cannot remove themselves. Access restrictions apply on the server to list pages,
@@ -348,18 +358,31 @@ signup/acceptance, access editing, mobile dialogs, resend, revoke and removal.
 The flow is based on WATI's official [invitation guide](https://support.wati.io/en/articles/11462456-how-to-invite-your-team-members-to-wati)
 and [chat visibility guide](https://support.wati.io/en/articles/11865694-how-to-manage-chat-visibility-to-restrict-access-to-assigned-conversations).
 
+### Upgrading to availability and assigned-only visibility
+
+Migration `000120_agent_availability` adds working hours and offline status.
+`000121_agent_visibility` limits agents to their assigned chats. Stop the API and
+workers, back up the database, run `docker compose run --rm migrate up`, then
+start the new version. Existing agents get the default hours, so set each agent's
+real hours afterwards, and they stop seeing unassigned chats. Team working hours
+and **Skip away teammates** are no longer used.
+
+To roll back, stop the API and workers, run `docker compose run --rm migrate down 1`
+twice while schema version 121 is current, and deploy the previous application.
+This loses working hours and offline times and restores team-wide visibility.
+
 ## Automatic inbound routing
 
-Workspace owners and admins can open **Workspace settings → User Management → Teams → Routing**. Pick the policy for the team that already owns a conversation, or use the default team's policy for chats with no team. A team that never saved settings uses **Round robin** with a one-hour timeout; saved settings are not changed. Guided setup asks for the default team's working hours, prefilled Monday to Saturday, 9:00 to 18:00. Manual assignment and the inbox **Auto assign** button still work in every mode.
+Workspace owners and admins can open **Workspace settings → User Management → Teams → Routing**. Pick the policy for the team that already owns a conversation, or use the default team's policy for chats with no team. A team that never saved settings uses **Round robin** with a one-hour timeout; saved settings are not changed. Manual assignment and the inbox **Auto assign** button still work in every mode.
 
-- **Team queue** keeps inbound chats unassigned in the team. **Round robin** uses teammate UUID order and remembers its position. **Least open chats** counts open assignments across the workspace and breaks ties by teammate UUID.
-- Individual routing requires membership in the selected team and workspace. **Include owners and admins** admits those roles if they belong to the team; a team with no agents uses them anyway. **Skip away teammates** starts enabled. A capacity of zero is unlimited.
-- Working hours use the workspace timezone, with UTC as fallback. The start is inclusive and the end is exclusive. Split overnight intervals at midnight. Leaving the schedule unrestricted allows routing at any hour. A restricted schedule with no hours queues every chat.
-- A new inbound message triggers routing on a new chat or when reopening a closed one. You can retain the previous assignee if they still qualify. An optional no-agent reply is sent once per open cycle when routing is outside working hours or no eligible teammate has capacity. The reply follows the existing free-form WhatsApp messaging window.
-- A sweep runs every minute. A customer message left unanswered for the timeout passes to the next eligible teammate, for first replies and follow-ups, in repeating rounds. With nobody else eligible the chat stays where it is. Time outside working hours does not count. A private note or the automatic message is not a reply.
+- **Team queue** keeps inbound chats unassigned in the team. Only owners and admins see them until they assign them, and the no-agent reply is sent when none of them is available. **Round robin** uses teammate UUID order and remembers its position. **Least open chats** counts open assignments across the workspace and breaks ties by teammate UUID.
+- Individual routing requires membership in the selected team and workspace. **Include owners and admins** admits those roles if they belong to the team; a team with no agents uses them anyway. Only agents who are available receive chats. A capacity of zero is unlimited.
+- Each person has their own working hours in the workspace timezone, with UTC as fallback. The start is inclusive and the end is exclusive.
+- A new inbound message triggers routing on a new chat or when reopening a closed one. You can retain the previous assignee if they still qualify. An optional no-agent reply is sent once per open cycle when no eligible teammate is available with capacity. The reply follows the existing free-form WhatsApp messaging window.
+- A sweep runs every minute. A customer message left unanswered for the timeout passes to the next eligible teammate, for first replies and follow-ups, in repeating rounds. With nobody else eligible the chat stays where it is. A chat stays with an assignee who is offline or off shift, and the timer restarts when their shift begins. A private note or the automatic message is not a reply.
 - The sweep also hands out unassigned waiting chats, oldest first, to the previous agent if eligible and otherwise the least busy.
-- A manual assignment or unassignment holds until the customer writes again. Closed chats, and chats whose 24-hour reply window has closed, are not moved.
-- The inbox opens on **Mine**. The same menu shows **Unassigned** and **Everyone**, a notice counts open unassigned chats, and waiting chats show how long the customer has waited.
+- A manual assignment or unassignment holds until the customer writes again. Closed chats, and assigned chats whose 24-hour reply window has closed, are not moved. Unassigned chats are still handed out for up to seven days.
+- For owners and administrators the inbox opens on **Mine**. The same menu shows **Unassigned** and **Everyone**, a notice counts open unassigned chats, and waiting chats show how long the customer has waited.
 
 ### Migration and rollback
 

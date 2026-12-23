@@ -639,8 +639,8 @@
     "/api/v1/workspaces/{workspace}/availability": {
       "patch": {
         "operationId": "availability",
-        "summary": "Set current member availability",
-        "description": "",
+        "summary": "Set your own availability",
+        "description": "Going offline without until lasts until the next shift start, or until you go online if you have no working hours. until must be in the future and is rejected with available true.",
         "security": [
           {
             "session": []
@@ -685,6 +685,10 @@
                 "properties": {
                   "available": {
                     "type": "boolean"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
                   }
                 },
                 "required": [
@@ -717,7 +721,7 @@
       "post": {
         "operationId": "invite",
         "summary": "Email a single-use 48-hour team invitation (owner/admin)",
-        "description": "Name defaults to the email local part for older clients. Email and role are required. Empty or omitted team_ids selects the default team. Duplicate members/invitations return 409. Email failure rolls back the invitation. No token is returned to the administrator.",
+        "description": "Name defaults to the email local part for older clients. Email and role are required. Empty or omitted team_ids selects the default team. Duplicate members/invitations return 409. Email failure rolls back the invitation. Omitted work_hours gives an agent Monday to Saturday, 09:00 to 18:00; null means always available. A workspace holds at most 10 agents, counting unexpired agent invitations. No token is returned to the administrator.",
         "security": [
           {
             "session": []
@@ -1041,8 +1045,8 @@
     "/api/v1/workspaces/{workspace}/members/{member}": {
       "patch": {
         "operationId": "editMember",
-        "summary": "Edit a teammate role, name and team access (owner/admin)",
-        "description": "Email is immutable. Owners cannot be edited. Administrator roles see all teams. assigned_only applies to agents. Removes assignments the member can no longer access. Changes are audited.",
+        "summary": "Edit a teammate role, name, teams and working hours (owner/admin)",
+        "description": "Email is immutable. Owners cannot be edited. Administrator roles see all chats; agents see only chats assigned to them. Omitted work_hours keeps the current value. Becoming an agent is refused with 409 at 10 agents. Removes assignments the member can no longer access. Changes are audited.",
         "security": [
           {
             "session": []
@@ -3179,6 +3183,64 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace}/conversations/counts": {
+      "get": {
+        "operationId": "conversationCounts",
+        "summary": "Count accessible conversations",
+        "description": "all, open, unread and closed count chats under the assignment filter. badge sums unread messages in accessible chats that are unassigned or assigned to you.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "assigned",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "me",
+                "unassigned",
+                ""
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxCounts"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace}/conversations": {
       "get": {
         "operationId": "conversations",
@@ -3238,6 +3300,13 @@
                 ""
               ]
             }
+          },
+          {
+            "name": "unread",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -3273,7 +3342,7 @@
       "patch": {
         "operationId": "updateConversation",
         "summary": "Assign, tag, mark read or close/reopen a conversation",
-        "description": "Automatic assignment chooses an available member eligible for the conversation team with the smallest open workload. Team changes clear the old assignee. Lists, details, history, sends, attachment retries and audit enforce team membership and assigned-only visibility.",
+        "description": "Automatic assignment chooses an available member eligible for the conversation team with the smallest open workload. Team changes clear the old assignee. Lists, details, history, sends, attachment retries and audit require that agents are assigned to the chat.",
         "security": [
           {
             "session": []
@@ -3348,7 +3417,7 @@
       "get": {
         "operationId": "conversation",
         "summary": "Read the selected conversation independently of inbox filters",
-        "description": "Requires workspace membership and conversation access through the member role, teams and assigned-only setting. Keeps closed or reassigned selected threads current even when omitted from the list filter.",
+        "description": "Requires workspace membership and conversation access through the member role; agents must be assigned to it. Keeps closed or reassigned selected threads current even when omitted from the list filter.",
         "security": [
           {
             "session": []
@@ -4392,10 +4461,21 @@
             ]
           },
           "available": {
+            "type": "boolean",
+            "description": "Whether new chats can be routed to this person now."
+          },
+          "offline": {
             "type": "boolean"
           },
-          "assigned_only": {
-            "type": "boolean"
+          "offline_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "work_hours": {
+            "$ref": "#/components/schemas/WorkHours"
           },
           "team_ids": {
             "type": "array",
@@ -4411,7 +4491,9 @@
           "name",
           "role",
           "available",
-          "assigned_only",
+          "offline",
+          "offline_until",
+          "work_hours",
           "team_ids"
         ]
       },
@@ -4462,10 +4544,6 @@
             "type": "boolean",
             "default": false
           },
-          "skip_away": {
-            "type": "boolean",
-            "default": true
-          },
           "capacity": {
             "type": "integer",
             "minimum": 0,
@@ -4484,48 +4562,11 @@
             "default": 0,
             "description": "Round-robin handoff timeout. Zero disables handoff."
           },
-          "working_hours": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "maxItems": 42,
-            "description": "Null allows routing at any hour. An empty array closes all hours. Intervals use the workspace timezone (UTC fallback) and must not overlap.",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "day": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 6,
-                  "description": "Sunday is 0."
-                },
-                "start": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 1439,
-                  "description": "Inclusive minutes from midnight."
-                },
-                "end": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 1440,
-                  "description": "Exclusive minutes from midnight."
-                }
-              },
-              "required": [
-                "day",
-                "start",
-                "end"
-              ]
-            }
-          },
           "no_agent_reply": {
             "type": "string",
             "maxLength": 4096,
             "default": "",
-            "description": "Optional free-form reply sent once per open cycle when routing cannot find an agent or is outside hours. The limit is 4096 UTF-8 bytes."
+            "description": "Optional free-form reply sent once per open cycle when routing cannot find an available agent. The limit is 4096 UTF-8 bytes."
           }
         },
         "required": []
@@ -4680,8 +4721,8 @@
               "format": "uuid"
             }
           },
-          "assigned_only": {
-            "type": "boolean"
+          "work_hours": {
+            "$ref": "#/components/schemas/WorkHours"
           }
         },
         "required": [
@@ -4709,8 +4750,8 @@
               "agent"
             ]
           },
-          "assigned_only": {
-            "type": "boolean"
+          "work_hours": {
+            "$ref": "#/components/schemas/WorkHours"
           },
           "team_ids": {
             "type": "array",
@@ -4735,7 +4776,7 @@
           "name",
           "email",
           "role",
-          "assigned_only",
+          "work_hours",
           "team_ids",
           "expires_at",
           "status"
@@ -4850,7 +4891,9 @@
           },
           "signup_version": {
             "type": "string",
-            "enum": ["v5"]
+            "enum": [
+              "v5"
+            ]
           },
           "state": {
             "type": "string",
@@ -5563,6 +5606,76 @@
           "action",
           "user_id",
           "created_at"
+        ]
+      },
+      "WorkHours": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "maxItems": 42,
+        "description": "Null means always available. Intervals use the workspace timezone (UTC fallback) and must not overlap.",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "day": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 6,
+              "description": "Sunday is 0."
+            },
+            "start": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1439,
+              "description": "Inclusive minutes from midnight."
+            },
+            "end": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1440,
+              "description": "Exclusive minutes from midnight."
+            }
+          },
+          "required": [
+            "day",
+            "start",
+            "end"
+          ]
+        }
+      },
+      "InboxCounts": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "all": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "open": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unread": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "closed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "badge": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "all",
+          "open",
+          "unread",
+          "closed",
+          "badge"
         ]
       }
     }

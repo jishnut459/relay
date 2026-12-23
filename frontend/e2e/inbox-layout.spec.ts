@@ -102,6 +102,7 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
     page.getByRole("button", { name: "2 unassigned chats", exact: true }),
   ).toBeVisible();
   await showChats(page, "Everyone");
+  await expect(page.locator("#conversation-search")).toBeHidden();
   await page.getByRole("button", { name: "Search chats", exact: true }).click();
   await page.getByLabel("Search conversations", { exact: true }).fill("Priya");
   await expect(page.getByRole("button", { name: /Aarav Sharma/ })).toHaveCount(
@@ -115,7 +116,17 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
     "aria-label",
     "3 unread messages",
   );
-  await page.getByRole("tab", { name: "Unread", exact: true }).click();
+  // Tabs and the menu show true totals.
+  await expect(page.getByRole("tab", { name: /^All/ })).toHaveText("All3");
+  await expect(page.getByRole("tab", { name: /^Unread/ })).toHaveText(
+    /^Unread[23]$/,
+  );
+  await expect(page.locator(".sidebar .count-badge")).toBeVisible();
+  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await expect(page.locator(".sidebar .count-badge")).toBeVisible();
+  await page.getByRole("button", { name: "Team Inbox", exact: true }).click();
+  await showChats(page, "Everyone");
+  await page.getByRole("tab", { name: /^Unread/ }).click();
   await expect(priya).toBeVisible();
   await page.screenshot({
     path: "test-results/inbox-unread-badges.png",
@@ -130,7 +141,7 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
   ).toBeVisible();
   await expect(priya).toHaveCount(0);
   await expect(priya.locator(".conversation-unread")).toHaveCount(0);
-  await page.getByRole("tab", { name: "All", exact: true }).click();
+  await page.getByRole("tab", { name: /^All/ }).click();
   await expect(priya.locator(".conversation-unread")).toHaveCount(0);
   const rowNames = page.locator(".conversation-row .conversation-name");
   await expect(rowNames).toHaveText([

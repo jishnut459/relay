@@ -236,7 +236,7 @@ test("business navigation stays on the left on desktop and mobile", async ({
     await page
       .getByRole("button", { name: "User Management", exact: true })
       .click();
-    await page.getByRole("button", { name: "Add user", exact: true }).click();
+    await page.getByRole("button", { name: "Add users", exact: true }).click();
     const role = page.getByRole("combobox", { name: "Invitation role" });
     await role.click();
     await page

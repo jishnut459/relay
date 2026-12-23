@@ -1,5 +1,4 @@
 "use client";
-import { useSetupHours } from "@/components/setup-hours";
 import { useState } from "react";
 import { Building2, Check } from "lucide-react";
 import {
@@ -29,7 +28,6 @@ export function BusinessProfile({
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const hours = useSetupHours(base, setup && admin);
   async function run(fn: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -80,7 +78,6 @@ export function BusinessProfile({
                 return;
               }
               run(async () => {
-                await hours.save();
                 await api(base, "PATCH", {
                   business,
                   timezone: d.get("timezone"),
@@ -118,7 +115,6 @@ export function BusinessProfile({
                 Choose the timezone your support team uses.
               </p>
             )}
-            {setup && hours.fields}
             <Button disabled={busy || !admin}>
               {busy
                 ? "Saving…"

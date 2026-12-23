@@ -11,7 +11,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { DropdownMenu } from "@/components/ui/overlays";
-import type { User } from "@/lib/api";
+import {
+  AvailabilityItems,
+  OfflineDialog,
+  type AvailabilityChange,
+} from "@/components/availability-menu";
+import type { Member, User } from "@/lib/api";
 
 export function WorkspaceHeader({
   user,
@@ -20,6 +25,10 @@ export function WorkspaceHeader({
   busy,
   onSignOut,
   onExpandNavigation,
+  member,
+  timezone,
+  onAvailability,
+  onAccountOpen,
 }: {
   user: User;
   role?: string;
@@ -27,7 +36,12 @@ export function WorkspaceHeader({
   busy: boolean;
   onSignOut: () => void;
   onExpandNavigation?: () => void;
+  member?: Member;
+  timezone?: string;
+  onAvailability: (change: AvailabilityChange) => void;
+  onAccountOpen: () => void;
 }) {
+  const [offlineOpen, setOfflineOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   return (
     <header className="app-topbar">
@@ -52,7 +66,7 @@ export function WorkspaceHeader({
         </span>
       </div>
       <div className="topbar-account">
-        <DropdownMenu.Root>
+        <DropdownMenu.Root onOpenChange={(open) => open && onAccountOpen()}>
           <DropdownMenu.Trigger
             render={
               <button
@@ -67,7 +81,7 @@ export function WorkspaceHeader({
                   {user.email.slice(0, 2).toUpperCase()}
                 </span>
                 <i
-                  className={`account-status ${live ? "bg-emerald-500" : "bg-amber-400"}`}
+                  className={`account-status ${!live ? "bg-amber-400" : member?.available ? "bg-emerald-500" : "bg-slate-400"}`}
                 />
               </button>
             }
@@ -89,6 +103,15 @@ export function WorkspaceHeader({
                 </DropdownMenu.Label>
               </DropdownMenu.Group>
               <DropdownMenu.Separator className="my-1 h-px bg-border" />
+              {member && (
+                <AvailabilityItems
+                  member={member}
+                  timezone={timezone}
+                  busy={busy}
+                  onChange={onAvailability}
+                  onChooseOffline={() => setOfflineOpen(true)}
+                />
+              )}
               <DropdownMenu.Item
                 onClick={() => setHelpOpen(true)}
                 className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-accent"
@@ -107,6 +130,13 @@ export function WorkspaceHeader({
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
+        <OfflineDialog
+          open={offlineOpen}
+          scheduled={!!member?.work_hours}
+          busy={busy}
+          onClose={() => setOfflineOpen(false)}
+          onChange={onAvailability}
+        />
         <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
           <InboxDialogContent>
             <DialogHeader>

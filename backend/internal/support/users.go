@@ -15,11 +15,14 @@ import (
 )
 
 type accessInput struct {
-	Name         string   `json:"name"`
-	Email        string   `json:"email"`
-	Role         string   `json:"role"`
-	TeamIDs      []string `json:"team_ids"`
-	AssignedOnly bool     `json:"assigned_only"`
+	Name    string   `json:"name"`
+	Email   string   `json:"email"`
+	Role    string   `json:"role"`
+	TeamIDs []string `json:"team_ids"`
+	// Absent keeps the current hours, null means always available.
+	WorkHours json.RawMessage `json:"work_hours"`
+	// Ignored: every agent now sees assigned chats only. Older clients still send it.
+	AssignedOnly bool `json:"assigned_only"`
 }
 
 func (in *accessInput) validate() string {
@@ -38,8 +41,14 @@ func (in *accessInput) validate() string {
 	if in.Role != "admin" && in.Role != "agent" {
 		return "Choose an administrator or agent role"
 	}
-	if in.Role != "agent" {
-		in.AssignedOnly = false
+	if in.Role == "agent" && in.WorkHours != nil {
+		var hours []routingWindow
+		if json.Unmarshal(in.WorkHours, &hours) != nil {
+			return "Choose valid working hours"
+		}
+		if msg := validHours(hours); msg != "" {
+			return msg
+		}
 	}
 	if len(in.TeamIDs) > 30 {
 		return "Choose at most 30 teams"
@@ -52,6 +61,36 @@ func (in *accessInput) validate() string {
 		seen[id] = true
 	}
 	return ""
+}
+
+// hours is what to store for this person: SQL NULL means always available.
+// Only agents have hours. current is used when the request does not send them.
+func (in *accessInput) hours(current []byte) []byte {
+	switch {
+	case in.Role != "agent":
+		return nil
+	case in.WorkHours == nil:
+		return current
+	}
+	var hours []routingWindow
+	if json.Unmarshal(in.WorkHours, &hours) != nil || hours == nil {
+		return nil
+	}
+	raw, _ := json.Marshal(hours)
+	return raw
+}
+
+const maxAgents = 10
+
+const agentLimitReached = "This workspace can have at most 10 agents"
+
+// agentPlaces counts agents plus invitations that can still be accepted.
+// Call it under the workspace lock.
+func agentPlaces(ctx context.Context, tx pgx.Tx, workspace string) (int, error) {
+	var used int
+	err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM workspace_members WHERE workspace_id=$1 AND role='agent')
+		+(SELECT count(*) FROM invitations WHERE workspace_id=$1 AND role='agent' AND expires_at>now())`, workspace).Scan(&used)
+	return used, err
 }
 
 // The workspace lock serializes user/invitation edits and keeps role changes,
@@ -115,6 +154,16 @@ func (s *Server) invite(w http.ResponseWriter, r *http.Request, a actor) {
 		problem(w, 409, "This teammate is already a member or has an invitation; edit or resend it instead")
 		return
 	}
+	if in.Role == "agent" {
+		used, err := agentPlaces(r.Context(), tx, a.Workspace)
+		if fail(w, err) {
+			return
+		}
+		if used >= maxAgents {
+			problem(w, 409, agentLimitReached)
+			return
+		}
+	}
 	teams, err := resolveTeams(r.Context(), tx, a.Workspace, in.TeamIDs)
 	if err != nil {
 		problem(w, 400, err.Error())
@@ -125,7 +174,7 @@ func (s *Server) invite(w http.ResponseWriter, r *http.Request, a actor) {
 		return
 	}
 	var id string
-	err = tx.QueryRow(r.Context(), `INSERT INTO invitations(token_hash,workspace_id,email,role,expires_at,name,assigned_only,created_by) VALUES($1,$2,$3,$4,now()+interval '48 hours',$5,$6,$7) RETURNING id`, hash[:], a.Workspace, in.Email, in.Role, in.Name, in.AssignedOnly, a.ID).Scan(&id)
+	err = tx.QueryRow(r.Context(), `INSERT INTO invitations(token_hash,workspace_id,email,role,expires_at,name,work_hours,created_by) VALUES($1,$2,$3,$4,now()+interval '48 hours',$5,$6,$7) RETURNING id`, hash[:], a.Workspace, in.Email, in.Role, in.Name, in.hours(defaultWorkHours()), a.ID).Scan(&id)
 	if fail(w, err) {
 		return
 	}
@@ -144,6 +193,11 @@ func (s *Server) invite(w http.ResponseWriter, r *http.Request, a actor) {
 	respond(w, 201, map[string]string{"id": id})
 }
 
+func defaultWorkHours() []byte {
+	raw, _ := json.Marshal(defaultHours())
+	return raw
+}
+
 func (s *Server) invitationEmail(ctx context.Context, tx pgx.Tx, workspace, email, name, token string) error {
 	var business string
 	if err := tx.QueryRow(ctx, `SELECT name FROM workspaces WHERE id=$1`, workspace).Scan(&business); err != nil {
@@ -157,7 +211,7 @@ func (s *Server) invitationEmail(ctx context.Context, tx pgx.Tx, workspace, emai
 }
 
 func (s *Server) invitations(w http.ResponseWriter, r *http.Request, a actor) {
-	s.list(w, r, `SELECT jsonb_build_object('id',i.id,'name',i.name,'email',i.email,'role',i.role,'assigned_only',i.assigned_only,'expires_at',i.expires_at,'status',CASE WHEN i.expires_at>now() THEN 'pending' ELSE 'expired' END,'team_ids',coalesce((SELECT jsonb_agg(team_id ORDER BY team_id) FROM invitation_teams WHERE invitation_id=i.id),'[]')) FROM invitations i WHERE i.workspace_id=$1 ORDER BY i.created_at DESC,i.id`, a.Workspace)
+	s.list(w, r, `SELECT jsonb_build_object('id',i.id,'name',i.name,'email',i.email,'role',i.role,'work_hours',i.work_hours,'expires_at',i.expires_at,'status',CASE WHEN i.expires_at>now() THEN 'pending' ELSE 'expired' END,'team_ids',coalesce((SELECT jsonb_agg(team_id ORDER BY team_id) FROM invitation_teams WHERE invitation_id=i.id),'[]')) FROM invitations i WHERE i.workspace_id=$1 ORDER BY i.created_at DESC,i.id`, a.Workspace)
 }
 
 func (s *Server) resendInvite(w http.ResponseWriter, r *http.Request, a actor) {
@@ -171,8 +225,9 @@ func (s *Server) resendInvite(w http.ResponseWriter, r *http.Request, a actor) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	var email, name string
-	err := tx.QueryRow(r.Context(), `SELECT email,name FROM invitations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, a.Workspace, id).Scan(&email, &name)
+	var email, name, role string
+	var expired bool
+	err := tx.QueryRow(r.Context(), `SELECT email,name,role,expires_at<=now() FROM invitations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, a.Workspace, id).Scan(&email, &name, &role, &expired)
 	if err == pgx.ErrNoRows {
 		problem(w, 404, "Invitation not found")
 		return
@@ -187,6 +242,17 @@ func (s *Server) resendInvite(w http.ResponseWriter, r *http.Request, a actor) {
 	if member {
 		problem(w, 409, "This teammate is already a member")
 		return
+	}
+	// Reviving an expired invitation takes a place again.
+	if role == "agent" && expired {
+		used, err := agentPlaces(r.Context(), tx, a.Workspace)
+		if fail(w, err) {
+			return
+		}
+		if used >= maxAgents {
+			problem(w, 409, agentLimitReached)
+			return
+		}
 	}
 	token, hash, err := identity.NewSessionToken()
 	if fail(w, err) {
@@ -275,8 +341,8 @@ func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request, a actor) {
 		return
 	}
 	var id, name, role string
-	var assignedOnly bool
-	err = tx.QueryRow(r.Context(), `SELECT id,name,role,assigned_only FROM invitations WHERE token_hash=$1 AND email=$2 AND expires_at>now() FOR UPDATE`, hash[:], a.Email).Scan(&id, &name, &role, &assignedOnly)
+	var hours []byte
+	err = tx.QueryRow(r.Context(), `SELECT id,name,role,work_hours FROM invitations WHERE token_hash=$1 AND email=$2 AND expires_at>now() FOR UPDATE`, hash[:], a.Email).Scan(&id, &name, &role, &hours)
 	if err == pgx.ErrNoRows {
 		problem(w, 400, "Invitation expired, used, or belongs to another email")
 		return
@@ -292,7 +358,17 @@ func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request, a actor) {
 		problem(w, 409, "You are already a member of this workspace")
 		return
 	}
-	_, err = tx.Exec(r.Context(), `INSERT INTO workspace_members(workspace_id,user_id,email,role,name,assigned_only) VALUES($1,$2,$3,$4,$5,$6)`, workspace, a.ID, a.Email, role, name, assignedOnly)
+	if role == "agent" {
+		var agents int
+		if fail(w, tx.QueryRow(r.Context(), `SELECT count(*) FROM workspace_members WHERE workspace_id=$1 AND role='agent'`, workspace).Scan(&agents)) {
+			return
+		}
+		if agents >= maxAgents {
+			problem(w, 409, agentLimitReached)
+			return
+		}
+	}
+	_, err = tx.Exec(r.Context(), `INSERT INTO workspace_members(workspace_id,user_id,email,role,name,work_hours) VALUES($1,$2,$3,$4,$5,$6)`, workspace, a.ID, a.Email, role, name, hours)
 	if fail(w, err) {
 		return
 	}
@@ -392,7 +468,8 @@ func (s *Server) editMember(w http.ResponseWriter, r *http.Request, a actor) {
 	}
 	defer tx.Rollback(r.Context())
 	var email, role string
-	err := tx.QueryRow(r.Context(), `SELECT email,role FROM workspace_members WHERE workspace_id=$1 AND user_id=$2 FOR UPDATE`, a.Workspace, id).Scan(&email, &role)
+	var current []byte
+	err := tx.QueryRow(r.Context(), `SELECT email,role,work_hours FROM workspace_members WHERE workspace_id=$1 AND user_id=$2 FOR UPDATE`, a.Workspace, id).Scan(&email, &role, &current)
 	if err == pgx.ErrNoRows {
 		problem(w, 404, "Teammate not found")
 		return
@@ -437,7 +514,18 @@ func (s *Server) editMember(w http.ResponseWriter, r *http.Request, a actor) {
 		problem(w, 400, err.Error())
 		return
 	}
-	_, err = tx.Exec(r.Context(), `UPDATE workspace_members SET name=$3,role=$4,assigned_only=$5 WHERE workspace_id=$1 AND user_id=$2`, a.Workspace, id, in.Name, in.Role, in.AssignedOnly)
+	if in.Role == "agent" && role != "agent" {
+		used, err := agentPlaces(r.Context(), tx, a.Workspace)
+		if fail(w, err) {
+			return
+		}
+		if used >= maxAgents {
+			problem(w, 409, agentLimitReached)
+			return
+		}
+		current = defaultWorkHours()
+	}
+	_, err = tx.Exec(r.Context(), `UPDATE workspace_members SET name=$3,role=$4,work_hours=$5 WHERE workspace_id=$1 AND user_id=$2`, a.Workspace, id, in.Name, in.Role, in.hours(current))
 	if fail(w, err) {
 		return
 	}
