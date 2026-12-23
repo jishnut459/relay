@@ -14,15 +14,17 @@ import (
 )
 
 type signupAttempt struct {
-	ID          string    `json:"id"`
-	State       string    `json:"state"`
-	Type        string    `json:"signup_type"`
-	Version     string    `json:"signup_version,omitempty"`
-	ExpiresAt   time.Time `json:"expires_at"`
-	waba, phone string
-	accounts    []string
-	secret      []byte
-	expired     bool
+	ID        string    `json:"id"`
+	State     string    `json:"state"`
+	Type      string    `json:"signup_type"`
+	Version   string    `json:"signup_version,omitempty"`
+	ExpiresAt time.Time `json:"expires_at"`
+	// Set once Meta confirms the number belongs to the authorized account.
+	DisplayPhone string `json:"display_phone,omitempty"`
+	waba, phone  string
+	accounts     []string
+	secret       []byte
+	expired      bool
 }
 
 type signupProgress struct {
@@ -40,11 +42,11 @@ func (s *Server) signupProgress() signupProgress {
 	return signupProgress{Enabled: true, AppID: s.MetaAppID, ConfigID: s.MetaSignupConfigID, GraphVersion: s.GraphVersion}
 }
 
-const signupColumns = `id,state,expires_at,waba_id,phone_id,secret,expires_at <= now(),signup_type,messaging_account_ids`
+const signupColumns = `id,state,expires_at,waba_id,phone_id,secret,expires_at <= now(),signup_type,messaging_account_ids,display_phone`
 
 func scanSignup(row pgx.Row) (signupAttempt, error) {
 	var out signupAttempt
-	err := row.Scan(&out.ID, &out.State, &out.ExpiresAt, &out.waba, &out.phone, &out.secret, &out.expired, &out.Type, &out.accounts)
+	err := row.Scan(&out.ID, &out.State, &out.ExpiresAt, &out.waba, &out.phone, &out.secret, &out.expired, &out.Type, &out.accounts, &out.DisplayPhone)
 	return out, err
 }
 
@@ -106,7 +108,7 @@ func (s *Server) startSignup(w http.ResponseWriter, r *http.Request, a actor) {
 	attempt, err := scanSignup(conn.QueryRow(ctx, `INSERT INTO embedded_signup_attempts(workspace_id,user_id,session_id,signup_type)
 		VALUES($1,$2,$3,$4) ON CONFLICT(workspace_id,session_id) DO UPDATE
 		SET id=gen_random_uuid(),created_at=now(),expires_at=now()+interval '30 minutes',
-		    state='waiting',waba_id='',phone_id='',secret=NULL,signup_type=$4,messaging_account_ids='{}'
+		    state='waiting',waba_id='',phone_id='',secret=NULL,signup_type=$4,messaging_account_ids='{}',display_phone=''
 		WHERE embedded_signup_attempts.expires_at <= now()
 		   OR embedded_signup_attempts.state NOT IN ('registering','retry_registration','registered')
 		RETURNING `+signupColumns, a.Workspace, a.ID, a.SessionID, in.Type))
@@ -396,6 +398,10 @@ func (s *Server) completeSignup(w http.ResponseWriter, r *http.Request, a actor)
 	display, err := s.verifySignupAssets(ctx, &attempt, string(token))
 	if err != nil {
 		s.signupProviderProblem(w, ctx, conn, attempt, err)
+		return
+	}
+	attempt.DisplayPhone = display
+	if _, err := conn.Exec(ctx, `UPDATE embedded_signup_attempts SET display_phone=$2 WHERE id=$1`, attempt.ID, display); fail(w, err) {
 		return
 	}
 	if !s.finishSignupProvider(w, ctx, conn, &attempt, string(token), in.PIN, owner == a.Workspace) {

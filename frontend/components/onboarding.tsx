@@ -495,33 +495,37 @@ export function Onboarding({
                       </>
                     ) : (
                       <>
-                        <p>
-                          Use your WhatsApp Business app number or connect a new
-                          number. Meta will guide you through setup.
-                        </p>
                         <EmbeddedSignup
                           key={base}
                           base={base}
+                          intro={
+                            <p>
+                              Use your WhatsApp Business app number or connect a
+                              new number. Meta will guide you through setup.
+                            </p>
+                          }
+                          help={
+                            <details className="group">
+                              <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-md text-sm underline-offset-4 hover:underline max-md:min-h-11 [&::-webkit-details-marker]:hidden">
+                                <ChevronRight
+                                  aria-hidden="true"
+                                  className="size-4 motion-safe:transition-transform group-open:rotate-90"
+                                />
+                                Already using another provider?
+                              </summary>
+                              <p className="mt-2 text-sm text-muted-foreground">
+                                Relay cannot transfer or disconnect a number
+                                from its current provider. Keep your existing
+                                service or connect a different number.
+                              </p>
+                            </details>
+                          }
                           onConnected={async () => {
                             focusNextTask.current = true;
                             await refreshWorkspace();
                             await load();
                           }}
                         />
-                        <details className="group">
-                          <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-md text-sm underline-offset-4 hover:underline max-md:min-h-11 [&::-webkit-details-marker]:hidden">
-                            <ChevronRight
-                              aria-hidden="true"
-                              className="size-4 motion-safe:transition-transform group-open:rotate-90"
-                            />
-                            Already using another provider?
-                          </summary>
-                          <p className="mt-2 text-sm text-muted-foreground">
-                            Relay cannot transfer or disconnect a number from
-                            its current provider. Keep your existing service or
-                            connect a different number.
-                          </p>
-                        </details>
                         <Button
                           variant="outline"
                           size="sm"

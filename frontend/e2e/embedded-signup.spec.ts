@@ -158,6 +158,7 @@ for (const [order, coexistence] of [
         if (attempt.state === "pending") {
           expect(route.request().postDataJSON()).toEqual({ pin: "" });
           attempt.state = "needs_pin";
+          Object.assign(attempt, { display_phone: "+1 202-555-0199" });
           return route.fulfill({ json: attempt });
         }
         if (!failedRegistration) {
@@ -287,7 +288,23 @@ for (const [order, coexistence] of [
 
     await page.reload();
     await openSetup();
-    await page.getByLabel("Six-digit WhatsApp verification PIN").fill("012345");
+    await expect(page.getByText("Meta setup complete")).toBeVisible();
+    await expect(page.getByText("for +1 202-555-0199")).toBeVisible();
+    await expect(
+      page.getByText("Meta will guide you through setup.", { exact: false }),
+    ).toHaveCount(0);
+    await expect(page.getByText("Already using another provider?")).toHaveCount(
+      0,
+    );
+    const pin = page.getByLabel("Six-digit WhatsApp verification PIN");
+    await pin.fill("01a2");
+    await expect(pin).toHaveValue("012");
+    await page.getByRole("button", { name: "Register and connect" }).click();
+    await expect(page.getByText("Enter all six digits.")).toBeVisible();
+    await expect(pin).toHaveAttribute("type", "password");
+    await page.getByRole("button", { name: "Show PIN" }).click();
+    await expect(pin).toHaveAttribute("type", "text");
+    await pin.fill("012345");
     await page.getByRole("button", { name: "Register and connect" }).click();
     await expect(
       page.getByRole("region", { name: "Inbox setup" }).getByRole("alert"),
