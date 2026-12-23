@@ -178,7 +178,7 @@ test("admin invites an agent into a team, manages access and revokes invitations
   await page.getByRole("option", { name: "9:00 AM", exact: true }).click();
   await confirm.click();
   await page.getByRole("button", { name: "Account menu" }).click();
-  await expect(page.getByText(/^Until /)).toBeVisible();
+  await expect(page.getByRole("menu").getByText(/^Until /)).toBeVisible();
   await page.getByRole("menuitem", { name: "Go online" }).click();
   await page.setViewportSize({ width: 390, height: 700 });
   expect(

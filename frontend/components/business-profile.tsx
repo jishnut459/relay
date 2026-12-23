@@ -1,6 +1,6 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { Building2, Check } from "lucide-react";
+import { Building2 } from "lucide-react";
 import {
   Card,
   CardHeader,
@@ -9,6 +9,8 @@ import {
   CardContent,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { SettingsRow } from "@/components/settings-row";
+import { StatusPill } from "@/components/status-pill";
 import { Textarea } from "@/components/ui/textarea";
 import { TimezoneSelect } from "@/components/ui/timezone-select";
 import { api, type Workspace } from "@/lib/api";
@@ -27,22 +29,20 @@ function Field({
   stacked: boolean;
   children: ReactNode;
 }) {
+  const name = (
+    <label htmlFor={id} className={stacked ? "block" : undefined}>
+      {label}
+    </label>
+  );
+  if (!stacked)
+    return (
+      <SettingsRow title={name} hint={hint}>
+        {children}
+      </SettingsRow>
+    );
   return (
-    <div
-      className={
-        stacked
-          ? "space-y-2"
-          : "grid gap-2 border-t pt-5 pb-1 lg:grid-cols-[minmax(0,20rem)_minmax(0,40rem)] lg:gap-8"
-      }
-    >
-      <div>
-        <label htmlFor={id} className={stacked ? "block" : "font-semibold"}>
-          {label}
-        </label>
-        {!stacked && (
-          <p className="mt-1 text-sm text-muted-foreground">{hint}</p>
-        )}
-      </div>
+    <div className="space-y-2">
+      {name}
       <div>{children}</div>
     </div>
   );
@@ -87,8 +87,10 @@ export function BusinessProfile({
             ) : (
               <CardTitle>Business</CardTitle>
             )}
-            {workspace.profile.business && (
-              <Check size={16} className="ml-auto text-primary" />
+            {workspace.profile.business ? (
+              <StatusPill done>Saved</StatusPill>
+            ) : (
+              !setup && <StatusPill done={false}>Not added yet</StatusPill>
             )}
           </div>
           <CardDescription>
