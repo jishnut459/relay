@@ -4,10 +4,8 @@ import {
   useEffect,
   useState,
   useRef,
-  type FormEvent,
 } from "react";
 import {
-  MessageCircle,
   Workflow,
   Plus,
   Radio,
@@ -15,13 +13,9 @@ import {
   Building2,
   TriangleAlert,
   ChevronRight,
-  ShieldCheck,
   Check,
-  Sparkles,
   Megaphone,
   ContactRound,
-  Eye,
-  EyeOff,
 } from "lucide-react";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -73,11 +67,9 @@ import { MetaPreparation } from "@/components/meta-preparation";
 import { EmbeddedSignup } from "@/components/embedded-signup";
 import { InboxDialogContent } from "@/components/inbox-dialog";
 import { AutomationsPage } from "@/components/automations-page";
+import { Auth, notifySessionChange } from "@/components/auth";
 
 type Run = (fn: () => Promise<void>) => Promise<void>;
-function notifySessionChange() {
-  window.dispatchEvent(new Event("relay-session-change"));
-}
 export default function Home() {
   const [user, setUser] = useState<User | null>(null),
     [loading, setLoading] = useState(true),
@@ -156,8 +148,14 @@ export default function Home() {
   }, []);
   useEffect(() => {
     setInvite(new URLSearchParams(location.search).get("invite") || "");
+    const verifying = new URLSearchParams(location.search).has("verify");
     api<User>("/auth/session")
-      .then(setUser)
+      .then((signedIn) => {
+        setUser(signedIn);
+        // A verification link for another account must not look like it worked.
+        if (verifying)
+          setError("Sign out to finish creating the other account.");
+      })
       .catch(() => setUser(null))
       .finally(() => setLoading(false));
   }, []);
@@ -622,387 +620,6 @@ function UpcomingSection({
   );
 }
 
-type AuthField = "email" | "password" | "confirmPassword";
-type AuthFieldErrors = Partial<Record<AuthField, string[]>>;
-
-function newPasswordErrors(password: string) {
-  if (!password) return ["Enter a password."];
-
-  const errors: string[] = [];
-  if ([...password].length < 8) errors.push("Use at least 8 characters.");
-  if (new TextEncoder().encode(password).length > 72) {
-    errors.push("Your password is too long. Try a shorter password.");
-  }
-  if (!/\p{Lu}/u.test(password)) errors.push("Add an uppercase letter.");
-  if (!/\p{Ll}/u.test(password)) errors.push("Add a lowercase letter.");
-  if (!/\p{Nd}/u.test(password)) errors.push("Add a number.");
-  if (/([\s\S])\1\1/u.test(password)) {
-    errors.push("Avoid using the same character three times in a row.");
-  }
-  return errors;
-}
-
-function validateNewPasswordForm(
-  form: HTMLFormElement,
-  data: FormData,
-  signup: boolean,
-): AuthFieldErrors {
-  const errors: AuthFieldErrors = {};
-  const password = String(data.get("password") ?? "");
-  if (signup) {
-    const email = form.elements.namedItem("email");
-    if (email instanceof HTMLInputElement) {
-      if (!email.value.trim()) errors.email = ["Enter your work email."];
-      else if (email.validity.typeMismatch || email.value.length > 254) {
-        errors.email = ["Enter a valid email address."];
-      }
-    }
-  }
-  const passwordErrors = newPasswordErrors(password);
-  if (passwordErrors.length) errors.password = passwordErrors;
-  if (signup) {
-    const confirmation = String(data.get("confirmPassword") ?? "");
-    if (!confirmation) errors.confirmPassword = ["Re-enter your password."];
-    else if (confirmation !== password) {
-      errors.confirmPassword = ["Passwords do not match."];
-    }
-  }
-  return errors;
-}
-
-function AuthErrors({ id, errors }: { id: string; errors?: string[] }) {
-  if (!errors?.length) return null;
-  return (
-    <ul id={id} className="space-y-1 text-sm text-red-700" aria-live="polite">
-      {errors.map((error) => (
-        <li key={error}>{error}</li>
-      ))}
-    </ul>
-  );
-}
-
-function AuthPasswordField({
-  name,
-  label,
-  currentPassword = false,
-  hint,
-  errors,
-}: {
-  name: "password" | "confirmPassword";
-  label: string;
-  currentPassword?: boolean;
-  hint?: string;
-  errors?: string[];
-}) {
-  const [visible, setVisible] = useState(false);
-  const description = [
-    hint && `${name}-hint`,
-    errors?.length && `${name}-errors`,
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const visibilityLabel = `${visible ? "Hide" : "Show"} ${name === "password" ? "password" : "password confirmation"}`;
-
-  return (
-    <div className="space-y-2">
-      <label htmlFor={name}>{label}</label>
-      <div className="relative">
-        <Input
-          id={name}
-          name={name}
-          type={visible ? "text" : "password"}
-          autoComplete={currentPassword ? "current-password" : "new-password"}
-          required
-          aria-invalid={errors?.length ? true : undefined}
-          aria-describedby={description || undefined}
-          maxLength={currentPassword ? 72 : undefined}
-          className="pe-12"
-          spellCheck={false}
-          autoCapitalize="none"
-        />
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="absolute end-0 top-0 text-muted-foreground"
-          aria-label={visibilityLabel}
-          aria-controls={name}
-          onClick={() => setVisible((previous) => !previous)}
-        >
-          {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-        </Button>
-      </div>
-      {hint && (
-        <p id={`${name}-hint`} className="text-xs text-muted-foreground">
-          {hint}
-        </p>
-      )}
-      <AuthErrors id={`${name}-errors`} errors={errors} />
-    </div>
-  );
-}
-
-function Auth({
-  onAuth,
-  invitation,
-  invitationError,
-}: {
-  onAuth: (u: User) => void;
-  invitation: InvitationPreview | null;
-  invitationError: string;
-}) {
-  const [mode, setMode] = useState("login"),
-    [error, setError] = useState(""),
-    [notice, setNotice] = useState(""),
-    [busy, setBusy] = useState(false),
-    [token, setToken] = useState(""),
-    [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
-  useEffect(() => {
-    const t = new URLSearchParams(location.search).get("reset");
-    if (t) {
-      setToken(t);
-      setMode("confirm");
-    }
-  }, []);
-  useEffect(() => {
-    if (invitation) setMode("signup");
-  }, [invitation]);
-  const signup = mode === "signup";
-  const newPassword = signup || mode === "confirm";
-
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setError("");
-    setNotice("");
-    const form = e.currentTarget;
-    const data = new FormData(form);
-    if (newPassword) {
-      const errors = validateNewPasswordForm(form, data, signup);
-      setFieldErrors(errors);
-      const firstInvalid = Object.keys(errors)[0];
-      if (firstInvalid) {
-        const input = form.elements.namedItem(firstInvalid);
-        if (input instanceof HTMLInputElement) {
-          requestAnimationFrame(() => input.focus());
-        }
-        return;
-      }
-    }
-    const email = String(data.get("email") ?? "");
-    const password = String(data.get("password") ?? "");
-    setBusy(true);
-    try {
-      if (mode === "reset") {
-        await api("/auth/password-reset", "POST", { email });
-        setNotice(
-          "If the account exists, a reset link is on its way. Local emails appear in Mailpit.",
-        );
-      } else if (mode === "confirm") {
-        await api("/auth/password-reset/confirm", "POST", { token, password });
-        notifySessionChange();
-        history.replaceState(null, "", "/");
-        setMode("login");
-        setNotice("Password updated. Sign in with your new password.");
-      } else {
-        if (mode === "signup")
-          await api("/auth/signup", "POST", { email, password });
-        await api("/auth/login", "POST", { email, password });
-        notifySessionChange();
-        onAuth(await api<User>("/auth/session"));
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Sign in failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <main className="grid min-h-screen lg:grid-cols-2">
-      <section className="auth-showcase hidden lg:flex flex-col justify-between">
-        <div className="flex gap-3 items-center text-2xl font-semibold">
-          <MessageCircle /> Relay.
-        </div>
-        <div>
-          <Badge
-            variant="outline"
-            className="bg-white/80 text-primary border-primary/20 mb-6 gap-1.5"
-          >
-            <Sparkles size={12} /> YOUR TEAM, BETTER CONNECTED
-          </Badge>
-          <h1 className="text-5xl leading-[1.12] max-w-lg tracking-tight">
-            Small messages.
-            <br />
-            <span className="text-primary">Big connections.</span>
-          </h1>
-          <p className="text-muted-foreground mt-5 text-base leading-relaxed max-w-sm">
-            One workspace for your WhatsApp conversations, your team, and the
-            customers who count on you.
-          </p>
-          <div className="auth-preview mt-9 rounded-2xl bg-white border p-6 max-w-sm">
-            <div className="flex gap-3 items-center mb-5">
-              <span className="bg-accent text-primary p-2 rounded-full">
-                <Users size={19} />
-              </span>
-              <div>
-                <strong className="text-sm">All together now</strong>
-                <p className="text-xs text-muted-foreground">
-                  A shared space for your team
-                </p>
-              </div>
-            </div>
-            <div className="rounded-xl rounded-bl-none bg-muted p-3 text-sm w-fit">
-              Hi! Can someone help with my order?
-            </div>
-            <div className="rounded-xl rounded-br-none bg-accent text-accent-foreground p-3 text-sm ml-8 mt-3">
-              Of course. You’re in the right place. ✓✓
-            </div>
-          </div>
-        </div>
-        <p className="text-xs text-muted-foreground flex items-center gap-2">
-          <ShieldCheck size={15} /> Built for thoughtful customer support.
-        </p>
-      </section>
-      <section className="auth-form flex items-center justify-center p-(--page-gutter) bg-white">
-        <div className="w-full max-w-sm">
-          <div className="lg:hidden mb-10 flex gap-2 items-center font-bold text-2xl text-primary">
-            <MessageCircle />
-            Relay.
-          </div>
-          <h2 className="page-title">
-            {invitation
-              ? `Join ${invitation.workspace}`
-              : mode === "signup"
-                ? "Your team starts here"
-                : mode === "reset"
-                  ? "Forgot your password?"
-                  : mode === "confirm"
-                    ? "Choose a new password"
-                    : "Welcome back"}
-          </h2>
-          <p className="text-muted-foreground text-sm mt-3 mb-8">
-            {invitation
-              ? `Create an account or sign in as ${invitation.email}, then accept your team invitation.`
-              : mode === "signup"
-                ? "Create an account. Bring your conversations together."
-                : mode === "login"
-                  ? "Sign in to pick up the conversation."
-                  : "We’ll help you get back to your workspace."}
-          </p>
-          {invitationError && (
-            <p role="alert" className="text-sm text-red-800 mb-4">
-              {invitationError}
-            </p>
-          )}
-          <form
-            onSubmit={submit}
-            noValidate={newPassword}
-            onChange={(event) => {
-              if (newPassword && Object.keys(fieldErrors).length) {
-                const form = event.currentTarget;
-                setFieldErrors(
-                  validateNewPasswordForm(form, new FormData(form), signup),
-                );
-              }
-            }}
-            className="space-y-5"
-          >
-            {mode !== "confirm" && (
-              <div className="space-y-2">
-                <label htmlFor="email">Work email</label>
-                <Input
-                  id="email"
-                  name="email"
-                  key={invitation?.email || "email"}
-                  defaultValue={invitation?.email}
-                  readOnly={!!invitation}
-                  type="email"
-                  placeholder="you@yourbusiness.com"
-                  autoComplete="email"
-                  required
-                  maxLength={254}
-                  aria-invalid={signup && fieldErrors.email ? true : undefined}
-                  aria-describedby={
-                    signup && fieldErrors.email ? "email-errors" : undefined
-                  }
-                />
-                {signup && (
-                  <AuthErrors id="email-errors" errors={fieldErrors.email} />
-                )}
-              </div>
-            )}
-            {mode !== "reset" && (
-              <AuthPasswordField
-                key={mode}
-                name="password"
-                label="Password"
-                currentPassword={!newPassword}
-                hint={
-                  newPassword
-                    ? "Use at least 8 characters, including an uppercase letter, a lowercase letter, and a number. Avoid repeating a character three times in a row."
-                    : undefined
-                }
-                errors={newPassword ? fieldErrors.password : undefined}
-              />
-            )}
-            {signup && (
-              <AuthPasswordField
-                name="confirmPassword"
-                label="Confirm password"
-                errors={fieldErrors.confirmPassword}
-              />
-            )}
-            {error && (
-              <p role="alert" className="text-sm text-red-700">
-                {error}
-              </p>
-            )}
-            {notice && (
-              <p role="status" className="text-sm text-primary">
-                {notice}
-              </p>
-            )}
-            <Button type="submit" disabled={busy} className="w-full">
-              {busy
-                ? "Please wait…"
-                : mode === "signup"
-                  ? "Create account"
-                  : mode === "reset"
-                    ? "Send reset link"
-                    : mode === "confirm"
-                      ? "Update password"
-                      : "Sign in"}
-              <ChevronRight size={16} />
-            </Button>
-          </form>
-          <div className="mt-5 flex flex-col gap-2 items-center">
-            <Button
-              variant="link"
-              onClick={() => {
-                setError("");
-                setNotice("");
-                setFieldErrors({});
-                setMode(mode === "signup" ? "login" : "signup");
-              }}
-            >
-              {mode === "signup"
-                ? "Already have an account? Sign in"
-                : "New to Relay? Create an account"}
-            </Button>
-            {mode === "login" && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setMode("reset")}
-              >
-                Forgot password?
-              </Button>
-            )}
-          </div>
-        </div>
-      </section>
-    </main>
-  );
-}
 function CreateWorkspace({
   create,
   run,
