@@ -548,6 +548,7 @@ export default function Home() {
                 firstConversationBanner={
                   onboardingConversation && workspace.role !== "agent" ? (
                     <OnboardingThread
+                      key={base}
                       base={base}
                       conversation={onboardingConversation}
                       revision={revision}

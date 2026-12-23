@@ -12,8 +12,10 @@ import {
   Check,
   ChevronRight,
   ExternalLink,
+  MessageCircle,
   RefreshCw,
   Settings,
+  X,
 } from "lucide-react";
 import { api, type Workspace } from "@/lib/api";
 import { BusinessProfile } from "@/components/business-profile";
@@ -139,18 +141,37 @@ export function OnboardingThread({
   onTeam: () => void;
 }) {
   const { progress, error, load } = useOnboardingProgress(base, revision);
+  // Closing is remembered per workspace on this browser.
+  const dismissedKey = `first-conversation-closed:${base}`;
+  const [closed, setClosed] = useState(
+    () => localStorage.getItem(dismissedKey) === "1",
+  );
+  const delivered = !!progress?.first_reply_delivered;
   if (
-    progress &&
-    (!progress.account_connected || progress.conversation_id !== conversation)
+    // Until progress arrives, a closed banner stays hidden rather than flashing.
+    (closed && (delivered || !progress)) ||
+    (progress &&
+      (!progress.account_connected ||
+        progress.conversation_id !== conversation))
   ) {
     return null;
   }
   return (
     <aside
       aria-label="First conversation setup"
-      className="mx-3 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-accent px-3 py-2 text-sm"
+      className="mx-3 mb-2 flex flex-wrap items-center gap-3 rounded-lg border border-l-4 border-l-foreground bg-card px-3 py-3 text-sm shadow-sm"
     >
-      <div className="min-w-0">
+      <span
+        aria-hidden="true"
+        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted"
+      >
+        {delivered ? (
+          <Check className="size-4" />
+        ) : (
+          <MessageCircle className="size-4" />
+        )}
+      </span>
+      <div className="min-w-0 flex-1">
         <p className="font-semibold">
           {progress?.local
             ? "Simulation · First conversation"
@@ -174,10 +195,24 @@ export function OnboardingThread({
           Refresh setup status
         </Button>
       )}
-      {progress?.first_reply_delivered && (
-        <Button type="button" variant="outline" size="sm" onClick={onTeam}>
-          Invite a teammate (optional)
-        </Button>
+      {delivered && (
+        <>
+          <Button type="button" variant="outline" size="sm" onClick={onTeam}>
+            Invite a teammate (optional)
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Close banner"
+            onClick={() => {
+              localStorage.setItem(dismissedKey, "1");
+              setClosed(true);
+            }}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </>
       )}
     </aside>
   );

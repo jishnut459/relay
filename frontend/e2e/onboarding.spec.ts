@@ -174,6 +174,21 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
   await expect(
     sender.getByRole("complementary", { name: "First conversation setup" }),
   ).toContainText("Simulated conversation complete");
+  // Closing the banner lasts across reloads.
+  const banner = sender.getByRole("complementary", {
+    name: "First conversation setup",
+  });
+  await sender.screenshot({
+    path: "test-results/first-conversation-banner.png",
+  });
+  await banner.getByRole("button", { name: "Close banner" }).click();
+  await expect(banner).toHaveCount(0);
+  await sender.reload();
+  await sender.getByText("Walkthrough Customer").first().click();
+  await expect(
+    sender.getByLabel("Reply message", { exact: true }),
+  ).toBeVisible();
+  await expect(banner).toHaveCount(0);
   await sender.getByRole("button", { name: "Workspace settings" }).click();
   await expect(
     sender.getByRole("heading", { name: "Settings", exact: true }),

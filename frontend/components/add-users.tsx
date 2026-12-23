@@ -57,6 +57,9 @@ export function AddUsers({
   const [shared, setShared] = useState(true);
   const [hours, setHours] = useState<Window[] | null>(defaultHours);
   const [busy, setBusy] = useState(false);
+  // Warn about a row only once its email has been left, or after Send.
+  const [visited, setVisited] = useState<Set<number>>(() => new Set());
+  const [tried, setTried] = useState(false);
   const problems = rowProblems(rows, existingEmails);
   const filled = rows.filter((r) => r.email.trim() || r.name.trim());
   const left = Math.max(agentLimit - agentsUsed, 0);
@@ -65,6 +68,10 @@ export function AddUsers({
     setRows((all) =>
       all.map((r) => (r.key === key ? { ...r, error: "", ...patch } : r)),
     );
+  // A valid email clears the warning at once; an unfinished one stays quiet
+  // until the person has moved on.
+  const shown = (row: Row, index: number) =>
+    tried || visited.has(row.key) ? problems[index] : "";
   function paste(index: number, event: React.ClipboardEvent) {
     const text = event.clipboardData.getData("text");
     if (!/[\n\t]/.test(text.trim())) return;
@@ -114,10 +121,12 @@ export function AddUsers({
           </DialogDescription>
         </DialogHeader>
         <form
+          noValidate
           className="inbox-dialog-form"
           onSubmit={(e) => {
             e.preventDefault();
-            void send();
+            setTried(true);
+            if (!problems.some(Boolean)) void send();
           }}
         >
           <div className="inbox-dialog-body space-y-4">
@@ -188,6 +197,10 @@ export function AddUsers({
                       onChange={(e) =>
                         change(row.key, { email: e.target.value })
                       }
+                      onBlur={() => {
+                        if (row.email.trim())
+                          setVisited((all) => new Set(all).add(row.key));
+                      }}
                     />
                     <Button
                       type="button"
@@ -202,9 +215,9 @@ export function AddUsers({
                       <Trash2 size={15} />
                     </Button>
                   </div>
-                  {(row.error || problems[index]) && (
+                  {(row.error || shown(row, index)) && (
                     <p role="alert" className="text-xs text-red-800">
-                      {row.error || problems[index]}
+                      {row.error || shown(row, index)}
                     </p>
                   )}
                   {role === "agent" && !shared && (
@@ -264,7 +277,6 @@ export function AddUsers({
               busy ||
               over > 0 ||
               !filled.length ||
-              problems.some(Boolean) ||
               (role === "agent" && !teamIDs.length)
             }
           >

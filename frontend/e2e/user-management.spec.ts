@@ -41,6 +41,26 @@ test("admin invites an agent into a team, manages access and revokes invitations
   await expect(page.getByRole("status")).toHaveText("Team saved");
   await page.getByRole("button", { name: "Users", exact: true }).click();
   await page.getByRole("button", { name: "Add users", exact: true }).click();
+  // No warning until the email has been left or Send pressed.
+  const problem = page.getByText("Enter a valid email");
+  const typed = page.getByLabel("Email 1");
+  await page.getByLabel("Full name 1").fill("Typing");
+  await expect(problem).toHaveCount(0);
+  await typed.fill("typ");
+  await expect(problem).toHaveCount(0);
+  await typed.blur();
+  await expect(problem).toBeVisible();
+  await typed.fill("typing@example.test");
+  await expect(problem).toHaveCount(0);
+  await typed.fill("");
+  await page.getByRole("button", { name: "+ Add another" }).click();
+  await page.getByLabel("Full name 2").fill("Unvisited");
+  await page
+    .getByRole("button", { name: "Send 2 invitations", exact: true })
+    .click();
+  await expect(problem).toHaveCount(2);
+  await page.getByRole("button", { name: "Remove row 2" }).click();
+  await page.getByLabel("Full name 1").fill("");
   await page.getByLabel("Full name 1").fill("Maya Support");
   await page.getByLabel("Email 1").fill(agentEmail);
   const dialog = page.getByRole("dialog");
