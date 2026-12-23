@@ -327,3 +327,21 @@ func TestMailerCancellationBoundsGreetingWait(t *testing.T) {
 		t.Fatal("SMTP operation ignored cancellation", err)
 	}
 }
+
+// The emails use the app's neutral palette, not the earlier teal one.
+func TestEmailColoursMatchApp(t *testing.T) {
+	email, err := verificationEmail("http://localhost:3000", "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, colour := range []string{"#171717", "#fafafa", "#e5e5e5"} {
+		if !strings.Contains(email.HTML, colour) {
+			t.Errorf("missing app colour %s", colour)
+		}
+	}
+	for _, colour := range []string{"#0f766e", "#f3f7f6", "#172523", "#dce6e4"} {
+		if strings.Contains(email.HTML, colour) {
+			t.Errorf("old colour %s", colour)
+		}
+	}
+}

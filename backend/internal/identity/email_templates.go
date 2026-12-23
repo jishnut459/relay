@@ -86,17 +86,17 @@ var relayEmailLayout = template.Must(template.New("relay-email").Parse(`<!doctyp
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}}</title>
 </head>
-<body style="margin:0;background:#f3f7f6;color:#172523;font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f7f6;">
+<body style="margin:0;background:#fafafa;color:#171717;font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#fafafa;">
     <tr><td align="center" style="padding:24px 12px;">
-      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#fff;border:1px solid #dce6e4;border-radius:12px;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#fff;border:1px solid #e5e5e5;border-radius:12px;">
         <tr><td style="padding:24px;text-align:left;font-size:16px;line-height:1.55;">
-          <p style="margin:0 0 24px;color:#0f766e;font-size:22px;font-weight:700;">Relay</p>
+          <p style="margin:0 0 24px;color:#171717;font-size:22px;font-weight:700;">Relay</p>
           <h1 style="margin:0 0 16px;font-size:26px;line-height:1.25;">{{.Title}}</h1>
           {{range .Before}}<p style="margin:0 0 16px;overflow-wrap:anywhere;">{{.}}</p>{{end}}
-          <p style="margin:24px 0;"><a href="{{.URL}}" style="display:inline-block;padding:12px 20px;border-radius:6px;background:#0f766e;color:#fff;font-weight:700;text-decoration:none;">{{.Action}}</a></p>
+          <p style="margin:24px 0;"><a href="{{.URL}}" style="display:inline-block;padding:12px 20px;border-radius:10px;background:#171717;color:#fff;font-weight:700;text-decoration:none;">{{.Action}}</a></p>
           <p style="margin:0 0 20px;font-size:14px;overflow-wrap:anywhere;word-break:break-word;">If the button doesn’t work, copy and paste this link into your browser:<br>
-            <a href="{{.URL}}" style="color:#0f766e;">{{.URL}}</a>
+            <a href="{{.URL}}" style="color:#171717;">{{.URL}}</a>
           </p>
           {{range .After}}<p style="margin:0 0 12px;">{{.}}</p>{{end}}
         </td></tr>
