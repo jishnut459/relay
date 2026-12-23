@@ -18,15 +18,26 @@ import (
 )
 
 type Template struct {
-	Name       string   `json:"name"`
-	Language   string   `json:"language"`
-	Body       string   `json:"body"`
-	Footer     string   `json:"footer"`
-	Parameters []string `json:"parameters"`
-	Format     string   `json:"parameter_format"`
-	Category   string   `json:"category"`
-	Version    string   `json:"version"`
-	Simulated  bool     `json:"simulated"`
+	Name            string           `json:"name"`
+	Language        string           `json:"language"`
+	Header          string           `json:"header"`
+	HeaderParameter string           `json:"header_parameter"`
+	Body            string           `json:"body"`
+	Footer          string           `json:"footer"`
+	Buttons         []templateButton `json:"buttons"`
+	Parameters      []string         `json:"parameters"`
+	Format          string           `json:"parameter_format"`
+	Category        string           `json:"category"`
+	Version         string           `json:"version"`
+	Simulated       bool             `json:"simulated"`
+}
+
+type templateButton struct {
+	Type    string `json:"type"` // QUICK_REPLY, URL, PHONE_NUMBER, COPY_CODE
+	Text    string `json:"text,omitempty"`
+	URL     string `json:"url,omitempty"`
+	Phone   string `json:"phone_number,omitempty"`
+	Example string `json:"example,omitempty"` // URL variable or coupon sample
 }
 
 const (
@@ -176,13 +187,27 @@ type templateExample struct {
 
 type templateComponent struct {
 	Type    string                    `json:"type"`
-	Text    string                    `json:"text"`
+	Format  string                    `json:"format,omitempty"`
+	Text    string                    `json:"text,omitempty"`
 	Example *templateComponentExample `json:"example,omitempty"`
+	Buttons []metaButton              `json:"buttons,omitempty"`
+}
+
+// metaButton is Meta's shape. Its example is a list for links and a string or
+// a list for coupon codes.
+type metaButton struct {
+	Type    string          `json:"type"`
+	Text    string          `json:"text,omitempty"`
+	URL     string          `json:"url,omitempty"`
+	Phone   string          `json:"phone_number,omitempty"`
+	Example json.RawMessage `json:"example,omitempty"`
 }
 
 type templateComponentExample struct {
-	Named      []templateExample `json:"body_text_named_params,omitempty"`
-	Positional json.RawMessage   `json:"body_text,omitempty"`
+	Named            []templateExample `json:"body_text_named_params,omitempty"`
+	Positional       json.RawMessage   `json:"body_text,omitempty"`
+	HeaderNamed      []templateExample `json:"header_text_named_params,omitempty"`
+	HeaderPositional []string          `json:"header_text,omitempty"`
 }
 
 type metaTemplate struct {
