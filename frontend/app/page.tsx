@@ -324,7 +324,11 @@ export default function Home() {
                     value={wid}
                     onValueChange={(value) => {
                       setWid(value);
-                      setView("inbox");
+                      // Stay on the same screen. User management is not
+                      // open to agents, so they land on Settings instead.
+                      const role = workspaces.find((w) => w.id === value)?.role;
+                      if (view === "users" && role === "agent")
+                        setView("settings");
                     }}
                     className="workspace-select"
                   >
@@ -1242,7 +1246,7 @@ function WorkspaceSettings({
     };
   }, [base, admin]);
   return (
-    <div className="workspace-settings max-w-4xl space-y-4">
+    <div className="workspace-settings space-y-4">
       {admin && (
         <SetupBanner
           base={base}
@@ -1291,7 +1295,7 @@ function WorkspaceSettings({
                   Invite an admin or agent to share the inbox.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-5">
+              <CardContent className="max-w-3xl space-y-5">
                 <div className="space-y-3">
                   {members.map((m) => (
                     <div key={m.id} className="flex items-center gap-3 text-sm">
@@ -1338,7 +1342,7 @@ function WorkspaceSettings({
                     : "Connect a WhatsApp number through Meta or use advanced manual setup."}
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
+              <CardContent className="max-w-3xl space-y-4">
                 {connection?.status === "connected" ? (
                   <div className="flex flex-wrap gap-4 items-center justify-between rounded-xl border bg-muted/50 p-5">
                     <div>

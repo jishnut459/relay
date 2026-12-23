@@ -158,7 +158,7 @@ export function UserManagement({
   return (
     <section
       aria-label="User Management"
-      className="min-w-0 w-full max-w-6xl space-y-6 overflow-hidden"
+      className="min-w-0 w-full space-y-6 overflow-hidden"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>

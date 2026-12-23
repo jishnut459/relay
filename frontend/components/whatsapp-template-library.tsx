@@ -283,7 +283,7 @@ export function WhatsAppTemplateLibrary({
           </Button>
         </>,
       )}
-      <section className="max-w-6xl space-y-4">
+      <section className="space-y-4">
         {library?.simulated && (
           <Badge variant="secondary">Simulated review and delivery</Badge>
         )}

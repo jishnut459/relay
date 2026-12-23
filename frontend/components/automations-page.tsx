@@ -33,7 +33,7 @@ function QuickReplies({
           </Button>
         ),
       )}
-      <section aria-label="Quick replies" className="max-w-4xl space-y-4">
+      <section aria-label="Quick replies" className="space-y-4">
         <QuickReplyTools library={library} canManage={false} />
         {library.error && (
           <p role="alert" className="quick-response-error">

@@ -911,6 +911,12 @@
   gap: 16px;
   align-items: stretch;
 }
+/* The Automations page is full width; match the three template columns. */
+@media (min-width: 1280px) {
+  section[aria-label="Quick replies"] .quick-response-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 .quick-response-card {
   position: relative;
   break-inside: avoid;
