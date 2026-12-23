@@ -1,16 +1,13 @@
-.PHONY: api worker frontend-install frontend-dev check migrate-up migrate-down sqlc-generate
+.PHONY: dev worker frontend-install check migrate-up migrate-down sqlc-generate
 
-api:
-	cd backend && go run ./cmd/api
+dev:
+	node scripts/dev.mjs
 
 worker:
 	cd backend && go run ./cmd/worker
 
 frontend-install:
 	cd frontend && npm install
-
-frontend-dev:
-	cd frontend && npm run dev
 
 migrate-up:
 	docker compose --profile tools run --rm migrate up

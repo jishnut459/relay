@@ -1,13 +1,8 @@
 # Run the local support MVP
 
-Prerequisites: Docker Desktop/Compose, or Go 1.25.3 and Node 22.20.0 with npm 11.6.1.
 No paid services, Meta credentials or real outbound messages are needed.
+Start the app as described in [local development](local-development.md).
 
-```sh
-docker compose up --build -d
-```
-
-Open http://localhost:3000. Local email capture is at http://localhost:8025.
 The left sidebar contains Team Inbox, Campaigns, Contacts and Automations. Automations is a planned feature; workflow editing and bot replies are not available in this local MVP.
 Campaigns and Contacts currently show availability pages for planned features;
 customer details remain available inside Team Inbox. Workspace settings and
@@ -166,7 +161,7 @@ roll back, stop API/workers, run `docker compose run --rm migrate down 1`, and
 deploy the previous application. Message history survives; the attribution
 and saved display number are removed. The older app ignores `connection_path`.
 
-1. Create an account with a 12–72 byte password, then create a workspace.
+1. Create an account with a password (at least 8 characters with an uppercase letter, a lowercase letter and a number, and no character three times in a row), then create a workspace.
 2. Open Workspace settings, save a business profile/timezone, and connect simulated WhatsApp.
    Expand **Prepare a real WhatsApp connection** to review the credential-free
    account/service checklist. Local mode keeps real credentials disabled; no
@@ -210,20 +205,7 @@ Business hours are Monday–Friday, 09:00–17:00 in the saved IANA timezone.
 
 ## Development and verification
 
-```sh
-cd frontend
-npm ci
-npm run dev
-# API_INTERNAL_URL defaults to http://127.0.0.1:8080
-
-cd ../backend
-# Set DATABASE_URL, APP_ENV=local, APP_ORIGIN=http://localhost:3000,
-# and SMTP_ADDR to a reachable local SMTP server, then:
-go run ./cmd/api
-```
-
-The default Compose API can be used while developing only the frontend. Do not
-start a second API on the same port. With the full Compose stack running:
+See [local development](local-development.md) to run the app. With PostgreSQL running:
 
 ```sh
 cd backend
