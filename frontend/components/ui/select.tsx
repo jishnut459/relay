@@ -16,6 +16,8 @@ type SelectProps = {
   "aria-labelledby"?: string;
   className?: string;
   children: React.ReactNode;
+  /** Shown until something is picked. */
+  placeholder?: string;
 };
 
 function Select({
@@ -26,6 +28,7 @@ function Select({
   disabled,
   className,
   children,
+  placeholder,
   ...props
 }: SelectProps) {
   const [localValue, setLocalValue] = React.useState(defaultValue);
@@ -63,7 +66,11 @@ function Select({
             className,
           )}
         >
-          <SelectPrimitive.Value />
+          {placeholder && !selected ? (
+            <span className="text-muted-foreground">{placeholder}</span>
+          ) : (
+            <SelectPrimitive.Value />
+          )}
           <SelectPrimitive.Icon>
             <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
           </SelectPrimitive.Icon>

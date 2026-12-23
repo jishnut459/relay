@@ -54,16 +54,14 @@ export function describeStatus(member: {
   return { name: "Offline", detail: `Until ${until}` };
 }
 
-/** Whether the schedule is open now, in the workspace timezone. */
-export function inHours(
-  hours: Window[] | null | undefined,
-  timezone: string | undefined,
-  now = new Date(),
-): boolean {
-  if (!hours) return true;
+/** The wall clock in the workspace timezone. */
+function wallClock(timezone: string | undefined, now: Date) {
   const read = (timeZone: string) =>
     new Intl.DateTimeFormat("en-US", {
       timeZone,
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
       weekday: "short",
       hour: "2-digit",
       minute: "2-digit",
@@ -76,8 +74,52 @@ export function inHours(
     parts = read("UTC");
   }
   const value = (type: string) => parts.find((p) => p.type === type)!.value;
-  const day = dayNames.indexOf(value("weekday"));
-  const minute = Number(value("hour")) * 60 + Number(value("minute"));
+  return {
+    year: Number(value("year")),
+    month: Number(value("month")),
+    date: Number(value("day")),
+    day: dayNames.indexOf(value("weekday")),
+    minute: Number(value("hour")) * 60 + Number(value("minute")),
+  };
+}
+
+/** When the next shift opens, or null for someone without shifts. */
+export function nextShiftText(
+  hours: Window[] | null | undefined,
+  timezone: string | undefined,
+  now = new Date(),
+): string | null {
+  const today = wallClock(timezone, now);
+  for (let offset = 0; offset <= 7; offset++) {
+    const starts = (hours ?? [])
+      .filter(
+        (w) =>
+          w.day === (today.day + offset) % 7 &&
+          (offset > 0 || w.start > today.minute),
+      )
+      .map((w) => w.start);
+    if (!starts.length) continue;
+    const date = new Date(
+      Date.UTC(today.year, today.month - 1, today.date + offset),
+    ).toLocaleDateString("en-GB", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    });
+    return `${date}, ${clock12(Math.min(...starts))}`;
+  }
+  return null;
+}
+
+/** Whether the schedule is open now, in the workspace timezone. */
+export function inHours(
+  hours: Window[] | null | undefined,
+  timezone: string | undefined,
+  now = new Date(),
+): boolean {
+  if (!hours) return true;
+  const { day, minute } = wallClock(timezone, now);
   return hours.some(
     (w) => w.day === day && w.start <= minute && minute < w.end,
   );

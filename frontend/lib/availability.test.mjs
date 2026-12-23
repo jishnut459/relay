@@ -7,6 +7,7 @@ import {
   describeHours,
   describeStatus,
   inHours,
+  nextShiftText,
 } from "./availability.ts";
 
 test("hours read as a short sentence", () => {
@@ -56,4 +57,22 @@ test("time options are half hours and keep an off-step saved time", () => {
   assert.equal(clock12(0), "12:00 AM");
   assert.equal(clock12(720), "12:00 PM");
   assert.equal(clock12(1080), "6:00 PM");
+});
+
+test("the next shift is named in the workspace timezone", () => {
+  // Wednesday 2026-12-23 10:00 UTC, which is 15:30 in Kolkata.
+  const now = new Date("2026-12-23T10:00:00Z");
+  const hours = defaultHours();
+  assert.match(nextShiftText(hours, "UTC", now), /^Thu,? 24 Dec, 9:00 AM$/);
+  assert.match(
+    nextShiftText([{ day: 3, start: 960, end: 1200 }], "Asia/Kolkata", now),
+    /^Wed,? 23 Dec, 4:00 PM$/,
+  );
+  // Only a shift that already started today: a week later.
+  assert.match(
+    nextShiftText([{ day: 3, start: 540, end: 1080 }], "UTC", now),
+    /^Wed,? 30 Dec, 9:00 AM$/,
+  );
+  assert.equal(nextShiftText(null, "UTC", now), null);
+  assert.equal(nextShiftText([], "UTC", now), null);
 });

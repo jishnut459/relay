@@ -132,7 +132,8 @@ export function WorkspaceHeader({
         </DropdownMenu.Root>
         <OfflineDialog
           open={offlineOpen}
-          scheduled={!!member?.work_hours}
+          hours={member?.work_hours}
+          timezone={timezone}
           busy={busy}
           onClose={() => setOfflineOpen(false)}
           onChange={onAvailability}
