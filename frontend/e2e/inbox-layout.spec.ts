@@ -175,7 +175,7 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
     .click();
   await expect(page.locator(".contact-panel")).toBeVisible();
   await header
-    .getByRole("button", { name: "Customer actions", exact: true })
+    .getByRole("button", { name: "More conversation actions", exact: true })
     .click();
   await page
     .getByRole("menuitem", { name: "Contact details", exact: true })
@@ -240,8 +240,8 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
   });
   await conversationStatus(page, "Closed");
   await expect(
-    header.getByRole("combobox", { name: "Conversation status" }),
-  ).toHaveText("Open");
+    header.getByRole("button", { name: "Resolve", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("alert").filter({ hasText: "Status unavailable" }),
   ).toBeVisible();
@@ -249,8 +249,8 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
   await page.getByRole("button", { name: "Dismiss error" }).click();
   await conversationStatus(page, "Closed");
   await expect(
-    header.getByRole("combobox", { name: "Conversation status" }),
-  ).toHaveText("Closed");
+    header.getByRole("button", { name: "Reopen", exact: true }),
+  ).toBeVisible();
   await conversationStatus(page, "Open");
 
   await api(`${base}/fake/inbound`, "POST", {

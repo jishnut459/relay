@@ -3,12 +3,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
+  Check,
   ChevronDown,
-  Headset,
+  Clock,
   MoreVertical,
   PanelRight,
-  Timer,
-  UsersRound,
+  RotateCcw,
 } from "lucide-react";
 import { DropdownMenu, Popover } from "@/components/ui/overlays";
 import { Button } from "@/components/ui/button";
@@ -75,6 +75,17 @@ export function ActiveChatHeader({
     return () => clearInterval(interval);
   }, []);
   const window = replyWindow(conversation?.last_inbound, now);
+  const assignee = members.find((m) => m.id === conversation?.assigned_to);
+  const assigneeName = !conversation?.assigned_to
+    ? ""
+    : conversation.assigned_to === user.id
+      ? "You"
+      : assignee?.name || assignee?.email || "a teammate";
+  const [hours, minutes] = window.open
+    ? window.label.split(":").map(Number)
+    : [0, 0];
+  const timeLeft = hours ? `${hours}h` : `${minutes}m`;
+  const closed = conversation?.status === "closed";
   const showContact = () => setContactOpen(true);
   const showHistory = () => {
     setHistoryOpen(true);
@@ -98,65 +109,41 @@ export function ActiveChatHeader({
           >
             <ArrowLeft size={16} />
           </Button>
-          <span className="thread-support-icon">
-            <Headset size={18} />
+          <span className="customer-avatar size-9!">
+            {(conversation?.name || "?").slice(0, 2).toUpperCase()}
           </span>
           <div className="thread-identity">
             <h2>{conversation?.name || "Conversation"}</h2>
+            {conversation && <p>+{conversation.phone}</p>}
           </div>
-          <DropdownMenu.Root>
-            <Tooltip content="Customer actions">
-              <DropdownMenu.Trigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="thread-square-action"
-                    aria-label="Customer actions"
-                  >
-                    <ChevronDown size={15} />
-                  </Button>
-                }
-              />
-            </Tooltip>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content
-                align="start"
-                sideOffset={8}
-                className="thread-dropdown"
-              >
-                <DropdownMenu.Item
-                  className="thread-menu-item"
-                  onClick={showContact}
-                >
-                  Contact details
-                </DropdownMenu.Item>
-                <DropdownMenu.Item
-                  className="thread-menu-item"
-                  onClick={showHistory}
-                >
-                  Conversation history
-                </DropdownMenu.Item>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
+        </div>
+        <div className="thread-heading-right">
           <Popover.Root>
-            <Tooltip content="Manage assignment">
-              <Popover.Trigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="thread-square-action"
-                    aria-label="Manage assignment"
-                  >
-                    <UsersRound size={16} />
-                  </Button>
-                }
-              />
-            </Tooltip>
+            <Popover.Trigger
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="thread-square-action thread-assignee"
+                  aria-label="Manage assignment"
+                >
+                  {assigneeName ? (
+                    <>
+                      <span className="thread-wide text-muted-foreground">
+                        Assigned to
+                      </span>
+                      <b className="max-w-32 truncate font-semibold">
+                        {assigneeName}
+                      </b>
+                    </>
+                  ) : (
+                    <b className="font-semibold">Unassigned</b>
+                  )}
+                  <ChevronDown size={14} />
+                </Button>
+              }
+            />
             <Popover.Portal>
               <Popover.Content
                 align="start"
@@ -223,28 +210,41 @@ export function ActiveChatHeader({
               </Popover.Content>
             </Popover.Portal>
           </Popover.Root>
-        </div>
-        <div className="thread-heading-right">
           <Tooltip content={window.description}>
             <span
               className="thread-reply-window"
               tabIndex={0}
               aria-label={`Reply window: ${window.label}`}
             >
-              <Timer size={14} />
-              <span>{window.label}</span>
+              <Clock size={14} />
+              {window.open ? (
+                <span>
+                  {timeLeft}
+                  <span className="thread-wide"> left to reply</span>
+                </span>
+              ) : (
+                <span>
+                  <span className="thread-wide">Reply window </span>closed
+                </span>
+              )}
             </span>
           </Tooltip>
-          <Select
-            aria-label="Conversation status"
-            value={conversation?.status || "open"}
-            disabled={busy}
-            onValueChange={(status) => onUpdate({ status })}
-            className="thread-status-select"
+          <Button
+            type="button"
+            size="sm"
+            variant={closed ? "outline" : "default"}
+            className={
+              closed
+                ? "thread-resolve"
+                : "thread-resolve bg-foreground text-white hover:bg-foreground/85"
+            }
+            aria-label={closed ? "Reopen" : "Resolve"}
+            disabled={busy || !conversation}
+            onClick={() => onUpdate({ status: closed ? "open" : "closed" })}
           >
-            <SelectItem value="open">Open</SelectItem>
-            <SelectItem value="closed">Closed</SelectItem>
-          </Select>
+            {closed ? <RotateCcw size={14} /> : <Check size={14} />}
+            <span className="thread-wide">{closed ? "Reopen" : "Resolve"}</span>
+          </Button>
           <DropdownMenu.Root>
             <Tooltip content="More conversation actions">
               <DropdownMenu.Trigger
@@ -276,7 +276,7 @@ export function ActiveChatHeader({
                   className="thread-menu-item"
                   onClick={showContact}
                 >
-                  Contact details and tags
+                  Contact details
                 </DropdownMenu.Item>
               </DropdownMenu.Content>
             </DropdownMenu.Portal>

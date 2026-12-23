@@ -581,16 +581,6 @@
 .thread-heading-right {
   flex-shrink: 0;
 }
-.thread-support-icon {
-  width: 31px;
-  height: 31px;
-  border: 1px solid #a2aaa6;
-  border-radius: 50%;
-  color: var(--secondary-text);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
 .thread-identity {
   min-width: 0;
 }
@@ -602,32 +592,27 @@
   white-space: nowrap;
 }
 .thread-identity p {
-  margin-top: 2px;
-  font-size: 10px;
+  font-size: 12px;
+  line-height: 16px;
   color: var(--secondary-text);
 }
-.thread-square-action {
-  background: var(--background);
-  border-radius: 5px;
-  width: 32px;
-  height: 32px;
+.thread-assignee {
+  gap: 5px;
+  font-size: 12px;
 }
 .thread-reply-window {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  color: var(--secondary-text);
-  font-size: 11px;
-  margin-right: 3px;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--quiet);
+  font-size: 12px;
   white-space: nowrap;
 }
-.thread-header [data-slot="select-trigger"] {
-  border-radius: 4px;
-  height: 32px;
+.thread-resolve {
   font-size: 12px;
-  padding: 3px 7px;
-  min-width: 73px;
-  box-shadow: none;
 }
 .thread-dropdown {
   z-index: 60;
@@ -650,6 +635,11 @@
 }
 .thread-detail {
   container-type: inline-size;
+}
+@container (max-width: 640px) {
+  .thread-wide {
+    display: none;
+  }
 }
 @container (max-width: 520px) {
   .thread-header {
@@ -1474,9 +1464,6 @@
   .thread-header h2 {
     font-size: 14px;
   }
-  .thread-header p {
-    font-size: 10px;
-  }
   .message-composer {
     padding: 12px;
   }
@@ -1599,7 +1586,6 @@
 .conversation-time,
 .conversation-row-footer,
 .conversation-agent,
-.thread-identity p,
 .thread-reply-window {
   color: var(--foreground);
 }
@@ -1746,8 +1732,9 @@
     padding-inline-end: 56px;
   }
   .thread-header .thread-square-action,
+  .thread-header .thread-resolve,
   .thread-header .thread-back {
-    width: 44px;
+    min-width: 44px;
     height: 44px;
   }
 }

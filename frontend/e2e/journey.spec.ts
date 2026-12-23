@@ -325,8 +325,8 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
   );
   await conversationStatus(agent, "Closed");
   await expect(
-    page.getByRole("combobox", { name: "Conversation status", exact: true }),
-  ).toHaveText("Closed");
+    page.getByRole("button", { name: "Reopen", exact: true }),
+  ).toBeVisible();
   await conversationStatus(agent, "Open");
   // Reassigning the chat closes the agent's open thread without an error.
   await assignAgent(page, "You");
