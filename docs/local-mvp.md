@@ -264,8 +264,8 @@ metrics use the conversation team recorded when each event happened.
 
 First-reply samples belong to assignments started in the selected period. The
 timer begins at assignment or the first later customer message before the
-reply. An assignment without an accepted reply by the end of the period
-appears under **Unanswered**. Close credit goes to the closer. For conversations
+reply. An assignment that moved on or closed without an accepted reply by the end of the
+period appears under **Missed replies**; one still waiting does not. Close credit goes to the closer. For conversations
 already open when reporting starts, the first post-deployment close counts as a
 resolution, with unknown elapsed time and unknown prior reply status.
 

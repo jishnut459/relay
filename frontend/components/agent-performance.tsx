@@ -32,6 +32,14 @@ type Report = {
   simulator: boolean;
   agents: Agent[];
   open_now: Record<string, number>;
+  team: {
+    waiting: number;
+    longest_wait_seconds: number | null;
+    first_reply_seconds: number | null;
+    previous_first_reply_seconds: number | null;
+    resolved: number;
+    previous_resolved: number | null;
+  };
 };
 
 const columns = [
@@ -39,7 +47,7 @@ const columns = [
   ["open", "Open now"],
   ["resolved", "Resolved"],
   ["first_reply_seconds", "Median first reply"],
-  ["unanswered", "Unanswered"],
+  ["unanswered", "Missed replies"],
   ["resolve_seconds", "Median time to resolve"],
 ] as const;
 
@@ -64,6 +72,55 @@ function elapsed(seconds: number | null) {
   if (seconds < 3600)
     return `${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`;
   return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
+}
+
+const noHistory = "no earlier data to compare";
+
+function replyTrend(now: number | null, before: number | null) {
+  if (now === null) return "no replies in this period";
+  if (before === null) return noHistory;
+  const change = Math.round(before - now);
+  if (!change) return "same as the previous period";
+  return `${elapsed(Math.abs(change))} ${change > 0 ? "faster" : "slower"} than the previous period`;
+}
+
+function resolvedTrend(now: number, before: number | null) {
+  if (before === null) return noHistory;
+  if (now === before) return "same as the previous period";
+  return `${Math.abs(now - before)} ${now > before ? "more" : "fewer"} than the previous period`;
+}
+
+function tiles(report: Report) {
+  const { team } = report;
+  return [
+    {
+      label: "Waiting for a reply now",
+      value: team.waiting,
+      detail:
+        team.longest_wait_seconds === null
+          ? "no one is waiting"
+          : `longest ${elapsed(team.longest_wait_seconds)}`,
+      warn: team.waiting > 0,
+    },
+    {
+      label: "Median first reply",
+      value: elapsed(team.first_reply_seconds),
+      detail: replyTrend(
+        team.first_reply_seconds,
+        team.previous_first_reply_seconds,
+      ),
+    },
+    {
+      label: "Resolved",
+      value: team.resolved,
+      detail: resolvedTrend(team.resolved, team.previous_resolved),
+    },
+    {
+      label: "Missed replies",
+      value: report.agents.reduce((total, a) => total + a.unanswered, 0),
+      detail: "moved on or closed with no reply",
+    },
+  ];
 }
 
 export function AgentPerformance({ base }: { base: string }) {
@@ -156,14 +213,6 @@ export function AgentPerformance({ base }: { base: string }) {
     resolve_seconds: (agent) => elapsed(agent.resolve_seconds),
   };
   const everyone = report?.agents ?? [];
-  const sum = (count: (agent: Agent) => number) =>
-    everyone.reduce((total, agent) => total + count(agent), 0);
-  const totals = [
-    ["Open, assigned", sum((a) => report?.open_now[a.agent_id] ?? 0)],
-    ["Unanswered", sum((a) => a.unanswered)],
-    ["Assigned", sum((a) => a.assigned)],
-    ["Resolved", sum((a) => a.resolved)],
-  ] as const;
 
   const needle = search.trim().toLowerCase();
   const agents =
@@ -308,13 +357,14 @@ export function AgentPerformance({ base }: { base: string }) {
             aria-label="Totals"
             className="grid grid-cols-2 gap-3 lg:grid-cols-4"
           >
-            {totals.map(([label, total]) => (
+            {tiles(report).map(({ label, value, detail, warn }) => (
               <div
                 key={label}
-                className={`rounded-xl border p-4 ${label === "Unanswered" && total ? "border-amber-400 bg-amber-50" : "bg-white"}`}
+                className={`rounded-xl border p-4 ${warn ? "border-amber-400 bg-amber-50" : "bg-white"}`}
               >
                 <p className="text-sm text-muted-foreground">{label}</p>
-                <p className="text-2xl font-bold tabular-nums">{total}</p>
+                <p className="text-2xl font-bold tabular-nums">{value}</p>
+                <p className="text-xs text-muted-foreground">{detail}</p>
               </div>
             ))}
           </div>
@@ -421,9 +471,9 @@ export function AgentPerformance({ base }: { base: string }) {
           </div>
           <p className="text-xs text-muted-foreground">
             {report.from} through {report.through} · {report.timezone} ·
-            Reporting began {report.reporting_started}. Open counts are live and
-            exclude unassigned chats. Unanswered counts assignments without an
-            accepted reply by the end of the period.
+            Reporting began {report.reporting_started}. Waiting and open counts
+            are live. Missed replies counts assignments that moved on or closed
+            without a reply.
           </p>
         </>
       )}

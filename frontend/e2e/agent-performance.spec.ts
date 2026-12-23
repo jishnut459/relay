@@ -99,10 +99,14 @@ test("agent performance filters and focused activity sampling", async ({
   ).toHaveCount(0);
   await expect(row.getByRole("cell").nth(0)).toHaveText("1");
   await expect(row.getByRole("cell").nth(2)).toHaveText("—");
-  await expect(row.getByRole("cell").nth(3)).toHaveText("1");
-  await page.getByRole("button", { name: "Unanswered", exact: true }).click();
+  const totals = page.getByRole("group", { name: "Totals" });
+  await expect(totals).toContainText("Waiting for a reply now1");
+  await expect(row.getByRole("cell").nth(3)).toHaveText("0");
+  await page
+    .getByRole("button", { name: "Missed replies", exact: true })
+    .click();
   await expect(
-    page.getByRole("columnheader", { name: "Unanswered", exact: true }),
+    page.getByRole("columnheader", { name: "Missed replies", exact: true }),
   ).toHaveAttribute("aria-sort", "descending");
   await page.getByRole("button", { name: "Custom", exact: true }).click();
   await page.getByRole("combobox", { name: "Team" }).click();
@@ -124,7 +128,8 @@ test("agent performance filters and focused activity sampling", async ({
   );
   await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.getByText("Refreshing report…")).toBeVisible();
-  await expect(row.getByRole("cell").nth(3)).toHaveText("1");
+  // The previous rows stay up while the new range loads.
+  await expect(row).toBeVisible();
   finishRefresh();
   await expect(row.getByRole("cell").nth(3)).toHaveText("0");
   await expect(row.getByRole("cell").nth(0)).toHaveText("1");

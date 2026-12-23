@@ -251,14 +251,14 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
     "1",
     "0",
     "—",
-    "2",
+    "1", // the assignment still waiting is not missed yet
     "—",
   ]);
   await expect(nextRow.getByRole("cell")).toHaveText([
     "2",
     "1",
     /^\d+s$/,
-    "2",
+    "0",
     /^\d+s$/,
   ]);
   await page.screenshot({ path: "test-results/routing-agent-performance.png" });
