@@ -297,6 +297,8 @@ func TestLocalJourney(t *testing.T) {
 	}
 	owner.request("PATCH", base+"/conversations/"+conv, map[string]any{"takeover": true}, 400)
 	// An unassigned chat is invisible to agents, so the owner hands it over.
+	// Routing assigns it only in working hours, so unassign to make this hold at any time.
+	owner.request("PATCH", base+"/conversations/"+conv, map[string]string{"assigned_to": ""}, 204)
 	agent.request("PATCH", base+"/conversations/"+conv, map[string]any{"read": true}, 404)
 	var teammate map[string]string
 	json.Unmarshal(agent.request("GET", "/api/v1/auth/session", nil, 200), &teammate)
