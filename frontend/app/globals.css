@@ -1911,10 +1911,6 @@
 .inbox-page {
   --primary: #0f7a5f;
 }
-.inbox-page .conversation-row.active {
-  background: #eef7f3;
-  box-shadow: inset 3px 0 var(--primary);
-}
 .inbox-page .message-timeline {
   background: #f6f4f0;
 }
