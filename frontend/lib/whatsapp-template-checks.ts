@@ -37,6 +37,29 @@ export function templateChecks(d: Definition): Check[] {
   );
   need(/^[a-z]{2,3}(_[A-Z]{2})?$/.test(d.language), "Choose a language.");
 
+  // Meta wants either names or 1, 2, 3 without gaps, never a mix.
+  const rightFormat = (text: string) => {
+    const names = templateFields(text);
+    if (d.parameter_format === "NAMED")
+      need(
+        names.every((name) => !/^\d/.test(name)),
+        "Use named variables such as {{customer_name}}, not numbers.",
+      );
+    else
+      need(
+        names.every((_, index) => names.includes(String(index + 1))),
+        "Number the variables {{1}}, {{2}} without gaps.",
+      );
+  };
+  rightFormat(d.body);
+  rightFormat(d.header);
+  const emoji = /[\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{1F000}-\u{1FAFF}]/u;
+  need(
+    !emoji.test(d.header) && !/[*_~`]/.test(d.header.replace(variable, "")),
+    "Meta does not allow emoji or formatting characters in the header.",
+  );
+  need(!emoji.test(d.footer), "Meta does not allow emoji in the footer.");
+
   const body = d.body.trim();
   const fields = templateFields(body);
   need(!!body, "Write the message body.");

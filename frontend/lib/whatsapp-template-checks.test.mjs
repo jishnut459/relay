@@ -151,3 +151,50 @@ test("every starter passes the checks", () => {
   assert.ok(Object.values(groups).every((count) => count >= 2));
   assert.equal(new Set(starters.map((s) => s.label)).size, starters.length);
 });
+
+test("variables must match the template's format", () => {
+  const numbered = {
+    body: "Hi {{1}}, order {{2}} is ready.",
+    examples: { 1: "a", 2: "b" },
+  };
+  assert.ok(found(numbered).length > 0);
+  assert.deepEqual(found({ ...numbered, parameter_format: "POSITIONAL" }), []);
+  const positional = { parameter_format: "POSITIONAL", body: "Hi there." };
+  assert.ok(found({ ...positional, body: "Hi {{name}} there." }).length > 0);
+  assert.ok(
+    found({ ...positional, body: "Hi {{2}} there.", examples: { 2: "b" } })
+      .length > 0,
+  );
+  assert.ok(
+    found({
+      header: "For {{1}}",
+      examples: { ...base.examples, "header:1": "x" },
+    }).length > 0,
+  );
+  assert.deepEqual(
+    found({
+      ...positional,
+      header: "For {{1}}",
+      examples: { "header:1": "x" },
+    }),
+    [],
+  );
+});
+
+test("headers take no emoji or formatting and footers no emoji", () => {
+  for (const change of [
+    { header: "Big news 🎉" },
+    { header: "*Sale*" },
+    { header: "a_b" },
+    { footer: "Thanks ✨" },
+  ])
+    assert.ok(found(change).length > 0, JSON.stringify(change));
+  assert.deepEqual(found({ header: "Pay ₹200 – today" }), []);
+  assert.deepEqual(
+    found({
+      header: "For {{first_name}}",
+      examples: { ...base.examples, "header:first_name": "Sam" },
+    }),
+    [],
+  );
+});

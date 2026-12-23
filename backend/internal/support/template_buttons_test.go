@@ -70,6 +70,10 @@ func TestTemplateDraftValidation(t *testing.T) {
 		{"authentication", false, func(d *templateDraft) { d.Category = "AUTHENTICATION" }},
 		{"long header", false, func(d *templateDraft) { d.Header = strings.Repeat("é", 61) }},
 		{"header on two lines", false, func(d *templateDraft) { d.Header = "a\nb" }},
+		{"emoji in header", false, func(d *templateDraft) { d.Header = "Big news 🎉" }},
+		{"formatting in header", false, func(d *templateDraft) { d.Header = "*Sale*" }},
+		{"emoji in footer", false, func(d *templateDraft) { d.Footer = "Thanks ✨" }},
+		{"rupee sign in header", true, func(d *templateDraft) { d.Header = "Pay ₹200 – today" }},
 		{"two header variables", false, func(d *templateDraft) {
 			d.Header = "{{a}} and {{b}}"
 			d.Examples["header:a"], d.Examples["header:b"] = "1", "2"
@@ -369,5 +373,18 @@ func TestInboundTemplateButtonReply(t *testing.T) {
 		if err := pool.QueryRow(ctx, `SELECT body FROM messages WHERE provider_id=$1`, "wamid."+id).Scan(&body); err != nil || body != want {
 			t.Fatal(id, body, err)
 		}
+	}
+}
+
+// 4: twenty body variables and a header variable still declare their format.
+func TestTemplateParameterFormatWithManyVariables(t *testing.T) {
+	d := baseDraft()
+	d.Header, d.Body = "For {{city}}", "Values"
+	for i := range 20 {
+		d.Body += " {{v_" + string(rune('a'+i)) + "}}"
+	}
+	d.Body += " end."
+	if !d.hasVariables() {
+		t.Fatal("variables not detected")
 	}
 }

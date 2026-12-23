@@ -422,6 +422,39 @@ test("template cards stay the same size and open in full", async ({ page }) => {
   await expect(page.getByRole("dialog")).toContainText("Footer only in dialog");
   await page.keyboard.press("Escape");
 
+  // A button the inbox cannot send must not break the page.
+  await page.route("**/template-library", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        connected: true,
+        simulated: true,
+        entries: [
+          {
+            id: "1",
+            name: "flow_from_manager",
+            language: "en_US",
+            header: "",
+            body: "Open the form.",
+            footer: "",
+            buttons: [{ type: "FLOW", text: "Fill in" }],
+            status: "APPROVED",
+            category: "UTILITY",
+            unsupported: "This template has a part the inbox cannot send yet.",
+            editable: false,
+            can_retry: false,
+          },
+        ],
+      }),
+    }),
+  );
+  await page.reload();
+  await openLibrary();
+  await page.getByRole("button", { name: "flow_from_manager" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Fill in");
+  await page.keyboard.press("Escape");
+  await page.unroute("**/template-library");
+
   await page.route("**/template-library", (route) =>
     route.fulfill({
       status: 503,

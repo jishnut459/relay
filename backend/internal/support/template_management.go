@@ -84,6 +84,9 @@ func (d templateDraft) validate() string {
 	if utf8.RuneCountInString(d.Footer) > 60 || strings.ContainsAny(d.Footer, "{}\r\n\t") {
 		return "Use a plain text footer of up to 60 characters on one line."
 	}
+	if templateEmoji.MatchString(d.Footer) {
+		return "Meta does not allow emoji in the footer."
+	}
 	fields, ok := templateFields(d.Body, d.Format)
 	body := strings.TrimSpace(d.Body)
 	if !ok || strings.HasPrefix(body, "{{") || strings.HasSuffix(body, "}}") {
@@ -111,6 +114,10 @@ func (d templateDraft) validateHeader() string {
 	if utf8.RuneCountInString(d.Header) > 60 || strings.ContainsAny(d.Header, "\r\n\t") {
 		return "Use a header of up to 60 characters on one line."
 	}
+	plain := templateVariable.ReplaceAllString(d.Header, "")
+	if templateEmoji.MatchString(plain) || strings.ContainsAny(plain, "*_~`") {
+		return "Meta does not allow emoji or formatting characters in the header."
+	}
 	fields, ok := templateFields(d.Header, d.Format)
 	if !ok || len(fields) > 1 || len(templateVariable.FindAllString(d.Header, -1)) > 1 {
 		return "Use at most one variable in the header."
@@ -125,6 +132,7 @@ func (d templateDraft) validateHeader() string {
 
 var (
 	templatePhone = regexp.MustCompile(`^\+?[0-9]{7,20}$`)
+	templateEmoji = regexp.MustCompile(`[\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{1F000}-\x{1FAFF}]`)
 	buttonLimits  = map[string]int{"QUICK_REPLY": 10, "URL": 2, "PHONE_NUMBER": 1, "COPY_CODE": 1}
 )
 
@@ -724,6 +732,11 @@ func (s *Server) submitTemplateDraft(w http.ResponseWriter, r *http.Request, act
 	}
 }
 
+// hasVariables checks header and body apart: each has its own limit.
+func (d templateDraft) hasVariables() bool {
+	return templateVariable.MatchString(d.Header) || templateVariable.MatchString(d.Body)
+}
+
 func (s *Server) createMetaTemplate(ctx context.Context, a templateAccount, attempt string, d templateDraft) (metaTemplate, error) {
 	if s.Local && a.Mode == "fake" {
 		m := metaTemplate{ID: "simulated-" + attempt, Category: d.Category, Status: "APPROVED"}
@@ -738,8 +751,7 @@ func (s *Server) createMetaTemplate(ctx context.Context, a templateAccount, atte
 		return out, err
 	}
 	data := map[string]any{"name": d.Name, "language": d.Language, "category": d.Category, "components": d.components()}
-	fields, _ := templateFields(d.Header+d.Body, d.Format)
-	if len(fields) > 0 {
+	if d.hasVariables() {
 		data["parameter_format"] = d.Format
 	}
 	payload, _ := json.Marshal(data)

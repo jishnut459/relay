@@ -64,7 +64,8 @@ export function WhatsAppTemplatePreview({
         )}
       </div>
       {buttons.map((button, index) => {
-        const Icon = icons[button.type];
+        // Templates from WhatsApp Manager can carry kinds Relay does not know.
+        const Icon = icons[button.type] ?? Reply;
         return (
           <p
             key={index}

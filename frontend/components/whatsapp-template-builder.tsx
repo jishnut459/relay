@@ -335,7 +335,9 @@ export function TemplateBuilder({
                   size="sm"
                   disabled={busy || !!headerField}
                   onClick={() =>
-                    edit({ header: `${definition.header}{{topic}}` })
+                    edit({
+                      header: `${definition.header}{{${definition.parameter_format === "POSITIONAL" ? "1" : "topic"}}}`,
+                    })
                   }
                 >
                   Add header variable
