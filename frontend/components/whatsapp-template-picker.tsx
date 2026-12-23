@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { InboxDialogContent } from "@/components/inbox-dialog";
+import { WhatsAppTemplatePreview } from "@/components/whatsapp-template-preview";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,34 +22,6 @@ import {
   templateValue,
   validTemplateValue,
 } from "@/lib/whatsapp-templates";
-
-export function WhatsAppTemplatePreview({
-  body,
-  footer,
-  values,
-}: {
-  body: string;
-  footer: string;
-  values: Record<string, string>;
-}) {
-  return (
-    <div
-      aria-label="Message preview"
-      className="rounded-lg bg-[#edf4ef] p-3 text-sm text-slate-900"
-    >
-      <div className="rounded-lg rounded-tl-sm bg-white p-3 shadow-xs">
-        <p className="whitespace-pre-wrap break-words">
-          {templateText(body, values) || "Your message preview"}
-        </p>
-        {footer && (
-          <p className="mt-2 whitespace-pre-wrap break-words text-xs text-muted-foreground">
-            {footer}
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
 
 export function WhatsAppTemplatePicker({
   base,

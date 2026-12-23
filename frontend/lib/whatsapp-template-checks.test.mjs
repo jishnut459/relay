@@ -25,7 +25,11 @@ const link = (url, example = "") => ({
   url,
   example,
 });
-const phone = { type: "PHONE_NUMBER", text: "Call", phone_number: "+919800000000" };
+const phone = {
+  type: "PHONE_NUMBER",
+  text: "Call",
+  phone_number: "+919800000000",
+};
 const coupon = (example) => ({ type: "COPY_CODE", example });
 const found = (change, level = "error") =>
   templateChecks({ ...base, ...change }).filter((c) => c.level === level);
@@ -39,7 +43,12 @@ test("a complete definition has no findings", () => {
       header: "News for {{city}}",
       footer: "Bye",
       examples: { ...base.examples, "header:city": "Pune" },
-      buttons: [reply("Yes"), link("https://e.test/{{1}}", "a"), phone, coupon("SAVE20")],
+      buttons: [
+        reply("Yes"),
+        link("https://e.test/{{1}}", "a"),
+        phone,
+        coupon("SAVE20"),
+      ],
     }),
     [],
   );
@@ -66,8 +75,14 @@ test("each blocking rule reports an error", () => {
     "missing header sample": { header: "For {{city}}" },
     "long footer": { footer: "x".repeat(61) },
     "footer variable": { footer: "{{a}}" },
-    "eleven buttons": marketing(...Array.from({ length: 11 }, (_, i) => reply(`${i}`))),
-    "three links": marketing(link("https://a.test"), link("https://b.test"), link("https://c.test")),
+    "eleven buttons": marketing(
+      ...Array.from({ length: 11 }, (_, i) => reply(`${i}`)),
+    ),
+    "three links": marketing(
+      link("https://a.test"),
+      link("https://b.test"),
+      link("https://c.test"),
+    ),
     "two phones": marketing(phone, phone),
     "two coupons": marketing(coupon("a"), coupon("b")),
     "coupon on utility": { buttons: [coupon("a")] },
@@ -77,7 +92,11 @@ test("each blocking rule reports an error", () => {
     "http link": marketing(link("http://e.test")),
     "variable inside link": marketing(link("https://e.test/{{1}}/x", "a")),
     "link sample": marketing(link("https://e.test/{{1}}")),
-    "bad phone": marketing({ type: "PHONE_NUMBER", text: "Call", phone_number: "abc" }),
+    "bad phone": marketing({
+      type: "PHONE_NUMBER",
+      text: "Call",
+      phone_number: "abc",
+    }),
     "long coupon": marketing(coupon("x".repeat(21))),
   };
   for (const [name, change] of Object.entries(cases))
@@ -94,7 +113,10 @@ test("promotional words warn only for Utility", () => {
       word,
     );
   }
-  assert.equal(found({ body: "Salesforce synced today.", examples: {} }, "warning").length, 0);
+  assert.equal(
+    found({ body: "Salesforce synced today.", examples: {} }, "warning").length,
+    0,
+  );
 });
 
 test("quick replies are kept together and crowded buttons are flagged", () => {
@@ -119,7 +141,12 @@ test("every starter passes the checks", () => {
       assert.equal(definition.category, "MARKETING", starter.label);
   }
   assert.deepEqual(Object.keys(groups).sort(), [
-    "Appointments", "Feedback", "Festivals", "Offers", "Orders", "Payments",
+    "Appointments",
+    "Feedback",
+    "Festivals",
+    "Offers",
+    "Orders",
+    "Payments",
   ]);
   assert.ok(Object.values(groups).every((count) => count >= 2));
   assert.equal(new Set(starters.map((s) => s.label)).size, starters.length);
