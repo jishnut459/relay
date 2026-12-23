@@ -38,6 +38,12 @@ docker compose down
 
 This stops them and keeps your data. `docker compose down -v` **deletes the local database**.
 
+## Switching branches
+All branches share one local database. Finish and merge one feature before starting
+the next. Reset with `docker compose down -v`, which **deletes the local database**,
+if you abandon a branch that added a migration, or go back to a branch that is older
+than the database.
+
 ## Troubleshooting
 - **Port is in use:** the demo stack or an earlier run is still up. Run `docker compose down`, or change the port in `.env`.
 - **Docker is not available:** start Docker and wait until `docker info` succeeds.
