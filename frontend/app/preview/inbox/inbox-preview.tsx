@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { WorkspaceSidebar } from "@/components/workspace-sidebar";
 import { Inbox } from "@/components/inbox";
+import { useDrafts } from "@/components/use-drafts";
 import { createPreviewRequest, members, user } from "./fixtures";
 
 export function InboxPreview() {
@@ -12,6 +13,7 @@ export function InboxPreview() {
   const [request] = useState(createPreviewRequest);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const draftStore = useDrafts("/workspaces/preview");
 
   useEffect(() => {
     setInitialConversation(
@@ -61,6 +63,7 @@ export function InboxPreview() {
           {initialConversation !== undefined && (
             <Inbox
               base="/workspaces/preview"
+              draftStore={draftStore}
               user={user}
               members={members}
               revision={0}

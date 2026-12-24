@@ -37,6 +37,15 @@ import { WhatsAppTemplatePicker } from "@/components/whatsapp-template-picker";
 import { useInboxScroll } from "@/components/use-inbox-scroll";
 import { replyWindow } from "@/lib/reply-window";
 import { canSend } from "@/lib/composer";
+import {
+  clearSent,
+  edit,
+  emptyDraft,
+  setMode,
+  unsentReply,
+  type Content,
+} from "@/lib/drafts";
+import type { useDrafts } from "@/components/use-drafts";
 import { Popover } from "@/components/ui/overlays";
 import { activityText, type AuditEvent } from "@/lib/activity";
 import {
@@ -83,6 +92,7 @@ export function Inbox({
   toolbarAction,
   initialConversation = "",
   firstConversationBanner,
+  draftStore,
   request: inboxRequest = api,
 }: {
   base: string;
@@ -97,6 +107,7 @@ export function Inbox({
   toolbarAction?: ReactNode;
   initialConversation?: string;
   firstConversationBanner?: ReactNode;
+  draftStore: ReturnType<typeof useDrafts>;
   request?: typeof api;
 }) {
   const [conversations, setConversations] = useState<Conversation[]>([]),
@@ -110,16 +121,14 @@ export function Inbox({
     [searchExpanded, setSearchExpanded] = useState(false),
     [loading, setLoading] = useState(true),
     [loadingMessages, setLoadingMessages] = useState(false),
-    [body, setBody] = useState(""),
-    [note, setNote] = useState(false),
     [showTemplates, setShowTemplates] = useState(false),
     [quickRepliesOpen, setQuickRepliesOpen] = useState(false),
     [detailsVisible, setDetailsVisible] = useState(true),
     [emojiOpen, setEmojiOpen] = useState(false),
-    [media, setMedia] = useState(""),
     [hasMore, setHasMore] = useState(false),
     [hasMoreConversations, setHasMoreConversations] = useState(false),
     [loadError, setLoadError] = useState(""),
+    [unavailable, setUnavailable] = useState(false),
     [audit, setAudit] = useState<AuditEvent[]>([]),
     [activity, setActivity] = useState<AuditEvent[]>([]),
     [tag, setTag] = useState("");
@@ -134,15 +143,12 @@ export function Inbox({
   const replyInput = useRef<HTMLTextAreaElement>(null);
   // Synchronous guard: `busy` only updates on the next render.
   const sending = useRef(false);
-  const modeDrafts = useRef<
-    Record<
-      string,
-      {
-        body: string;
-        media: string;
-      }
-    >
-  >({});
+  const chat = draftStore.drafts[selected] ?? emptyDraft;
+  const note = chat.mode === "note";
+  const { body, media } = chat[chat.mode];
+  // A draft write names its chat, so it stays valid after another one opens.
+  const writeDraft = (change: Partial<Content>) =>
+    draftStore.update((d) => edit(d, selected, chat.mode, change));
   const [teams, setTeams] = useState<Team[]>([]);
   useEffect(() => {
     let current = true;
@@ -217,17 +223,14 @@ export function Inbox({
     invalidateSelection();
     setMessages([]);
     setHasMore(false);
-    setBody("");
-    modeDrafts.current = {};
-    setMedia("");
     setTag("");
-    setNote(false);
     setShowTemplates(false);
     setQuickRepliesOpen(false);
     setEmojiOpen(false);
     setAudit([]);
     setActivity([]);
     setLoadError("");
+    if (selected) setUnavailable(false);
     setActiveSnapshot((c) => (c?.id === selected ? c : null));
     setLoadingMessages(!!selected);
     return invalidateSelection;
@@ -321,6 +324,7 @@ export function Inbox({
           setSelected("");
           setActiveSnapshot(null);
           setMessages([]);
+          setUnavailable(true);
         } else setLoadError((e as Error).message);
       }
     }
@@ -403,15 +407,8 @@ export function Inbox({
   function switchComposerMode(nextNote: boolean) {
     if (nextNote === note) return;
 
-    modeDrafts.current[note ? "note" : "reply"] = {
-      body,
-      media,
-    };
-    const saved = modeDrafts.current[nextNote ? "note" : "reply"];
-    setNote(nextNote);
+    draftStore.update((d) => setMode(d, selected, nextNote ? "note" : "reply"));
     setShowTemplates(false);
-    setBody(saved?.body ?? "");
-    setMedia(saved?.media ?? "");
     setEmojiOpen(false);
     setQuickRepliesOpen(false);
   }
@@ -473,6 +470,17 @@ export function Inbox({
   );
   const visibleConversations = conversations.filter((c) =>
     (c.name + c.phone).toLowerCase().includes(search.toLowerCase()),
+  );
+  const loadAlert = loadError && (
+    <p role="alert" className="p-4 text-sm text-red-700">
+      {loadError}
+      <Button
+        variant="link"
+        onClick={() => Promise.all([load(), loadMessages(), loadSelected()])}
+      >
+        Retry
+      </Button>
+    </p>
   );
   return (
     <section
@@ -577,86 +585,110 @@ export function Inbox({
             {unassigned} unassigned {unassigned === 1 ? "chat" : "chats"}
           </button>
         )}
+        {unavailable && (
+          <p role="status" className="chat-unavailable">
+            This chat is no longer available to you.
+          </p>
+        )}
+        {/* Shown only where the thread pane, with its own copy, is hidden. */}
+        <div className="list-load-error">{loadAlert}</div>
         <div className="conversation-scroll flex-1">
           {loading ? (
             <p className="p-6 text-sm text-muted-foreground">
               Loading conversations…
             </p>
           ) : (
-            visibleConversations.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => {
-                  setActiveSnapshot(c);
-                  setSelected(c.id);
-                }}
-                className={`conversation-row ${selected === c.id ? "active" : ""} ${c.unread > 0 ? "unread" : ""}`}
-                aria-pressed={selected === c.id}
-              >
-                <span className="customer-avatar">
-                  {c.name.slice(0, 2).toUpperCase()}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex justify-between items-center gap-2">
-                    <span className="conversation-name truncate">{c.name}</span>
-                    <span
-                      className="conversation-agent"
-                      title={
-                        members.find((m) => m.id === c.assigned_to)?.email ||
-                        "Unassigned"
-                      }
-                    >
-                      <span className="truncate">
-                        {members.find((m) => m.id === c.assigned_to)?.email ||
-                          "Unassigned"}
+            visibleConversations.map((c) => {
+              // The open chat shows its draft in the composer.
+              const draft =
+                selected === c.id ? "" : unsentReply(draftStore.drafts, c.id);
+              return (
+                <button
+                  key={c.id}
+                  onClick={() => {
+                    setActiveSnapshot(c);
+                    setSelected(c.id);
+                  }}
+                  className={`conversation-row ${selected === c.id ? "active" : ""} ${c.unread > 0 ? "unread" : ""}`}
+                  aria-pressed={selected === c.id}
+                >
+                  <span className="customer-avatar">
+                    {c.name.slice(0, 2).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="conversation-name truncate">
+                        {c.name}
                       </span>
-                    </span>
-                  </div>
-                  <div className="conversation-preview-row">
-                    <p className="conversation-preview truncate">
-                      {c.last_message_direction === "outbound" &&
-                        hasTicks(c.last_message_state ?? "") && (
-                          <span className="mr-1">
-                            <MessageTicks state={c.last_message_state!} />
-                          </span>
-                        )}
-                      {formatted(c.preview ?? "")}
-                    </p>
-                    {c.unread > 0 && (
                       <span
-                        className="conversation-unread"
-                        aria-label={`${c.unread} unread ${c.unread === 1 ? "message" : "messages"}`}
+                        className="conversation-agent"
+                        title={
+                          members.find((m) => m.id === c.assigned_to)?.email ||
+                          "Unassigned"
+                        }
                       >
-                        {c.unread > 99 ? "99+" : c.unread}
+                        <span className="truncate">
+                          {members.find((m) => m.id === c.assigned_to)?.email ||
+                            "Unassigned"}
+                        </span>
                       </span>
-                    )}
-                  </div>
-                  <div className="conversation-row-footer">
-                    <span className={`conversation-status ${c.status}`}>
-                      {c.status === "closed" ? "Closed" : "Open"}
-                    </span>
-                    {c.status === "open" &&
-                      c.last_message_direction === "inbound" &&
-                      c.last_message_at && (
-                        <span className="conversation-waiting">
-                          Waiting {waited(now - Date.parse(c.last_message_at))}
+                    </div>
+                    <div className="conversation-preview-row">
+                      <p className="conversation-preview truncate">
+                        {draft ? (
+                          <>
+                            <span className="conversation-draft">Draft:</span>{" "}
+                            {draft}
+                          </>
+                        ) : (
+                          <>
+                            {c.last_message_direction === "outbound" &&
+                              hasTicks(c.last_message_state ?? "") && (
+                                <span className="mr-1">
+                                  <MessageTicks state={c.last_message_state!} />
+                                </span>
+                              )}
+                            {formatted(c.preview ?? "")}
+                          </>
+                        )}
+                      </p>
+                      {c.unread > 0 && (
+                        <span
+                          className="conversation-unread"
+                          aria-label={`${c.unread} unread ${c.unread === 1 ? "message" : "messages"}`}
+                        >
+                          {c.unread > 99 ? "99+" : c.unread}
                         </span>
                       )}
-                    <time
-                      className="conversation-time"
-                      dateTime={c.last_message_at || undefined}
-                    >
-                      {c.last_message_at
-                        ? new Date(c.last_message_at).toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })
-                        : "—"}
-                    </time>
+                    </div>
+                    <div className="conversation-row-footer">
+                      <span className={`conversation-status ${c.status}`}>
+                        {c.status === "closed" ? "Closed" : "Open"}
+                      </span>
+                      {c.status === "open" &&
+                        c.last_message_direction === "inbound" &&
+                        c.last_message_at && (
+                          <span className="conversation-waiting">
+                            Waiting{" "}
+                            {waited(now - Date.parse(c.last_message_at))}
+                          </span>
+                        )}
+                      <time
+                        className="conversation-time"
+                        dateTime={c.last_message_at || undefined}
+                      >
+                        {c.last_message_at
+                          ? new Date(c.last_message_at).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })
+                          : "—"}
+                      </time>
+                    </div>
                   </div>
-                </div>
-              </button>
-            ))
+                </button>
+              );
+            })
           )}
           {!loading && !visibleConversations.length && (
             <div className="p-8 text-center text-sm text-muted-foreground">
@@ -1072,7 +1104,9 @@ export function Inbox({
               {media && (
                 <div className="mb-2 text-xs text-primary">
                   Attachment ready{" "}
-                  <button onClick={() => setMedia("")}>× Remove</button>
+                  <button onClick={() => writeDraft({ media: "" })}>
+                    × Remove
+                  </button>
                 </div>
               )}
               <form
@@ -1088,19 +1122,20 @@ export function Inbox({
                   )
                     return;
                   sending.current = true;
+                  const id = selected,
+                    mode = chat.mode,
+                    sent = chat[mode];
                   run(async () => {
                     try {
                       await inboxRequest(`${path}/messages`, "POST", {
-                        body,
-                        media_id: media,
-                        note,
+                        body: sent.body,
+                        media_id: sent.media,
+                        note: mode === "note",
                         client_key: crypto.randomUUID(),
                       });
-                      if (currentSelection(base, selected)) {
-                        setBody("");
-                        setMedia("");
+                      draftStore.update((d) => clearSent(d, id, mode, sent));
+                      if (currentSelection(base, selected))
                         timeline.jumpToLatest();
-                      }
                       await loadMessages();
                       await load();
                       await loadSelected();
@@ -1166,11 +1201,10 @@ export function Inbox({
                     }}
                     readOnly={false}
                     value={body}
-                    onChange={setBody}
+                    onChange={(body) => writeDraft({ body })}
                     onInsert={(text, attachment) => {
                       setShowTemplates(false);
-                      setBody(text);
-                      setMedia(attachment);
+                      writeDraft({ body: text, media: attachment });
                     }}
                   />
                   <div className="composer-footer flex justify-between items-center gap-3">
@@ -1220,14 +1254,19 @@ export function Inbox({
                           onChange={(e) => {
                             const f = e.target.files?.[0];
                             e.currentTarget.value = "";
+                            const id = selected,
+                              mode = chat.mode;
+                            const attach = (media: string) =>
+                              draftStore.update((d) =>
+                                edit(d, id, mode, { media }),
+                              );
                             if (f)
                               run(async () => {
                                 if (inboxRequest !== api) {
                                   const uploaded = await inboxRequest<{
                                     id: string;
                                   }>(base + "/media", "POST", f);
-                                  if (currentSelection(base, selected))
-                                    setMedia(uploaded.id);
+                                  attach(uploaded.id);
                                   return;
                                 }
                                 const res = await fetch(
@@ -1244,8 +1283,7 @@ export function Inbox({
                                 if (!res.ok)
                                   throw new Error((await res.json()).detail);
                                 const uploaded = await res.json();
-                                if (currentSelection(base, selected))
-                                  setMedia(uploaded.id);
+                                attach(uploaded.id);
                               });
                           }}
                         />
@@ -1282,11 +1320,12 @@ export function Inbox({
                                 const start =
                                   input?.selectionStart ?? body.length;
                                 const end = input?.selectionEnd ?? body.length;
-                                setBody(
-                                  body.slice(0, start) +
+                                writeDraft({
+                                  body:
+                                    body.slice(0, start) +
                                     emoji +
                                     body.slice(end),
-                                );
+                                });
                                 setEmojiOpen(false);
                                 requestAnimationFrame(() => {
                                   if (currentSelection(base, selected)) {
@@ -1335,19 +1374,7 @@ export function Inbox({
             </div>
           </>
         )}
-        {loadError && (
-          <p role="alert" className="p-4 text-sm text-red-700">
-            {loadError}
-            <Button
-              variant="link"
-              onClick={() =>
-                Promise.all([load(), loadMessages(), loadSelected()])
-              }
-            >
-              Retry
-            </Button>
-          </p>
-        )}
+        {loadAlert}
       </div>
       <aside className="contact-panel" aria-label="Customer overview">
         <div className="px-5 py-4 border-b text-xs font-semibold flex gap-2 items-center">

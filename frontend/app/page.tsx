@@ -55,6 +55,7 @@ import {
   SetupBanner,
 } from "@/components/onboarding";
 import { Inbox } from "@/components/inbox";
+import { useDrafts } from "@/components/use-drafts";
 import { AgentPerformance } from "@/components/agent-performance";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { WorkspaceSidebar } from "@/components/workspace-sidebar";
@@ -107,6 +108,8 @@ export default function Home() {
   workspaceScope.current = wid;
   const workspace = workspaces.find((w) => w.id === wid);
   const base = `/workspaces/${wid}`;
+  // Held here so drafts survive visits to other pages.
+  const draftStore = useDrafts(base);
   const run: Run = async (fn) => {
     setError("");
     setBusy(true);
@@ -554,6 +557,7 @@ export default function Home() {
                 canManageReplies={workspace.role !== "agent"}
                 role={workspace.role}
                 base={base}
+                draftStore={draftStore}
                 user={user}
                 members={members}
                 toolbarAction={

@@ -473,6 +473,20 @@
   font-size: 12px;
   color: var(--secondary-text);
 }
+.conversation-draft {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.chat-unavailable {
+  flex-shrink: 0;
+  padding: 8px 16px;
+  font-size: 12px;
+  background: var(--quiet);
+  border-top: 1px solid var(--divider);
+}
+.list-load-error {
+  display: none;
+}
 .conversation-row.unread .conversation-name {
   font-weight: 600;
 }
@@ -1368,6 +1382,9 @@
   .inbox-grid.selected > .thread-detail {
     display: flex;
     width: 100%;
+  }
+  .inbox-grid:not(.selected) .list-load-error {
+    display: block;
   }
   .thread-back {
     display: inline-flex;
