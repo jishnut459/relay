@@ -1,10 +1,10 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { Copy, ExternalLink, Phone, Reply } from "lucide-react";
 import type { HeaderFormat, TemplateButton } from "@/lib/api";
 import { headerFiles } from "@/lib/whatsapp-template-files";
 import { templateText } from "@/lib/whatsapp-templates";
+import { formatted } from "@/components/whatsapp-text";
 
 const icons = {
   QUICK_REPLY: Reply,
@@ -12,20 +12,6 @@ const icons = {
   PHONE_NUMBER: Phone,
   COPY_CODE: Copy,
 };
-
-// WhatsApp's *bold*, _italic_ and ~strikethrough~. Markers only count at word
-// edges, so variable names with underscores are left alone.
-const marked = /((?<![\w{])(?:\*[^*\n]+\*|_[^_\n]+_|~[^~\n]+~)(?![\w}]))/g;
-
-function formatted(text: string): ReactNode[] {
-  return text.split(marked).map((part, index) => {
-    if (index % 2 === 0) return part;
-    const inner = part.slice(1, -1);
-    if (part[0] === "*") return <strong key={index}>{inner}</strong>;
-    if (part[0] === "_") return <em key={index}>{inner}</em>;
-    return <s key={index}>{inner}</s>;
-  });
-}
 
 export function WhatsAppTemplatePreview({
   headerFormat,

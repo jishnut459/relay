@@ -1,5 +1,6 @@
 "use client";
 
+import { formatted } from "@/components/whatsapp-text";
 import { useEffect, useRef, useState } from "react";
 import { InboxDialogContent } from "@/components/inbox-dialog";
 import { WhatsAppTemplatePreview } from "@/components/whatsapp-template-preview";
@@ -317,7 +318,7 @@ export function WhatsAppTemplatePicker({
                     <Button
                       type="button"
                       size="sm"
-                      variant="link"
+                      variant="outline"
                       disabled={sending || uploading}
                       onClick={() =>
                         setMedia(selection.version, selection.sample_media_id!)
@@ -476,7 +477,7 @@ export function WhatsAppTemplatePicker({
                         {languageLabel(item.language)}
                       </span>
                       <span className="line-clamp-2 text-xs font-normal">
-                        {item.body}
+                        {formatted(item.body)}
                       </span>
                     </Button>
                   </li>

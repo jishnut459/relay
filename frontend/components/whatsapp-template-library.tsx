@@ -1,5 +1,6 @@
 "use client";
 
+import { formatted } from "@/components/whatsapp-text";
 import { useEffect, useState, type ReactNode } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { InboxDialogContent } from "@/components/inbox-dialog";
@@ -394,7 +395,7 @@ export function WhatsAppTemplateLibrary({
                   )}
                   {item.body && (
                     <p className="line-clamp-3 shrink-0 whitespace-pre-wrap break-words text-sm">
-                      {item.body}
+                      {formatted(item.body)}
                     </p>
                   )}
                   {note && (
@@ -404,7 +405,7 @@ export function WhatsAppTemplateLibrary({
                       {note}
                     </p>
                   )}
-                  <div className="relative z-10 mt-auto flex shrink-0 flex-wrap gap-2 empty:hidden">
+                  <div className="relative z-10 mt-auto flex shrink-0 flex-wrap gap-1.5 empty:hidden max-sm:[&>button]:px-2 sm:gap-2">
                     {actions(item)}
                   </div>
                 </Card>

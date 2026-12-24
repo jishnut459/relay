@@ -70,7 +70,7 @@ func (d *templateDraft) normalize() bool {
 	for i := range d.Buttons {
 		b := &d.Buttons[i]
 		b.Type = strings.ToUpper(strings.TrimSpace(b.Type))
-		b.Text, b.URL, b.Phone = strings.TrimSpace(b.Text), strings.TrimSpace(b.URL), strings.TrimSpace(b.Phone)
+		b.Text, b.URL, b.Phone = strings.TrimSpace(b.Text), strings.TrimSpace(b.URL), phoneSeparators.Replace(strings.TrimSpace(b.Phone))
 		if len(b.Type) > 32 || len(b.Text) > 240 || len(b.URL) > 4096 || len(b.Phone) > 32 || len(b.Example) > 1024 ||
 			strings.ContainsRune(b.Type+b.Text+b.URL+b.Phone+b.Example, 0) {
 			return false
@@ -154,8 +154,10 @@ func (d templateDraft) validateHeader() string {
 
 var (
 	templatePhone = regexp.MustCompile(`^\+?[0-9]{7,20}$`)
-	templateEmoji = regexp.MustCompile(`[\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{1F000}-\x{1FAFF}]`)
-	buttonLimits  = map[string]int{"QUICK_REPLY": 10, "URL": 2, "PHONE_NUMBER": 1, "COPY_CODE": 1}
+	// People write numbers with these; Meta wants digits only.
+	phoneSeparators = strings.NewReplacer(" ", "", "-", "", "(", "", ")", "", ".", "")
+	templateEmoji   = regexp.MustCompile(`[\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{1F000}-\x{1FAFF}]`)
+	buttonLimits    = map[string]int{"QUICK_REPLY": 10, "URL": 2, "PHONE_NUMBER": 1, "COPY_CODE": 1}
 )
 
 // dynamicLink reports a link whose last part is filled in at send time.

@@ -514,8 +514,9 @@ test("an image header template is uploaded, approved and sent with a file", asyn
   await page.getByRole("button", { name: "New template" }).click();
   await page.getByRole("button", { name: /^Start blank/ }).click();
   const editor = page.getByRole("dialog", { name: /WhatsApp template/ });
-  await editor.getByLabel("Template name").fill("menu_card");
-  await editor.getByLabel("Message body").fill("Our menu is attached.");
+  await editor.getByLabel("Template name").fill("Menu Card");
+  await expect(editor.getByLabel("Template name")).toHaveValue("menu_card");
+  await editor.getByLabel("Message body").fill("Our *menu* is attached.");
   await editor.getByLabel("Header type").click();
   await page.getByRole("option", { name: "Image" }).click();
   const submit = editor.getByRole("button", {
@@ -594,6 +595,8 @@ test("an image header template is uploaded, approved and sent with a file", asyn
     .filter({ hasText: "Our menu is attached." });
   await expect(message.getByText("read", { exact: true })).toBeVisible();
   await expect(message.getByRole("link", { name: "Attachment" })).toBeVisible();
+  await expect(message.getByRole("img", { name: "Attachment" })).toBeVisible();
+  await expect(message.locator("strong")).toHaveText("menu");
 
   // The approved template is copied, then deleted.
   await page.getByRole("button", { name: "Automations", exact: true }).click();
@@ -602,9 +605,10 @@ test("an image header template is uploaded, approved and sent with a file", asyn
   await card.getByRole("button", { name: "Duplicate" }).click();
   await expect(editor.getByLabel("Template name")).toHaveValue("menu_card_v2");
   await expect(editor.getByLabel("Message body")).toHaveValue(
-    "Our menu is attached.",
+    "Our *menu* is attached.",
   );
   await editor.getByRole("button", { name: "Back" }).click();
+  await expect(card.locator("strong")).toHaveText("menu");
   await card.getByRole("button", { name: "Delete" }).click();
   const confirm = page.getByRole("dialog", { name: "Delete template?" });
   await expect(confirm).toContainText("menu_card");

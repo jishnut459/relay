@@ -5315,6 +5315,12 @@
             ],
             "format": "uuid"
           },
+          "media_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "media_state": {
             "enum": [
               "",
