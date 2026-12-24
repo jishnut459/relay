@@ -484,6 +484,10 @@
   background: var(--quiet);
   border-top: 1px solid var(--divider);
 }
+.chat-unavailable:empty {
+  padding: 0;
+  border: 0;
+}
 .list-load-error {
   display: none;
 }

@@ -141,8 +141,6 @@ export function Inbox({
   );
   const searchInput = useRef<HTMLInputElement>(null);
   const replyInput = useRef<HTMLTextAreaElement>(null);
-  // Synchronous guard: `busy` only updates on the next render.
-  const sending = useRef(false);
   const chat = draftStore.drafts[selected] ?? emptyDraft;
   const note = chat.mode === "note";
   const { body, media } = chat[chat.mode];
@@ -585,11 +583,10 @@ export function Inbox({
             {unassigned} unassigned {unassigned === 1 ? "chat" : "chats"}
           </button>
         )}
-        {unavailable && (
-          <p role="status" className="chat-unavailable">
-            This chat is no longer available to you.
-          </p>
-        )}
+        {/* Stays mounted: a status added together with its text can go unread. */}
+        <p role="status" className="chat-unavailable">
+          {unavailable && "This chat is no longer available to you."}
+        </p>
         {/* Shown only where the thread pane, with its own copy, is hidden. */}
         <div className="list-load-error">{loadAlert}</div>
         <div className="conversation-scroll flex-1">
@@ -1113,7 +1110,6 @@ export function Inbox({
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (
-                    sending.current ||
                     !canSend({
                       ...draftState,
                       windowOpen: replyWindow(active?.last_inbound, Date.now())
@@ -1121,10 +1117,11 @@ export function Inbox({
                     })
                   )
                     return;
-                  sending.current = true;
                   const id = selected,
                     mode = chat.mode,
                     sent = chat[mode];
+                  // Held with the drafts, so it outlives a visit to another page.
+                  if (!draftStore.startSend(id, mode)) return;
                   run(async () => {
                     try {
                       await inboxRequest(`${path}/messages`, "POST", {
@@ -1140,7 +1137,7 @@ export function Inbox({
                       await load();
                       await loadSelected();
                     } finally {
-                      sending.current = false;
+                      draftStore.finishSend(id, mode);
                     }
                   });
                 }}
@@ -1345,7 +1342,10 @@ export function Inbox({
                     <Button
                       type="submit"
                       aria-label={note ? "Add note" : "Send reply"}
-                      disabled={!canSend(draftState)}
+                      disabled={
+                        !canSend(draftState) ||
+                        draftStore.isSending(selected, chat.mode)
+                      }
                       size="sm"
                     >
                       <Send size={13} />

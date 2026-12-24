@@ -309,9 +309,9 @@ test("expired replies guide template use and mobile actions remain accessible", 
   await expect(
     page.getByRole("button", { name: "Send reply", exact: true }),
   ).toBeDisabled();
-  await expect(page.getByRole("status")).toContainText(
-    "reply window has expired",
-  );
+  await expect(
+    page.getByRole("status").filter({ hasText: "reply window has expired" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Choose a template" }).click();
   const picker = page.getByRole("dialog", { name: "Choose a template" });
   await picker.getByRole("button", { name: /order_update.*en_US/ }).click();
