@@ -57,7 +57,7 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   await page.goto("/");
   await openLibrary();
   await page.getByRole("button", { name: "New template" }).click();
-  await page.getByRole("button", { name: /^Start blank/ }).click();
+  await page.getByRole("button", { name: /^Start from blank/ }).click();
   const editor = page.getByRole("dialog", { name: /WhatsApp template/ });
   await editor.getByLabel("Template name").fill("unfinished_delivery_draft");
   await editor.getByRole("button", { name: "Save draft" }).click();
@@ -76,7 +76,20 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
 
   // A promotion is built with buttons, checked, then abandoned on purpose.
   await page.getByRole("button", { name: "New template" }).click();
-  await page.getByRole("button", { name: /^Weekend offer/ }).click();
+  const offer = page.getByRole("listitem").filter({ hasText: "Weekend offer" });
+  // The starting point already looks like the message the customer gets.
+  await expect(
+    offer.getByLabel("Message preview").locator("mark").first(),
+  ).toHaveText("Sam Rivera");
+  await offer.getByRole("button", { name: "Weekend offer" }).click();
+  const phone = page.getByRole("dialog", { name: "Weekend offer" });
+  await expect(phone.getByLabel("Message preview")).toContainText("Sam Rivera");
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: "Weekend offer" })
+    .getByRole("button", { name: "Use this" })
+    .click();
   const submit = editor.getByRole("button", {
     name: "Submit for simulated review",
   });
@@ -100,7 +113,11 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   await page.getByRole("button", { name: "Discard" }).click();
 
   await page.getByRole("button", { name: "New template" }).click();
-  await page.getByRole("button", { name: /^Appointment reminder/ }).click();
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: "Appointment reminder" })
+    .getByRole("button", { name: "Use this" })
+    .click();
   await editor
     .getByLabel("Template name")
     .fill("simulate_rejection_appointment");
@@ -146,6 +163,10 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
     .getByRole("listitem")
     .filter({ hasText: "confirmed_appointment_prompt" });
   await expect(approved.getByText("Approved", { exact: true })).toBeVisible();
+  const bubble = approved.getByLabel("Message preview");
+  await expect(bubble).toContainText("Relay clinic");
+  await expect(bubble).toContainText("Directions");
+  await expect(bubble.locator("mark").first()).toHaveText("Sam Rivera");
 
   await api(page.request, `${base}/invitations`, "POST", {
     email: agentEmail,
@@ -314,7 +335,9 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   }
 });
 
-test("template cards stay the same size and open in full", async ({ page }) => {
+test("template cards show the whole message and open in full", async ({
+  page,
+}) => {
   const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
   async function api(path: string, method: string, data: unknown) {
     const response = await page.request.fetch(`/api/v1${path}`, {
@@ -381,10 +404,21 @@ test("template cards stay the same size and open in full", async ({ page }) => {
     await page.goto("/");
     await openLibrary();
     await expect(cards.filter({ hasText: "Untitled draft" })).toHaveCount(1);
-    const heights = await cards.evaluateAll((els) =>
-      els.map((el) => Math.round(el.getBoundingClientRect().height)),
+    // Only the very long message is cut short.
+    await expect(
+      cards.filter({ hasText: long }).getByText("See full message"),
+    ).toBeVisible();
+    await expect(cards.getByText("See full message")).toHaveCount(1);
+    // Cards in one row line up.
+    const boxes = await cards.evaluateAll((els) =>
+      els.map((el) => {
+        const { top, height } = el.getBoundingClientRect();
+        return [Math.round(top), Math.round(height)];
+      }),
     );
-    expect(new Set(heights).size).toBe(1);
+    expect(new Set(boxes.map(String)).size).toBe(
+      new Set(boxes.map(([top]) => top)).size,
+    );
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -512,7 +546,7 @@ test("an image header template is uploaded, approved and sent with a file", asyn
   await page.getByRole("button", { name: "Automations", exact: true }).click();
   await page.getByRole("tab", { name: "Templates" }).click();
   await page.getByRole("button", { name: "New template" }).click();
-  await page.getByRole("button", { name: /^Start blank/ }).click();
+  await page.getByRole("button", { name: /^Start from blank/ }).click();
   const editor = page.getByRole("dialog", { name: /WhatsApp template/ });
   await editor.getByLabel("Template name").fill("Menu Card");
   await expect(editor.getByLabel("Template name")).toHaveValue("menu_card");
@@ -533,6 +567,10 @@ test("an image header template is uploaded, approved and sent with a file", asyn
       .filter({ hasText: "menu_card" })
       .getByText("Approved", { exact: true }),
   ).toBeVisible();
+  // A picture and a short message fit on the card in full.
+  const menu = page.getByRole("listitem").filter({ hasText: "menu_card" });
+  await expect(menu.getByRole("img", { name: "Header image" })).toBeVisible();
+  await expect(menu.getByText("See full message")).toHaveCount(0);
 
   const connection = await api(`${base}/connection`);
   const data = JSON.stringify({
