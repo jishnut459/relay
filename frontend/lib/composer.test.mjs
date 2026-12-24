@@ -18,6 +18,11 @@ test("Enter sends; Shift+Enter, IME composition and other keys do not", () => {
   assert.equal(isSendKey(key({ key: "a" })), false);
 });
 
+test("Return on a touch keyboard does not send", () => {
+  assert.equal(isSendKey(key({ touch: true })), false);
+  assert.equal(isSendKey(key({ touch: false })), true);
+});
+
 const ready = {
   busy: false,
   note: false,

@@ -21,6 +21,7 @@ import {
   type QuickReply,
 } from "@/lib/quick-replies";
 import { isSendKey } from "@/lib/composer";
+import { useTouchKeyboard } from "@/components/use-screen";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import {
@@ -58,6 +59,7 @@ export function QuickReplyInput({
   onLibraryOpenChange: (value: boolean) => void;
   variables: Record<string, string>;
 }) {
+  const touch = useTouchKeyboard();
   const library = useQuickReplyLibrary({
     base,
     request,
@@ -217,6 +219,7 @@ export function QuickReplyInput({
           }
           value={value}
           maxLength={4096}
+          enterKeyHint={touch ? "enter" : undefined}
           onChange={(e) => {
             onChange(e.target.value);
             updateRange(e.target.value, e.target.selectionStart);
@@ -237,7 +240,7 @@ export function QuickReplyInput({
                 return;
               }
               if (!suggestions.length || loading) {
-                if (e.key === "Enter") e.preventDefault();
+                if (e.key === "Enter" && !touch) e.preventDefault();
                 return;
               }
               e.preventDefault();
@@ -254,6 +257,7 @@ export function QuickReplyInput({
                 shiftKey: e.shiftKey,
                 isComposing: e.nativeEvent.isComposing,
                 keyCode: e.keyCode,
+                touch,
               })
             ) {
               e.preventDefault();
