@@ -70,7 +70,7 @@ func (d *templateDraft) normalize() bool {
 	for i := range d.Buttons {
 		b := &d.Buttons[i]
 		b.Type = strings.ToUpper(strings.TrimSpace(b.Type))
-		b.Text, b.URL, b.Phone = strings.TrimSpace(b.Text), strings.TrimSpace(b.URL), strings.TrimSpace(b.Phone)
+		b.Text, b.URL, b.Phone = strings.TrimSpace(b.Text), strings.TrimSpace(b.URL), phoneSeparators.Replace(strings.TrimSpace(b.Phone))
 		if len(b.Type) > 32 || len(b.Text) > 240 || len(b.URL) > 4096 || len(b.Phone) > 32 || len(b.Example) > 1024 ||
 			strings.ContainsRune(b.Type+b.Text+b.URL+b.Phone+b.Example, 0) {
 			return false
@@ -154,8 +154,10 @@ func (d templateDraft) validateHeader() string {
 
 var (
 	templatePhone = regexp.MustCompile(`^\+?[0-9]{7,20}$`)
-	templateEmoji = regexp.MustCompile(`[\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{1F000}-\x{1FAFF}]`)
-	buttonLimits  = map[string]int{"QUICK_REPLY": 10, "URL": 2, "PHONE_NUMBER": 1, "COPY_CODE": 1}
+	// People write numbers with these; Meta wants digits only.
+	phoneSeparators = strings.NewReplacer(" ", "", "-", "", "(", "", ")", "", ".", "")
+	templateEmoji   = regexp.MustCompile(`[\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{1F000}-\x{1FAFF}]`)
+	buttonLimits    = map[string]int{"QUICK_REPLY": 10, "URL": 2, "PHONE_NUMBER": 1, "COPY_CODE": 1}
 )
 
 // dynamicLink reports a link whose last part is filled in at send time.
@@ -475,6 +477,7 @@ type templateLibraryEntry struct {
 	Notice      string            `json:"notice,omitempty"`
 	Editable    bool              `json:"editable"`
 	CanRetry    bool              `json:"can_retry"`
+	Deletable   bool              `json:"deletable"`
 }
 
 type templateLibrary struct {
@@ -497,7 +500,8 @@ func rejectionReason(value string) string {
 func (m metaTemplate) libraryEntry(a templateAccount) templateLibraryEntry {
 	t, reason := m.definition(a)
 	return templateLibraryEntry{Template: t, ID: m.ID, Status: m.Status, Rejection: rejectionReason(m.Rejection),
-		Unsupported: reason, Examples: draftFromMeta(m, t).Examples}
+		Unsupported: reason, Examples: draftFromMeta(m, t).Examples,
+		Deletable: templateDeletable(m.Status) && !builtinTemplate(a, m.ID)}
 }
 
 func latestProviderTemplate(catalog []metaTemplate, a templateAccount, x templateAttempt) (match *metaTemplate, occupied bool) {
@@ -577,7 +581,7 @@ func (s *Server) templateLibrary(w http.ResponseWriter, r *http.Request, actor a
 				Footer: d.Draft.Footer, Buttons: d.Draft.Buttons, Parameters: fields, Category: d.Draft.Category,
 				Format: d.Draft.Format, Simulated: a.Mode == "fake",
 				HeaderFormat: d.Draft.HeaderFormat, SampleMedia: d.Draft.HeaderMedia},
-			ID: d.ID, DraftID: d.ID, Revision: d.Revision, Status: "DRAFT", Editable: !x.active(), Examples: d.Draft.Examples,
+			ID: d.ID, DraftID: d.ID, Revision: d.Revision, Status: "DRAFT", Editable: !x.active(), Examples: d.Draft.Examples, Deletable: true,
 		}
 		if x.State == "failed" && d.Draft.Name == x.Definition.Name && d.Draft.Language == x.Definition.Language {
 			item.Notice = x.Failure
@@ -588,6 +592,7 @@ func (s *Server) templateLibrary(w http.ResponseWriter, r *http.Request, actor a
 			if x.State == "submitted" {
 				item.Status = x.Status
 			}
+			item.Deletable = templateDeletable(item.Status)
 			if x.Category != "" {
 				item.Category = x.Category
 			}
@@ -612,6 +617,7 @@ func (s *Server) templateLibrary(w http.ResponseWriter, r *http.Request, actor a
 						}
 					}
 					item = match.libraryEntry(a)
+					item.Deletable = templateDeletable(match.Status) || templateDeleted(match.Status)
 					item.SampleMedia = x.Definition.HeaderMedia
 					item.ID, item.DraftID, item.Revision = d.ID, d.ID, d.Revision
 					// Retain reviewer examples from the submitted draft when Meta
@@ -622,6 +628,8 @@ func (s *Server) templateLibrary(w http.ResponseWriter, r *http.Request, actor a
 					linked[match.ID] = true
 				case x.State == "submitted":
 					item.Notice = "This submitted template is currently missing from Meta’s catalog."
+					// Nothing is left at Meta, whatever its last status was.
+					item.Deletable = true
 				case occupied:
 					item.Notice = "Meta has a different template with this name and language. Review it in WhatsApp Manager."
 				case time.Now().After(x.RetryAfter):

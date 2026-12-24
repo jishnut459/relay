@@ -1,5 +1,6 @@
 "use client";
 
+import { formatted } from "@/components/whatsapp-text";
 import { useEffect, useState, type ReactNode } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { InboxDialogContent } from "@/components/inbox-dialog";
@@ -15,7 +16,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   Dialog,
+  DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -35,6 +38,7 @@ type LibraryEntry = Template & {
   notice?: string;
   editable: boolean;
   can_retry: boolean;
+  deletable?: boolean;
 };
 type Library = {
   entries: LibraryEntry[];
@@ -86,6 +90,9 @@ export function WhatsAppTemplateLibrary({
   const [retrying, setRetrying] = useState("");
   const [choosing, setChoosing] = useState(false);
   const [viewing, setViewing] = useState("");
+  const [doomed, setDoomed] = useState<LibraryEntry | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   function refresh() {
     setLoading(true);
@@ -131,25 +138,45 @@ export function WhatsAppTemplateLibrary({
     ]),
   ].filter(Boolean);
 
-  function openDraft(entry: LibraryEntry) {
-    if (entry.editable && entry.draft_id && entry.revision) {
-      setDraft({
-        id: entry.draft_id,
-        revision: entry.revision,
-        definition: entryDefinition(entry),
-      });
-    } else {
-      const definition = entryDefinition(entry);
-      let suffix = 2;
-      let name: string;
-      do {
-        name = `${entry.name.slice(0, 490)}_v${suffix++}`;
-      } while (
-        entries.some(
-          (item) => item.name === name && item.language === entry.language,
-        )
+  function duplicate(entry: LibraryEntry) {
+    let suffix = 2;
+    let name: string;
+    do {
+      name = `${entry.name.slice(0, 490)}_v${suffix++}`;
+    } while (
+      entries.some(
+        (item) => item.name === name && item.language === entry.language,
+      )
+    );
+    setDraft(startDraft({ ...entryDefinition(entry), name }));
+  }
+
+  function editDraft(entry: LibraryEntry) {
+    setDraft({
+      id: entry.draft_id!,
+      revision: entry.revision!,
+      definition: entryDefinition(entry),
+    });
+  }
+
+  async function remove(entry: LibraryEntry) {
+    setDeleting(true);
+    setDeleteError("");
+    setNotice("");
+    try {
+      await api(
+        `${base}/template-library/${encodeURIComponent(entry.id)}`,
+        "DELETE",
       );
-      setDraft(startDraft({ ...definition, name }));
+      setDoomed(null);
+      setNotice("Template deleted.");
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : "Could not delete the template.",
+      );
+    } finally {
+      setDeleting(false);
+      refresh();
     }
   }
 
@@ -193,20 +220,32 @@ export function WhatsAppTemplateLibrary({
 
   // Shared by the card and the detail dialog; an action closes the dialog first.
   function actions(item: LibraryEntry) {
-    const open = () => {
+    const act = (run: (entry: LibraryEntry) => void) => () => {
       setViewing("");
-      openDraft(item);
+      run(item);
     };
     return (
       <>
-        {item.editable && (
-          <Button variant="outline" size="sm" onClick={open}>
+        {item.editable && item.draft_id && (
+          <Button variant="outline" size="sm" onClick={act(editDraft)}>
             Edit draft
           </Button>
         )}
-        {item.status === "REJECTED" && !item.unsupported && (
-          <Button variant="outline" size="sm" onClick={open}>
-            Duplicate as draft
+        {!item.unsupported && item.name && (
+          <Button variant="outline" size="sm" onClick={act(duplicate)}>
+            Duplicate
+          </Button>
+        )}
+        {item.deletable && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={act((entry) => {
+              setDeleteError("");
+              setDoomed(entry);
+            })}
+          >
+            Delete
           </Button>
         )}
         {item.can_retry && (
@@ -356,7 +395,7 @@ export function WhatsAppTemplateLibrary({
                   )}
                   {item.body && (
                     <p className="line-clamp-3 shrink-0 whitespace-pre-wrap break-words text-sm">
-                      {item.body}
+                      {formatted(item.body)}
                     </p>
                   )}
                   {note && (
@@ -366,7 +405,7 @@ export function WhatsAppTemplateLibrary({
                       {note}
                     </p>
                   )}
-                  <div className="relative z-10 mt-auto flex shrink-0 flex-wrap gap-2 empty:hidden">
+                  <div className="relative z-10 mt-auto flex shrink-0 flex-wrap gap-1.5 empty:hidden max-sm:[&>button]:px-2 sm:gap-2">
                     {actions(item)}
                   </div>
                 </Card>
@@ -415,6 +454,48 @@ export function WhatsAppTemplateLibrary({
                 {actions(viewed)}
               </div>
             </InboxDialogContent>
+          </Dialog>
+        )}
+        {doomed && (
+          <Dialog
+            open
+            onOpenChange={(open) => !open && !deleting && setDoomed(null)}
+          >
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Delete template?</DialogTitle>
+                <DialogDescription className="break-all">
+                  {doomed.name || "Untitled draft"}
+                  {doomed.language && `, ${languageLabel(doomed.language)}`}
+                </DialogDescription>
+              </DialogHeader>
+              <p className="text-sm">
+                {doomed.status === "DRAFT"
+                  ? "This draft was never submitted and is removed from Relay."
+                  : "Only this language is deleted. Meta does not let an approved name be used again for 30 days."}
+              </p>
+              {deleteError && (
+                <p role="alert" className="text-sm text-red-700">
+                  {deleteError}
+                </p>
+              )}
+              <DialogFooter>
+                <Button
+                  variant="outline"
+                  disabled={deleting}
+                  onClick={() => setDoomed(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="destructive"
+                  disabled={deleting}
+                  onClick={() => void remove(doomed)}
+                >
+                  Delete template
+                </Button>
+              </DialogFooter>
+            </DialogContent>
           </Dialog>
         )}
         {draft && (

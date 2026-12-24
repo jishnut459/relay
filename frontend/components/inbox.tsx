@@ -1,4 +1,5 @@
 "use client";
+import { formatted } from "@/components/whatsapp-text";
 import {
   useCallback,
   useEffect,
@@ -619,7 +620,7 @@ export function Inbox({
                             <MessageTicks state={c.last_message_state!} />
                           </span>
                         )}
-                      {c.preview}
+                      {formatted(c.preview ?? "")}
                     </p>
                     {c.unread > 0 && (
                       <span
@@ -887,7 +888,7 @@ export function Inbox({
                                 "Team reply"
                               )}
                             </p>
-                            {m.body}
+                            {formatted(m.body)}
                             {m.media_state === "pending" && (
                               <p
                                 className="text-xs text-muted-foreground mt-2"
@@ -927,8 +928,19 @@ export function Inbox({
                                 target="_blank"
                                 rel="noreferrer"
                               >
-                                <Paperclip size={13} />
-                                Attachment
+                                {m.media_type?.startsWith("image/") ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src={`/api/v1${base}/media/${m.media_id}`}
+                                    alt="Attachment"
+                                    className="max-h-64 w-full rounded-md object-cover"
+                                  />
+                                ) : (
+                                  <>
+                                    <Paperclip size={13} />
+                                    Attachment
+                                  </>
+                                )}
                               </a>
                             )}
                             <div className="message-meta flex items-center gap-1 text-muted-foreground">

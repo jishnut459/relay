@@ -23,6 +23,12 @@ A submission intent is stored before the external POST. An interrupted attempt i
 
 No new environment variables are required. The connected token needs `whatsapp_business_management` for the catalog and template submission, and `whatsapp_business_messaging` for sends. [Meta Message Templates API](https://developers.facebook.com/documentation/business-messaging/whatsapp/reference/whatsapp-business-account/message-template-api)
 
+## Duplicate and delete
+
+**Duplicate** opens a copy of any supported template as a new, unsaved draft. A template made outside Relay with a media header needs a file again.
+
+**Delete** (`DELETE …/template-library/{entry}`) removes one language only: Meta is called with both `hsm_id` and `name`, because a name alone deletes every language. Meta blocks an approved name for 30 days. A draft that was never submitted is removed locally. If Meta cannot confirm the deletion, the template stays listed and the delete can be retried. Disabled templates and the simulator's built-in templates cannot be deleted. No migration.
+
 ## Migration and rollback
 
 Migration `000125_media_video` raises the stored-file limit for MP4 only. Rollback keeps stored videos and restores the 5 MiB limit for new files. The Caddy request limit is 17 MB; recreate the proxy when deploying.

@@ -2557,6 +2557,84 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace}/template-library/{entry}": {
+      "delete": {
+        "operationId": "deleteTemplate",
+        "summary": "Delete a WhatsApp template (owner/admin)",
+        "description": "Deletes one library entry: a draft, or one language of a Meta template, by template ID. A never-submitted draft is removed without contacting Meta. 204 also covers a template that is already gone. 409 covers built-in practice templates, statuses Meta will not delete, unconfirmed submissions and a different connected account. A failure keeps the entry listed.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "entry",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must exactly match APP_ORIGIN"
+          },
+          {
+            "name": "X-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace}/template-drafts": {
       "post": {
         "operationId": "createTemplateDraft",
@@ -5237,6 +5315,12 @@
             ],
             "format": "uuid"
           },
+          "media_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "media_state": {
             "enum": [
               "",
@@ -5818,6 +5902,9 @@
             "type": "boolean"
           },
           "can_retry": {
+            "type": "boolean"
+          },
+          "deletable": {
             "type": "boolean"
           },
           "header_format": {

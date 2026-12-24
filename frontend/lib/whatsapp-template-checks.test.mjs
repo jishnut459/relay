@@ -5,6 +5,8 @@ import {
   desktopHidden,
   orderButtons,
   templateChecks,
+  phoneNumber,
+  templateName,
 } from "./whatsapp-template-checks.ts";
 import { starters } from "./whatsapp-template-starters.ts";
 
@@ -220,4 +222,27 @@ test("a wrong or oversized header file is refused before upload", () => {
     /up to 16 MB/,
   );
   assert.match(headerFileProblem("VIDEO", file("video/quicktime", 10)), /MP4/);
+});
+
+test("a phone number may be written with spaces and punctuation", () => {
+  assert.equal(phoneNumber("+91 (980) 000-1234"), "+919800001234");
+  const messages = templateChecks({
+    name: "call_us",
+    language: "en_US",
+    category: "UTILITY",
+    header: "",
+    body: "Call us.",
+    footer: "",
+    buttons: [
+      { type: "PHONE_NUMBER", text: "Call", phone_number: "+91 98000 01234" },
+    ],
+    parameter_format: "NAMED",
+    examples: {},
+  }).map((check) => check.message);
+  assert.deepEqual(messages, []);
+});
+
+test("a typed template name becomes a valid one", () => {
+  assert.equal(templateName("Order Ready-Test!"), "order_ready_test");
+  assert.equal(templateName("order_"), "order_");
 });

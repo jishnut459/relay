@@ -24,7 +24,11 @@ import {
   type HeaderFormat,
 } from "@/lib/api";
 import { headerFileProblem, headerFiles } from "@/lib/whatsapp-template-files";
-import { orderButtons, templateChecks } from "@/lib/whatsapp-template-checks";
+import {
+  orderButtons,
+  templateChecks,
+  templateName,
+} from "@/lib/whatsapp-template-checks";
 import {
   languageLabel,
   languages,
@@ -279,7 +283,9 @@ export function TemplateBuilder({
                       value={definition.name}
                       maxLength={512}
                       disabled={busy}
-                      onChange={(e) => edit({ name: e.target.value })}
+                      onChange={(e) =>
+                        edit({ name: templateName(e.target.value) })
+                      }
                     />
                     <span className="block text-xs font-normal text-muted-foreground">
                       Lowercase letters, digits and underscores.

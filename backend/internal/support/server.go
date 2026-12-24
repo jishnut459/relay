@@ -119,6 +119,7 @@ func (s *Server) Register(m *http.ServeMux) {
 	s.route(m, "POST /api/v1/workspaces/{workspace}/template-drafts", true, s.saveTemplateDraft)
 	s.route(m, "PUT /api/v1/workspaces/{workspace}/template-drafts/{draft}", true, s.saveTemplateDraft)
 	s.route(m, "POST /api/v1/workspaces/{workspace}/template-drafts/{draft}/submit", true, s.submitTemplateDraft)
+	s.route(m, "DELETE /api/v1/workspaces/{workspace}/template-library/{entry}", true, s.deleteTemplate)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/quick-replies", false, s.quickReplies)
 	s.route(m, "POST /api/v1/workspaces/{workspace}/quick-replies", true, s.saveQuickReply)
 	s.route(m, "PUT /api/v1/workspaces/{workspace}/quick-replies/{reply}", true, s.saveQuickReply)

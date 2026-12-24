@@ -125,7 +125,7 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   await expect(
     rejected.getByText("Simulated rejection for review practice."),
   ).toBeVisible();
-  await rejected.getByRole("button", { name: "Duplicate as draft" }).click();
+  await rejected.getByRole("button", { name: "Duplicate" }).click();
   await expect(editor.getByLabel("Template name")).toHaveValue(
     "simulate_rejection_appointment_v2",
   );
@@ -514,8 +514,9 @@ test("an image header template is uploaded, approved and sent with a file", asyn
   await page.getByRole("button", { name: "New template" }).click();
   await page.getByRole("button", { name: /^Start blank/ }).click();
   const editor = page.getByRole("dialog", { name: /WhatsApp template/ });
-  await editor.getByLabel("Template name").fill("menu_card");
-  await editor.getByLabel("Message body").fill("Our menu is attached.");
+  await editor.getByLabel("Template name").fill("Menu Card");
+  await expect(editor.getByLabel("Template name")).toHaveValue("menu_card");
+  await editor.getByLabel("Message body").fill("Our *menu* is attached.");
   await editor.getByLabel("Header type").click();
   await page.getByRole("option", { name: "Image" }).click();
   const submit = editor.getByRole("button", {
@@ -594,4 +595,34 @@ test("an image header template is uploaded, approved and sent with a file", asyn
     .filter({ hasText: "Our menu is attached." });
   await expect(message.getByText("read", { exact: true })).toBeVisible();
   await expect(message.getByRole("link", { name: "Attachment" })).toBeVisible();
+  await expect(message.getByRole("img", { name: "Attachment" })).toBeVisible();
+  await expect(message.locator("strong")).toHaveText("menu");
+
+  // The approved template is copied, then deleted.
+  await page.getByRole("button", { name: "Automations", exact: true }).click();
+  await page.getByRole("tab", { name: "Templates" }).click();
+  const card = page.getByRole("listitem").filter({ hasText: "menu_card" });
+  await card.getByRole("button", { name: "Duplicate" }).click();
+  await expect(editor.getByLabel("Template name")).toHaveValue("menu_card_v2");
+  await expect(editor.getByLabel("Message body")).toHaveValue(
+    "Our *menu* is attached.",
+  );
+  await editor.getByRole("button", { name: "Back" }).click();
+  await expect(card.locator("strong")).toHaveText("menu");
+  await card.getByRole("button", { name: "Delete" }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete template?" });
+  await expect(confirm).toContainText("menu_card");
+  await expect(confirm).toContainText("English (US)");
+  await expect(confirm).toContainText("30 days");
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(card).toHaveCount(1);
+  await card.getByRole("button", { name: "Delete" }).click();
+  await confirm.getByRole("button", { name: "Delete template" }).click();
+  await expect(page.getByText("Template deleted.")).toBeVisible();
+  await expect(card).toHaveCount(0);
+  const builtin = page.getByRole("listitem").filter({ hasText: "hello_world" });
+  await expect(
+    builtin.getByRole("button", { name: "Duplicate" }),
+  ).toBeVisible();
+  await expect(builtin.getByRole("button", { name: "Delete" })).toHaveCount(0);
 });

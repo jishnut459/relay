@@ -20,6 +20,16 @@ const count = (text: string) => [...text].length;
 export const isDynamicLink = (button: TemplateButton) =>
   button.type === "URL" && !!button.url?.includes("{{");
 
+/** People write numbers with spaces and brackets; Meta wants digits only. */
+export const phoneNumber = (value = "") => value.replace(/[\s().-]/g, "");
+
+/** Turns what was typed into a name Meta accepts. */
+export const templateName = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_")
+    .replace(/[^a-z0-9_]/g, "");
+
 /** The same rules the server applies, so problems show before Submit. */
 export function templateChecks(d: Definition): Check[] {
   const errors: string[] = [];
@@ -129,7 +139,7 @@ export function templateChecks(d: Definition): Check[] {
     }
     if (button.type === "PHONE_NUMBER")
       need(
-        /^\+?[0-9]{7,20}$/.test(button.phone_number?.trim() ?? ""),
+        /^\+?[0-9]{7,20}$/.test(phoneNumber(button.phone_number)),
         "Enter a phone number with its country code.",
       );
     if (button.type === "COPY_CODE") {
