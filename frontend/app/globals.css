@@ -68,14 +68,18 @@
     letter-spacing: -0.025em;
   }
 }
+/*
+ * The shell and inbox follow data-screen, set by useScreen(). Width alone cannot
+ * tell a phone held sideways from a tablet. Other pages use media queries.
+ */
 .workspace-shell {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-columns: 88px minmax(0, 1fr);
   grid-template-rows: 64px minmax(0, 1fr);
   min-height: 100dvh;
 }
-.workspace-shell.sidebar-expanded {
-  grid-template-columns: 248px minmax(0, 1fr);
+.workspace-shell[data-screen="tablet"] {
+  grid-template-columns: 64px minmax(0, 1fr);
 }
 .sidebar-backdrop {
   display: none;
@@ -176,20 +180,16 @@
   width: 20px;
   height: 20px;
 }
-/* Desktop: one labelled rail, no expand or collapse. Phones keep the drawer. */
-@media (min-width: 721px) {
-  .workspace-shell,
-  .workspace-shell.sidebar-expanded {
-    grid-template-columns: 88px minmax(0, 1fr);
-  }
-  .workspace-shell .sidebar {
+/* Tablet and wider: one rail, no expand or collapse. Phones keep the drawer. */
+.workspace-shell:not([data-screen="phone"]) {
+  .sidebar {
     padding: 12px 6px;
   }
-  .workspace-shell .sidebar-heading,
-  .workspace-shell .sidebar .nav-item.active::after {
+  .sidebar-heading,
+  .sidebar .nav-item.active::after {
     display: none;
   }
-  .workspace-shell .sidebar .nav-item {
+  .sidebar .nav-item {
     flex-direction: column;
     justify-content: center;
     gap: 4px;
@@ -201,12 +201,24 @@
     text-align: center;
     white-space: normal;
   }
-  .workspace-shell .sidebar .nav-item > span {
+  .sidebar .nav-item > span {
     display: block;
   }
-  .workspace-shell .sidebar .nav-item svg {
+  .sidebar .nav-item svg {
     width: 20px;
     height: 20px;
+  }
+}
+/* Tablet: icons only. Buttons keep their accessible names and tooltips. */
+.workspace-shell[data-screen="tablet"] .sidebar {
+  .nav-item {
+    min-height: 48px;
+  }
+  .nav-item > span {
+    display: none;
+  }
+  .count-badge {
+    right: 4px;
   }
 }
 .account-avatar {
@@ -607,6 +619,9 @@
   white-space: nowrap;
 }
 .thread-identity p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 12px;
   line-height: 16px;
   color: var(--secondary-text);
@@ -657,15 +672,30 @@
   }
 }
 @container (max-width: 520px) {
-  .thread-header {
+  [data-screen="phone"] .thread-header {
     flex-wrap: wrap;
     gap: 6px;
   }
-  .thread-heading-left {
+  [data-screen="phone"] .thread-heading-left {
     flex-basis: 100%;
   }
-  .thread-heading-right {
+  [data-screen="phone"] .thread-heading-right {
     margin-left: auto;
+  }
+}
+/* Tablets keep one row, giving the space to the customer's name. */
+@container (max-width: 640px) {
+  [data-screen="tablet"] .thread-assignee b {
+    max-width: 72px;
+  }
+}
+@container (max-width: 480px) {
+  /* The list beside the chat shows the avatar too. */
+  [data-screen="tablet"] .thread-header .customer-avatar {
+    display: none;
+  }
+  [data-screen="tablet"] .thread-heading-right {
+    gap: 4px;
   }
 }
 .thread-back {
@@ -1182,14 +1212,6 @@
   .quick-reply-suggestions [role="option"] {
     padding-inline: 12px;
   }
-  .composer-actions {
-    gap: 8px;
-  }
-  .composer-actions button,
-  .composer-attach {
-    width: 32px;
-    padding: 3px;
-  }
 }
 
 .conversation-scroll {
@@ -1344,7 +1366,10 @@
   background: var(--quiet);
   flex-shrink: 0;
 }
-@media (min-width: 1280px) {
+[data-screen="tablet"] .inbox-grid {
+  grid-template-columns: 270px minmax(0, 1fr);
+}
+[data-screen="desktop"] {
   .inbox-grid {
     grid-template-columns: 300px minmax(0, 1fr) 260px;
   }
@@ -1371,8 +1396,66 @@
   :root {
     --page-gutter: 24px;
   }
+}
+@media (max-width: 1100px) {
+  .account-identity {
+    display: none;
+  }
+}
+.workspace-shell[data-screen="phone"] {
+  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-rows: 56px minmax(0, 1fr);
+}
+[data-screen="phone"] {
+  .workspace-content.inbox-page {
+    height: calc(100dvh - 56px);
+  }
+  .sidebar {
+    top: 56px;
+    height: calc(100dvh - 56px);
+  }
+  &.sidebar-collapsed .sidebar {
+    padding: 16px 8px;
+  }
+  &.sidebar-expanded .sidebar {
+    position: fixed;
+    left: 0;
+    width: 248px;
+    max-width: calc(100vw - 32px);
+    z-index: 40;
+    box-shadow: 8px 0 24px #17171720;
+  }
+  &.sidebar-expanded .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    top: 56px;
+    z-index: 30;
+    background: #1a302740;
+  }
   .inbox-grid {
     display: flex;
+  }
+  .app-topbar {
+    height: 56px;
+    padding: 0 10px;
+    gap: 4px;
+  }
+  .app-topbar > div {
+    gap: 4px;
+  }
+  .account-menu-trigger {
+    margin-left: 2px;
+  }
+  .thread-header {
+    padding: 8px;
+    gap: 6px;
+  }
+  .thread-header h2 {
+    font-size: 14px;
+  }
+  .bubble {
+    max-width: 92%;
   }
   .inbox-grid > .thread-list {
     width: 100%;
@@ -1394,79 +1477,14 @@
     display: inline-flex;
   }
 }
-@media (max-width: 1100px) {
-  .account-identity {
-    display: none;
-  }
-}
 @media (max-width: 720px) {
-  .workspace-shell,
-  .workspace-shell.sidebar-expanded {
-    grid-template-columns: 64px minmax(0, 1fr);
-    grid-template-rows: 56px minmax(0, 1fr);
-  }
-  .workspace-content.inbox-page {
-    height: calc(100dvh - 56px);
-  }
-  .sidebar {
-    top: 56px;
-    height: calc(100dvh - 56px);
-  }
-  .sidebar-collapsed .sidebar {
-    padding: 16px 8px;
-  }
-  .sidebar-expanded .sidebar {
-    position: fixed;
-    left: 0;
-    width: 248px;
-    max-width: calc(100vw - 32px);
-    z-index: 40;
-    box-shadow: 8px 0 24px #17171720;
-  }
-  .sidebar-expanded .sidebar-backdrop {
-    display: block;
-    position: fixed;
-    inset: 0;
-    top: 56px;
-    z-index: 30;
-    background: #1a302740;
-  }
-  .sidebar-expanded main {
-    grid-column: 2;
-  }
-  .inbox-grid {
-    display: flex;
-    min-height: 0;
-  }
-  .app-topbar {
-    height: 56px;
-    padding: 0 10px;
-    gap: 4px;
-  }
-  .app-topbar > div {
-    gap: 4px;
-  }
-  .topbar-account [data-slot="button"] {
-    width: 30px;
-    height: 30px;
-  }
-  .account-menu-trigger {
-    margin-left: 2px;
-  }
-  .app-topbar .live-status {
-    display: none;
+  :root {
+    --page-gutter: 16px;
   }
   .workspace-select {
     min-width: 0;
     max-width: 128px;
     font-size: 12px;
-  }
-  .account-avatar {
-    width: 28px;
-    height: 28px;
-  }
-  :root {
-    --page-gutter: 16px;
   }
   .page-title {
     font-size: 1.75rem;
@@ -1476,38 +1494,6 @@
     margin-bottom: 16px;
     gap: 8px;
     flex-wrap: wrap;
-  }
-  .inbox-page .page-heading p {
-    display: none;
-  }
-  .thread-header {
-    padding: 8px;
-    gap: 6px;
-  }
-  .thread-header h2 {
-    font-size: 14px;
-  }
-  .message-composer {
-    padding: 12px;
-  }
-  .bubble {
-    max-width: 92%;
-  }
-  .inbox-grid > .thread-list {
-    width: 100%;
-  }
-  .inbox-grid.selected > .thread-list {
-    display: none;
-  }
-  .inbox-grid > .thread-detail {
-    display: none;
-  }
-  .inbox-grid.selected > .thread-detail {
-    display: flex;
-    width: 100%;
-  }
-  .desktop-label {
-    display: none;
   }
   .upcoming-section {
     padding: 44px 16px;
@@ -1546,6 +1532,13 @@
   overflow: hidden;
   background: white;
 }
+/* A side panel or full sheet fills the height of the screen. */
+.inbox-dialog:is([data-side="right"], [data-side="full"]) {
+  max-height: none;
+  .contact-overview {
+    padding: 0;
+  }
+}
 .inbox-dialog > [data-slot="dialog-header"] {
   flex-shrink: 0;
   padding-right: 28px;
@@ -1574,6 +1567,13 @@
   height: 36px;
   top: 15px;
   right: 15px;
+}
+[data-slot="dialog-content"]:not([data-side="center"])
+  > [data-slot="dialog-close"] {
+  width: 44px;
+  height: 44px;
+  top: 4px;
+  right: 4px;
 }
 .quick-response-resume {
   display: flex;
@@ -1667,26 +1667,23 @@
 .mobile-inbox-menu {
   display: none;
 }
-@media (max-width: 720px) {
-  .workspace-shell.inbox-active,
-  .workspace-shell.inbox-active.sidebar-expanded,
-  .workspace-shell.setup-active {
+[data-screen="phone"] {
+  &:is(.inbox-active, .setup-active) {
     grid-template-columns: minmax(0, 1fr);
   }
-  .workspace-shell:is(.inbox-active, .setup-active) > main {
+  &:is(.inbox-active, .setup-active) > main {
     grid-column: 1;
   }
-  .workspace-shell:is(.inbox-active, .setup-active).sidebar-collapsed
-    > .sidebar {
+  &:is(.inbox-active, .setup-active).sidebar-collapsed > .sidebar {
     display: none;
   }
   .mobile-inbox-menu {
     display: inline-flex;
   }
-  .workspace-shell:is(.inbox-active, .setup-active) .app-topbar .brand {
+  &:is(.inbox-active, .setup-active) .app-topbar .brand {
     gap: 6px;
   }
-  .workspace-shell:is(.inbox-active, .setup-active) .app-topbar .brand-mark {
+  &:is(.inbox-active, .setup-active) .app-topbar .brand-mark {
     display: none;
   }
   .message-composer {
@@ -1716,11 +1713,12 @@
     padding-inline: 8px;
     gap: 8px;
   }
-  .inbox-active .topbar-account [data-slot="button"],
-  .inbox-active .mobile-inbox-menu {
+  &.inbox-active .mobile-inbox-menu {
     width: 44px;
     height: 44px;
   }
+}
+@media (max-width: 720px) {
   .quick-response-card-actions button,
   .quick-response-insert,
   .inbox-dialog [data-slot="dialog-close"],
@@ -1754,9 +1752,11 @@
     > [data-slot="dialog-header"] {
     padding-inline-end: 56px;
   }
-  .thread-header .thread-square-action,
-  .thread-header .thread-resolve,
-  .thread-header .thread-back {
+}
+:is([data-screen="phone"], [data-screen="tablet"]) .thread-header {
+  .thread-square-action,
+  .thread-resolve,
+  .thread-back {
     min-width: 44px;
     height: 44px;
   }
@@ -1790,23 +1790,10 @@
   }
 }
 
-@media (max-width: 390px) {
-  .composer-footer {
-    flex-wrap: wrap;
-  }
-  .composer-footer > button[type="submit"] {
-    margin-inline-start: auto;
-    width: auto;
-  }
-}
-
 /* Narrowest phones: keep one toolbar row; Send keeps its accessible name. */
 @media (max-width: 360px) {
-  .composer-footer {
+  [data-screen="phone"] .composer-footer {
     flex-wrap: nowrap;
-  }
-  .composer-actions {
-    gap: 8px;
   }
   .composer-footer .composer-send-label {
     display: none;

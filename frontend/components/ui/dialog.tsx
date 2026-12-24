@@ -22,7 +22,7 @@ function Dialog({
   const actions = actionsRef ?? ownActions;
   const screen = useScreen();
   useBackLayer(
-    open && (screen === "phone" || screen === "tablet"),
+    open && screen === "phone",
     () => actions.current?.close(),
     open,
   );
@@ -75,13 +75,26 @@ function DialogOverlay({
   );
 }
 
+/** Where a dialog sits. Side panels and sheets slide in from their edge. */
+const sides = {
+  center:
+    "top-[50%] left-[50%] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] rounded-lg border duration-200 data-ending-style:animate-out data-ending-style:fade-out-0 data-ending-style:zoom-out-95 data-starting-style:animate-in data-starting-style:fade-in-0 data-starting-style:zoom-in-95 sm:max-w-lg sm:p-6",
+  right:
+    "inset-y-0 right-0 w-[340px] max-w-full border-l transition-transform duration-200 data-ending-style:translate-x-full data-starting-style:translate-x-full",
+  bottom:
+    "inset-x-0 bottom-0 max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-t-2xl border-t transition-transform duration-200 data-ending-style:translate-y-full data-starting-style:translate-y-full",
+  full: "inset-0 transition-transform duration-200 data-ending-style:translate-y-full data-starting-style:translate-y-full",
+};
+
 function DialogContent({
   className,
   children,
+  side = "center",
   showCloseButton = true,
   finalFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Popup> & {
+  side?: keyof typeof sides;
   showCloseButton?: boolean;
 }) {
   const opener = React.useRef<HTMLElement | null>(null);
@@ -90,6 +103,7 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
+        data-side={side}
         initialFocus={() => {
           const active = document.activeElement;
           opener.current =
@@ -103,7 +117,8 @@ function DialogContent({
           (() => (opener.current?.isConnected ? opener.current : true))
         }
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-4 shadow-lg duration-200 outline-none data-ending-style:animate-out data-ending-style:fade-out-0 data-ending-style:zoom-out-95 data-starting-style:animate-in data-starting-style:fade-in-0 data-starting-style:zoom-in-95 sm:max-w-lg sm:p-6",
+          "fixed z-50 grid gap-4 bg-background p-4 shadow-lg outline-none",
+          sides[side],
           className,
         )}
         {...props}

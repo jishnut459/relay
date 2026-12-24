@@ -5,21 +5,19 @@ import { WorkspaceHeader } from "@/components/workspace-header";
 import { WorkspaceSidebar } from "@/components/workspace-sidebar";
 import { Inbox } from "@/components/inbox";
 import { useDrafts } from "@/components/use-drafts";
+import { useScreen } from "@/components/use-screen";
 import { createPreviewRequest, members, user } from "./fixtures";
 
 export function InboxPreview() {
   const [expanded, setExpanded] = useState(false);
-  const [initialConversation, setInitialConversation] = useState<string>();
+  const screen = useScreen();
+  const [ready, setReady] = useState(false);
   const [request] = useState(createPreviewRequest);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const draftStore = useDrafts("/workspaces/preview");
 
-  useEffect(() => {
-    setInitialConversation(
-      window.matchMedia("(max-width: 1000px)").matches ? "" : "1",
-    );
-  }, []);
+  useEffect(() => setReady(true), []);
 
   async function run(operation: () => Promise<void>) {
     setBusy(true);
@@ -35,8 +33,11 @@ export function InboxPreview() {
     }
   }
 
+  // The server cannot know the screen, so it renders nothing to correct later.
+  if (!ready) return null;
   return (
     <div
+      data-screen={screen}
       className={`workspace-shell inbox-active ${expanded ? "sidebar-expanded" : "sidebar-collapsed"}`}
     >
       <WorkspaceHeader
@@ -60,22 +61,20 @@ export function InboxPreview() {
       <main className="min-w-0">
         <div className="workspace-content inbox-page">
           {error && <p role="alert">{error}</p>}
-          {initialConversation !== undefined && (
-            <Inbox
-              base="/workspaces/preview"
-              draftStore={draftStore}
-              user={user}
-              members={members}
-              revision={0}
-              connected
-              canManageReplies={false}
-              role="owner"
-              run={run}
-              busy={busy}
-              initialConversation={initialConversation}
-              request={request}
-            />
-          )}
+          <Inbox
+            base="/workspaces/preview"
+            draftStore={draftStore}
+            user={user}
+            members={members}
+            revision={0}
+            connected
+            canManageReplies={false}
+            role="owner"
+            run={run}
+            busy={busy}
+            initialConversation={screen === "phone" ? "" : "1"}
+            request={request}
+          />
         </div>
       </main>
     </div>

@@ -20,6 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useScreen } from "@/components/use-screen";
 import { replyWindow } from "@/lib/reply-window";
 import { InboxDialogContent } from "@/components/inbox-dialog";
 import { activityText, type AuditEvent } from "@/lib/activity";
@@ -62,14 +63,17 @@ export function ActiveChatHeader({
   const [now, setNow] = useState(() => Date.now());
   const [contactOpen, setContactOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [wide, setWide] = useState(false);
-  useEffect(() => {
-    const media = globalThis.matchMedia("(min-width: 1280px)");
-    const sync = () => setWide(media.matches);
-    sync();
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
-  }, []);
+  const screen = useScreen();
+  const wide = screen === "desktop";
+  // On desktop the details have a column, and More opens them in a dialog.
+  const [contactCentered, setContactCentered] = useState(false);
+  const [lastScreen, setLastScreen] = useState(screen);
+  if (screen !== lastScreen) {
+    setLastScreen(screen);
+    // The column takes over from an open panel, so there is only one copy.
+    if (wide) setContactOpen(false);
+    else setContactCentered(false);
+  }
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(interval);
@@ -86,14 +90,19 @@ export function ActiveChatHeader({
     : [0, 0];
   const timeLeft = hours ? `${hours}h` : `${minutes}m`;
   const closed = conversation?.status === "closed";
-  const showContact = () => setContactOpen(true);
+  const contactSide =
+    screen === "phone" ? "full" : contactCentered ? "center" : "right";
+  const showContact = () => {
+    setContactCentered(wide);
+    setContactOpen(true);
+  };
   const showHistory = () => {
     setHistoryOpen(true);
     void onLoadHistory();
   };
   const toggleDetails = () => {
-    if (globalThis.matchMedia("(min-width: 1280px)").matches) onToggleDetails();
-    else setContactOpen((open) => !open);
+    if (wide) onToggleDetails();
+    else showContact();
   };
   return (
     <>
@@ -302,10 +311,12 @@ export function ActiveChatHeader({
         </div>
       </header>
       <Dialog open={contactOpen} onOpenChange={setContactOpen}>
-        <InboxDialogContent>
+        <InboxDialogContent side={contactSide}>
           <DialogHeader>
             <DialogTitle>Contact details</DialogTitle>
-            <DialogDescription>
+            <DialogDescription
+              className={contactSide === "center" ? undefined : "sr-only"}
+            >
               Customer and conversation overview.
             </DialogDescription>
           </DialogHeader>

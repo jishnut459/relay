@@ -56,6 +56,7 @@ import {
 } from "@/components/onboarding";
 import { Inbox } from "@/components/inbox";
 import { useDrafts } from "@/components/use-drafts";
+import { useScreen } from "@/components/use-screen";
 import { AgentPerformance } from "@/components/agent-performance";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { WorkspaceSidebar } from "@/components/workspace-sidebar";
@@ -123,6 +124,7 @@ export default function Home() {
   const base = `/workspaces/${wid}`;
   // Held here so drafts survive visits to other pages.
   const draftStore = useDrafts(base);
+  const screen = useScreen();
   const run: Run = async (fn) => {
     setError("");
     setBusy(true);
@@ -227,9 +229,7 @@ export default function Home() {
   const navigate = (nextView: string) => {
     if (nextView === "settings") setSettingsSection("business");
     setView(nextView);
-    if (window.matchMedia("(max-width: 720px)").matches) {
-      setSidebarExpanded(false);
-    }
+    setSidebarExpanded(false);
   };
   if (loading)
     return (
@@ -247,6 +247,7 @@ export default function Home() {
     );
   return (
     <div
+      data-screen={screen}
       className={`workspace-shell ${view === "inbox" && workspace ? "inbox-active" : ""} ${view === "setup" ? "setup-active" : ""} ${sidebarExpanded ? "sidebar-expanded" : "sidebar-collapsed"}`}
     >
       <WorkspaceHeader

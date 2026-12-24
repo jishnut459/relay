@@ -95,7 +95,7 @@ test("inbox dialogs fit short screens, keep actions visible and retain drafts", 
       dialog.getByRole("button", { name: "Close", exact: true }),
     );
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
-    if (width < 1001)
+    if (width <= 720)
       await page.getByRole("button", { name: "Back to conversations" }).click();
     await page
       .getByRole("button", { name: "Simulate message", exact: true })
@@ -127,7 +127,7 @@ test("inbox dialogs fit short screens, keep actions visible and retain drafts", 
       path: `test-results/inbox-dialog-error-${width}.png`,
     });
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
-    if (width < 1001)
+    if (width <= 720)
       await page.getByRole("button", { name: /Test Customer/ }).click();
     await page
       .getByRole("button", { name: "Quick replies", exact: true })

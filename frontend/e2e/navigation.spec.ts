@@ -41,14 +41,17 @@ test("business navigation stays on the left on desktop and mobile", async ({
   });
   for (const width of [1440, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
-    // Desktop has one labelled rail; only phones expand and collapse.
+    // Desktop has one labelled rail, tablets show its icons alone, and only
+    // phones expand and collapse.
     const phone = width <= 720;
     if (phone) {
       await expect(expand).toHaveAttribute("aria-expanded", "false");
       await expect(nav.getByText("Team Inbox", { exact: true })).toBeHidden();
     } else {
       await expect(expand).toBeHidden();
-      await expect(nav.getByText("Team Inbox", { exact: true })).toBeVisible();
+      await expect(nav.getByText("Team Inbox", { exact: true })).toBeVisible({
+        visible: width > 1000,
+      });
     }
     const topbarBox = await topbar.boundingBox();
     expect(topbarBox!.x).toBe(0);
@@ -198,6 +201,7 @@ test("business navigation stays on the left on desktop and mobile", async ({
         expect(navigationBox!.x + navigationBox!.width).toBeLessThanOrEqual(
           contentBox!.x,
         );
+      if (width === 768) expect(contentBox!.x).toBe(64);
       if (width === 1440 || width === 390) {
         await page.screenshot({
           path: `test-results/${label.toLowerCase().replaceAll(" ", "-")}-${width}.png`,

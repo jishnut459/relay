@@ -144,8 +144,12 @@ export function Inbox({
   const searchInput = useRef<HTMLInputElement>(null);
   const replyInput = useRef<HTMLTextAreaElement>(null);
   const screen = useScreen();
-  const onePane = screen === "phone" || screen === "tablet";
-  useBackLayer(!!selected && onePane, () => setSelected(""), !!selected);
+  // Only a phone shows one pane, so only there does Back close the chat.
+  useBackLayer(
+    !!selected && screen === "phone",
+    () => setSelected(""),
+    !!selected,
+  );
   const chat = draftStore.drafts[selected] ?? emptyDraft;
   const note = chat.mode === "note";
   const { body, media } = chat[chat.mode];

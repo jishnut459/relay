@@ -35,7 +35,7 @@ for (const width of [320, 390, 768, 1440]) {
       await capture(page, "relay-revamp-mobile-drawer");
       await page.getByRole("button", { name: "Collapse navigation" }).click();
     }
-    if (width <= 1000) await maya.click();
+    if (width <= 720) await maya.click();
     if (width === 390) {
       const details = page.getByRole("button", {
         name: "Contact details",
@@ -129,7 +129,7 @@ for (const width of [320, 390, 768, 1440]) {
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
     // The open chat keeps its preview. Once left, the row shows the unsent reply.
-    if (width <= 1000) {
+    if (width <= 720) {
       await page.getByRole("button", { name: "Back to conversations" }).click();
       await expect(maya).toContainText("Draft: Reply draft");
     } else await expect(maya).toContainText("That would be great, thank you!");
