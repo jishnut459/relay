@@ -475,6 +475,7 @@ type templateLibraryEntry struct {
 	Notice      string            `json:"notice,omitempty"`
 	Editable    bool              `json:"editable"`
 	CanRetry    bool              `json:"can_retry"`
+	Deletable   bool              `json:"deletable"`
 }
 
 type templateLibrary struct {
@@ -497,7 +498,8 @@ func rejectionReason(value string) string {
 func (m metaTemplate) libraryEntry(a templateAccount) templateLibraryEntry {
 	t, reason := m.definition(a)
 	return templateLibraryEntry{Template: t, ID: m.ID, Status: m.Status, Rejection: rejectionReason(m.Rejection),
-		Unsupported: reason, Examples: draftFromMeta(m, t).Examples}
+		Unsupported: reason, Examples: draftFromMeta(m, t).Examples,
+		Deletable: templateDeletable(m.Status) && !builtinTemplate(a, m.ID)}
 }
 
 func latestProviderTemplate(catalog []metaTemplate, a templateAccount, x templateAttempt) (match *metaTemplate, occupied bool) {
@@ -577,7 +579,7 @@ func (s *Server) templateLibrary(w http.ResponseWriter, r *http.Request, actor a
 				Footer: d.Draft.Footer, Buttons: d.Draft.Buttons, Parameters: fields, Category: d.Draft.Category,
 				Format: d.Draft.Format, Simulated: a.Mode == "fake",
 				HeaderFormat: d.Draft.HeaderFormat, SampleMedia: d.Draft.HeaderMedia},
-			ID: d.ID, DraftID: d.ID, Revision: d.Revision, Status: "DRAFT", Editable: !x.active(), Examples: d.Draft.Examples,
+			ID: d.ID, DraftID: d.ID, Revision: d.Revision, Status: "DRAFT", Editable: !x.active(), Examples: d.Draft.Examples, Deletable: true,
 		}
 		if x.State == "failed" && d.Draft.Name == x.Definition.Name && d.Draft.Language == x.Definition.Language {
 			item.Notice = x.Failure
@@ -588,6 +590,7 @@ func (s *Server) templateLibrary(w http.ResponseWriter, r *http.Request, actor a
 			if x.State == "submitted" {
 				item.Status = x.Status
 			}
+			item.Deletable = templateDeletable(item.Status)
 			if x.Category != "" {
 				item.Category = x.Category
 			}
@@ -612,6 +615,7 @@ func (s *Server) templateLibrary(w http.ResponseWriter, r *http.Request, actor a
 						}
 					}
 					item = match.libraryEntry(a)
+					item.Deletable = templateDeletable(match.Status)
 					item.SampleMedia = x.Definition.HeaderMedia
 					item.ID, item.DraftID, item.Revision = d.ID, d.ID, d.Revision
 					// Retain reviewer examples from the submitted draft when Meta
