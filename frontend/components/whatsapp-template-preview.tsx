@@ -2,9 +2,10 @@
 
 import { Copy, ExternalLink, Phone, Reply } from "lucide-react";
 import type { HeaderFormat, TemplateButton } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { headerFiles } from "@/lib/whatsapp-template-files";
-import { templateText } from "@/lib/whatsapp-templates";
-import { formatted } from "@/components/whatsapp-text";
+import { templateText, templateValue } from "@/lib/whatsapp-templates";
+import { formatted, highlight } from "@/components/whatsapp-text";
 
 const icons = {
   QUICK_REPLY: Reply,
@@ -22,6 +23,7 @@ export function WhatsAppTemplatePreview({
   footer,
   buttons = [],
   values,
+  highlighted,
 }: {
   headerFormat?: HeaderFormat;
   mediaUrl?: string;
@@ -31,11 +33,21 @@ export function WhatsAppTemplatePreview({
   footer: string;
   buttons?: TemplateButton[];
   values: Record<string, string>;
+  /** Mark the parts that change for each customer. */
+  highlighted?: boolean;
 }) {
+  const shown = highlighted
+    ? body.replace(/\{\{([a-z_]+|[1-9][0-9]?)\}\}/g, (token, field: string) =>
+        highlight(templateValue(values, field) || token),
+      )
+    : templateText(body, values);
   return (
     <div
       aria-label="Message preview"
-      className="space-y-1 rounded-lg bg-[#edf4ef] p-3 text-sm text-slate-900"
+      className={cn(
+        "space-y-1 rounded-lg p-3 text-sm text-slate-900",
+        !highlighted && "bg-[#edf4ef]",
+      )}
     >
       <div className="rounded-lg rounded-tl-sm bg-white p-3 shadow-xs">
         {headerFormat === "IMAGE" && mediaUrl ? (
@@ -67,9 +79,7 @@ export function WhatsAppTemplatePreview({
           </p>
         )}
         <p className="whitespace-pre-wrap break-words">
-          {body
-            ? formatted(templateText(body, values))
-            : "Your message preview"}
+          {body ? formatted(shown) : "Your message preview"}
         </p>
         {footer && (
           <p className="mt-2 whitespace-pre-wrap break-words text-xs text-muted-foreground">

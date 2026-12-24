@@ -1,15 +1,17 @@
 "use client";
 
-import { formatted } from "@/components/whatsapp-text";
 import { useEffect, useState, type ReactNode } from "react";
-import { Plus, RefreshCw } from "lucide-react";
+import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { InboxDialogContent } from "@/components/inbox-dialog";
 import {
   startDraft,
   TemplateBuilder,
   type Draft,
 } from "@/components/whatsapp-template-builder";
-import { WhatsAppTemplatePreview } from "@/components/whatsapp-template-preview";
+import {
+  TemplateCardChat,
+  TemplatePhone,
+} from "@/components/whatsapp-template-bubble";
 import { TemplateStart } from "@/components/whatsapp-template-start";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -218,6 +220,19 @@ export function WhatsAppTemplateLibrary({
     );
   }
 
+  const preview = (item: LibraryEntry) => ({
+    headerFormat: item.header_format,
+    mediaUrl: item.sample_media_id
+      ? `/api/v1${base}/media/${item.sample_media_id}`
+      : undefined,
+    header: item.header,
+    headerValue: item.examples?.[item.header_parameter],
+    body: item.body,
+    footer: item.footer,
+    buttons: item.buttons,
+    values: item.examples ?? {},
+  });
+
   // Shared by the card and the detail dialog; an action closes the dialog first.
   function actions(item: LibraryEntry) {
     const act = (run: (entry: LibraryEntry) => void) => () => {
@@ -239,13 +254,16 @@ export function WhatsAppTemplateLibrary({
         {item.deletable && (
           <Button
             variant="outline"
-            size="sm"
+            size="icon-sm"
+            aria-label="Delete"
+            title="Delete"
+            className="ml-auto"
             onClick={act((entry) => {
               setDeleteError("");
               setDoomed(entry);
             })}
           >
-            Delete
+            <Trash2 />
           </Button>
         )}
         {item.can_retry && (
@@ -271,41 +289,36 @@ export function WhatsAppTemplateLibrary({
 
   if (choosing)
     return (
-      <>
-        {header(null)}
-        <TemplateStart
-          onCancel={() => setChoosing(false)}
-          onChoose={(definition) => {
-            setChoosing(false);
-            setNotice("");
-            setDraft(startDraft(definition));
-          }}
-        />
-      </>
+      <TemplateStart
+        onCancel={() => setChoosing(false)}
+        onChoose={(definition) => {
+          setChoosing(false);
+          setNotice("");
+          setDraft(startDraft(definition));
+        }}
+      />
     );
 
   return (
     <>
-      {header(
-        <>
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label={refreshLabel}
-            title={refreshLabel}
-            onClick={refresh}
-            disabled={loading}
-          >
-            <RefreshCw size={16} />
-          </Button>
-          <Button onClick={() => setChoosing(true)}>
-            <Plus size={16} /> New template
-          </Button>
-        </>,
-      )}
-      <section className="space-y-4">
-        {library?.simulated && (
-          <Badge variant="secondary">Simulated review and delivery</Badge>
+      {/* Stays in place while the cards scroll. */}
+      <div className="z-15 -mx-2 space-y-4 bg-background px-2 py-3 sm:sticky sm:top-16">
+        {header(
+          <>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label={refreshLabel}
+              title={refreshLabel}
+              onClick={refresh}
+              disabled={loading}
+            >
+              <RefreshCw size={16} />
+            </Button>
+            <Button onClick={() => setChoosing(true)}>
+              <Plus size={16} /> New template
+            </Button>
+          </>,
         )}
         <div className="grid gap-2 sm:grid-cols-[minmax(0,2fr)_1fr_1fr]">
           <Input
@@ -340,6 +353,11 @@ export function WhatsAppTemplateLibrary({
             ))}
           </Select>
         </div>
+      </div>
+      <section className="space-y-4">
+        {library?.simulated && (
+          <Badge variant="secondary">Simulated review and delivery</Badge>
+        )}
         {loading && (
           <p role="status" className="text-sm">
             Loading template library…
@@ -366,7 +384,7 @@ export function WhatsAppTemplateLibrary({
             </p>
           )}
         <ul
-          className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
+          className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
           aria-label="Template library"
         >
           {matches.map((item) => {
@@ -376,36 +394,36 @@ export function WhatsAppTemplateLibrary({
               item.notice;
             return (
               <li key={entryKey(item)} className="min-w-0">
-                <Card className="relative h-72 gap-2 sm:h-64 overflow-hidden p-4 hover:border-foreground/30">
-                  <h2 className="shrink-0 font-semibold">
-                    {/* The ::after overlay makes the whole card open the detail. */}
-                    <button
-                      type="button"
-                      className="block w-full truncate text-left after:absolute after:inset-0"
-                      onClick={() => setViewing(entryKey(item))}
-                    >
-                      {item.name || "Untitled draft"}
-                    </button>
-                  </h2>
-                  <div className="shrink-0">{badges(item)}</div>
-                  {item.language && (
-                    <p className="shrink-0 text-xs text-muted-foreground">
-                      {languageLabel(item.language)}
-                    </p>
-                  )}
-                  {item.body && (
-                    <p className="line-clamp-3 shrink-0 whitespace-pre-wrap break-words text-sm">
-                      {formatted(item.body)}
-                    </p>
-                  )}
-                  {note && (
-                    <p
-                      className={`line-clamp-1 shrink-0 break-words text-sm ${item.status === "REJECTED" && item.rejection ? "text-red-700" : "text-muted-foreground"}`}
-                    >
-                      {note}
-                    </p>
-                  )}
-                  <div className="relative z-10 mt-auto flex shrink-0 flex-wrap gap-1.5 empty:hidden max-sm:[&>button]:px-2 sm:gap-2">
+                <Card className="relative h-full gap-0 overflow-hidden p-0 hover:border-foreground/30 hover:shadow-md">
+                  <div className="space-y-1 p-3">
+                    <h2 className="font-semibold">
+                      {/* The ::after overlay makes the whole card open the detail. */}
+                      <button
+                        type="button"
+                        className="block w-full truncate text-left after:absolute after:inset-0 after:z-[1]"
+                        onClick={() => setViewing(entryKey(item))}
+                      >
+                        {item.name || "Untitled draft"}
+                      </button>
+                    </h2>
+                    <div className="flex items-center gap-2 overflow-hidden whitespace-nowrap">
+                      {badges(item)}
+                      {item.language && (
+                        <span className="truncate text-xs text-muted-foreground">
+                          {languageLabel(item.language)}
+                        </span>
+                      )}
+                    </div>
+                    {note && (
+                      <p
+                        className={`line-clamp-1 break-words text-sm ${item.status === "REJECTED" && item.rejection ? "text-red-700" : "text-muted-foreground"}`}
+                      >
+                        {note}
+                      </p>
+                    )}
+                  </div>
+                  <TemplateCardChat {...preview(item)} />
+                  <div className="relative z-10 mt-auto flex min-h-14 flex-wrap gap-1.5 border-t p-3 max-sm:[&>button]:px-2 sm:gap-2">
                     {actions(item)}
                   </div>
                 </Card>
@@ -428,18 +446,7 @@ export function WhatsAppTemplateLibrary({
               </DialogHeader>
               <div className="inbox-dialog-body space-y-3 text-sm">
                 {badges(viewed)}
-                <WhatsAppTemplatePreview
-                  headerFormat={viewed.header_format}
-                  mediaUrl={
-                    viewed.sample_media_id &&
-                    `/api/v1${base}/media/${viewed.sample_media_id}`
-                  }
-                  header={viewed.header}
-                  body={viewed.body}
-                  footer={viewed.footer}
-                  buttons={viewed.buttons}
-                  values={{}}
-                />
+                <TemplatePhone {...preview(viewed)} />
                 {viewed.status === "REJECTED" && viewed.rejection && (
                   <p className="break-words text-red-700">{viewed.rejection}</p>
                 )}
