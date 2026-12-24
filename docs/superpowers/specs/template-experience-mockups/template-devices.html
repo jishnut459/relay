@@ -1,0 +1,15 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relay templates on every screen</title><style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:70px}body{margin:0;background:#dcdcd9;color:#171717;font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+nav{position:sticky;top:0;z-index:2;background:#171717;padding:9px 28px;display:flex;gap:8px;flex-wrap:wrap}nav a{color:#fff;text-decoration:none;border:1px solid #666;border-radius:8px;padding:5px 12px}nav a:hover,nav a:focus-visible{background:#fff;color:#171717}
+main{max-width:1500px;margin:auto;padding:10px 28px 60px}section{padding-top:34px}h1{font-size:24px;letter-spacing:-.025em;margin:0}p{margin:4px 0 16px;color:#454545;max-width:75ch}
+.set{display:flex;gap:40px;flex-wrap:wrap;align-items:flex-start}figure{margin:0;min-width:0}figcaption{margin-top:8px;color:#454545}
+.dev{background:#202020;border-radius:26px;padding:12px;width:max-content;max-width:100%;box-shadow:0 22px 44px -22px #0008}.dev.m{border-radius:40px;padding:11px}.dev.w{border-radius:16px;padding:10px}.fit{overflow:hidden;border-radius:15px;background:#fff}.m .fit{border-radius:30px}.w .fit{border-radius:7px}iframe{border:0;display:block;transform-origin:0 0}
+</style></head><body><nav><a href="#mobile">Mobile</a><a href="#portrait">Tablet, upright</a><a href="#landscape">Tablet, sideways</a><a href="#laptop">Laptop</a><a href="#desktop">Desktop</a></nav><main id="m"></main><script>
+const D=[['mobile','Mobile','One column. Tap a template and its message fills the screen, with no drawn phone because you are already holding one.',[[390,740,'m','The list'],[390,740,'m','After tapping a template','#open']],390],
+['portrait','Tablet, upright','Names in one column, phone always visible beside them.',[[820,1100,'','']],700],
+['landscape','Tablet, sideways','Two columns of names, phone beside them.',[[1180,740,'','']],1100],
+['laptop','Laptop','Two columns. The phone is shorter, so it fits without scrolling.',[[1366,650,'w','']],1366],
+['desktop','Desktop','Three columns and a larger phone.',[[1920,960,'w','']],1920]];
+m.innerHTML=D.map(([id,t,p,f,x])=>`<section id="${id}"><h1>${t}</h1><p>${p}</p><div class="set">${f.map(([w,h,c,cap,hash=''])=>`<figure><div class="dev ${c}"><div class="fit" data-w="${w}" data-h="${h}" data-x="${x}"><iframe title="${t} ${cap}" width="${w}" height="${h}" src="template-final.html${hash}"></iframe></div></div>${cap?`<figcaption>${cap}</figcaption>`:''}</figure>`).join('')}</div></section>`).join('');
+function fit(){const room=m.clientWidth-56-24;document.querySelectorAll('.fit').forEach(e=>{const w=+e.dataset.w,k=Math.min(1,+e.dataset.x/w,room/w);e.style.width=w*k+'px';e.style.height=e.dataset.h*k+'px';e.firstChild.style.transform=`scale(${k})`})}fit();addEventListener('resize',fit);
+</script></body></html>
