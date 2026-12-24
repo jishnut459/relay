@@ -6,11 +6,39 @@ import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 
 import { Button } from "@/components/ui/button";
+import { useBackLayer } from "@/components/use-back-layer";
+import { useScreen } from "@/components/use-screen";
 
 function Dialog({
+  open: controlledOpen,
+  defaultOpen = false,
+  onOpenChange,
+  actionsRef,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+  const [ownOpen, setOwnOpen] = React.useState(defaultOpen);
+  const open = controlledOpen ?? ownOpen;
+  const ownActions = React.useRef<DialogPrimitive.Root.Actions | null>(null);
+  const actions = actionsRef ?? ownActions;
+  const screen = useScreen();
+  useBackLayer(
+    open && (screen === "phone" || screen === "tablet"),
+    () => actions.current?.close(),
+    open,
+  );
+  return (
+    <DialogPrimitive.Root
+      data-slot="dialog"
+      open={controlledOpen}
+      defaultOpen={defaultOpen}
+      onOpenChange={(next, details) => {
+        onOpenChange?.(next, details);
+        if (!details.isCanceled) setOwnOpen(next);
+      }}
+      actionsRef={actions}
+      {...props}
+    />
+  );
 }
 
 function DialogTrigger({

@@ -2,8 +2,20 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { screenFor } from "./screen.ts";
 
+/** Evaluates the media queries for a window the way a browser does. */
 const at = (width, height = 900, touch = false) =>
-  screenFor({ width, height, touch });
+  screenFor((query) =>
+    query.split(", ").some((option) =>
+      option.split(" and ").every((condition) => {
+        if (condition === "(pointer: coarse)") return touch;
+        const [, limit, side, px] = condition.match(
+          /^\((min|max)-(width|height): (\d+)px\)$/,
+        );
+        const size = side === "width" ? width : height;
+        return limit === "min" ? size >= +px : size <= +px;
+      }),
+    ),
+  );
 
 test("screen ranges", () => {
   assert.deepEqual(

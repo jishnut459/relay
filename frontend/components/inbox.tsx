@@ -34,6 +34,8 @@ import { useAgentChatActivity } from "@/components/use-agent-chat-activity";
 import { QuickReplyInput } from "@/components/quick-reply-input";
 import { InboxDialogContent } from "@/components/inbox-dialog";
 import { WhatsAppTemplatePicker } from "@/components/whatsapp-template-picker";
+import { useBackLayer } from "@/components/use-back-layer";
+import { useScreen } from "@/components/use-screen";
 import { useInboxScroll } from "@/components/use-inbox-scroll";
 import { replyWindow } from "@/lib/reply-window";
 import { canSend } from "@/lib/composer";
@@ -141,6 +143,9 @@ export function Inbox({
   );
   const searchInput = useRef<HTMLInputElement>(null);
   const replyInput = useRef<HTMLTextAreaElement>(null);
+  const screen = useScreen();
+  const onePane = screen === "phone" || screen === "tablet";
+  useBackLayer(!!selected && onePane, () => setSelected(""), !!selected);
   const chat = draftStore.drafts[selected] ?? emptyDraft;
   const note = chat.mode === "note";
   const { body, media } = chat[chat.mode];

@@ -455,6 +455,11 @@ test("template cards show the whole message and open in full", async ({
   await page.getByRole("button", { name: long }).click();
   await expect(page.getByRole("dialog")).toContainText("Footer only in dialog");
   await page.keyboard.press("Escape");
+  // On a phone a closing dialog also leaves the browser history. Reloading
+  // before that lands would cancel the reload.
+  await expect
+    .poll(() => page.evaluate(() => history.state?.relayDepth ?? 0))
+    .toBe(0);
 
   // A button the inbox cannot send must not break the page.
   await page.route("**/template-library", (route) =>

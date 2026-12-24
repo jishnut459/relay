@@ -1,8 +1,7 @@
 "use client";
 import { useSyncExternalStore } from "react";
-import { screenFor, type Screen } from "@/lib/screen";
+import { screenFor, screenQueries, type Screen } from "@/lib/screen";
 
-const coarsePointer = "(pointer: coarse)";
 const touchKeyboard = "(hover: none) and (pointer: coarse)";
 
 function watch(query: string, onChange: () => void) {
@@ -12,20 +11,13 @@ function watch(query: string, onChange: () => void) {
 }
 
 function subscribeScreen(onChange: () => void) {
-  window.addEventListener("resize", onChange);
-  const unwatch = watch(coarsePointer, onChange);
-  return () => {
-    window.removeEventListener("resize", onChange);
-    unwatch();
-  };
+  const stops = screenQueries.map((query) => watch(query, onChange));
+  return () => stops.forEach((stop) => stop());
 }
 
+// Media queries, unlike window.innerWidth, ignore pinch zoom and match the CSS.
 const currentScreen = () =>
-  screenFor({
-    width: window.innerWidth,
-    height: window.innerHeight,
-    touch: window.matchMedia(coarsePointer).matches,
-  });
+  screenFor((query) => window.matchMedia(query).matches);
 
 /** Which layout the window gets. Server rendering assumes a desktop. */
 export function useScreen(): Screen {

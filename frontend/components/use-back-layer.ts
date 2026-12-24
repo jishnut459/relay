@@ -1,0 +1,39 @@
+"use client";
+import { useLayoutEffect, useMemo, useRef } from "react";
+import { createBackStack } from "@/lib/back-stack";
+
+let stack: ReturnType<typeof createBackStack> | undefined;
+
+/** One stack for the page's lifetime, created in the browser on first use. */
+function backStack() {
+  if (!stack) {
+    stack = createBackStack(window.history, (run) => setTimeout(run, 0));
+    window.addEventListener("popstate", stack.popped);
+  }
+  return stack;
+}
+
+let opened = 0;
+
+/**
+ * While `active`, the device's Back calls `onBack` instead of leaving the page.
+ *
+ * Pass `open` when a layer can be open but not active, as on a wide screen.
+ * Layers then stack in the order they opened, not the order in which they
+ * became active: turning a tablet upright activates several at once.
+ */
+export function useBackLayer(
+  active: boolean,
+  onBack: () => void,
+  open: boolean = active,
+): void {
+  const latest = useRef(onBack);
+  const order = useMemo(() => (open ? ++opened : 0), [open]);
+  useLayoutEffect(() => {
+    latest.current = onBack;
+  });
+  useLayoutEffect(() => {
+    const stack = backStack();
+    if (active) return stack.add(() => latest.current(), order);
+  }, [active, order]);
+}

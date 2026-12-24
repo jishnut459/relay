@@ -1,4 +1,5 @@
 import { createAccount } from "./account";
+import { freshAuthWindow } from "./auth-window";
 import { test, expect, type Page } from "@playwright/test";
 
 /** A signed-in owner with a simulated connection and one inbound chat per name. */
@@ -376,5 +377,180 @@ test.describe("one pane at a time", () => {
     await expect(
       page.getByRole("alert").filter({ hasText: "Inbox unavailable" }),
     ).toBeVisible();
+  });
+});
+
+const depth = (page: Page) =>
+  page.evaluate(() => history.state?.relayDepth ?? 0);
+
+async function openHistory(page: Page) {
+  await page.getByRole("button", { name: "More conversation actions" }).click();
+  await page.getByRole("menuitem", { name: "Conversation history" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+}
+
+test.describe("device Back", () => {
+  freshAuthWindow();
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("Back closes the sheet, then the chat, then leaves", async ({
+    page,
+  }) => {
+    await setup(page);
+    await page.goto("about:blank");
+    await openChat(page);
+    await replyBox(page).fill("Still here");
+    await openHistory(page);
+    await expect.poll(() => depth(page)).toBe(2);
+    expect(
+      await page.evaluate(() =>
+        Object.keys(history.state).filter((key) => !key.startsWith("__")),
+      ),
+    ).toEqual(["relayDepth"]);
+    const pageLoads: string[] = [];
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() || request.headers()["rsc"])
+        pageLoads.push(request.url());
+    });
+
+    await page.goBack();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(replyBox(page)).toHaveValue("Still here");
+    await expect(
+      page.getByRole("button", { name: "More conversation actions" }),
+    ).toBeFocused();
+
+    await page.goBack();
+    await expect(replyBox(page)).toHaveCount(0);
+    await expect(row(page)).toContainText("Draft: Still here");
+    expect(pageLoads).toEqual([]);
+
+    await page.goBack();
+    await expect(page).toHaveURL("about:blank");
+  });
+
+  test("Forward does not reopen a chat", async ({ page }) => {
+    await setup(page);
+    await openChat(page);
+    await expect.poll(() => depth(page)).toBe(1);
+    await page.goBack();
+    await expect(row(page)).toBeVisible();
+    await page.goForward();
+    await expect.poll(() => depth(page)).toBe(0);
+    await expect(row(page)).toBeVisible();
+    await expect(replyBox(page)).toHaveCount(0);
+  });
+
+  test("the on-screen arrow leaves no extra Back step", async ({ page }) => {
+    await setup(page);
+    await page.goto("about:blank");
+    await openChat(page);
+    await expect.poll(() => depth(page)).toBe(1);
+    await page.getByRole("button", { name: "Back to conversations" }).click();
+    await expect(row(page)).toBeVisible();
+    await expect.poll(() => depth(page)).toBe(0);
+    await page.goBack();
+    await expect(page).toHaveURL("about:blank");
+  });
+
+  test("a reload with a chat open leaves no extra Back step", async ({
+    page,
+  }) => {
+    await setup(page);
+    await page.goto("about:blank");
+    await openChat(page);
+    await expect.poll(() => depth(page)).toBe(1);
+    await page.reload();
+    await expect(row(page)).toBeVisible();
+    await expect.poll(() => depth(page)).toBe(0);
+    await page.goBack();
+    await expect(page).toHaveURL("about:blank");
+  });
+
+  test("Back during a save keeps the dialog", async ({ page }) => {
+    await setup(page);
+    await openChat(page);
+    await replyBox(page).fill("/");
+    await page.getByRole("button", { name: "Create a quick response" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Create", exact: true }).click();
+    await dialog.getByLabel("Name the Quick Response").fill("welcome");
+    await dialog.getByLabel("Enter your Quick Response").fill("Welcome!");
+    const release = await hold(page, "**/quick-replies");
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog.getByRole("button", { name: "Saving…" })).toBeVisible();
+    for (let press = 0; press < 2; press++) {
+      await expect.poll(() => depth(page)).toBe(2);
+      await page.goBack();
+      await expect.poll(() => depth(page)).toBe(2);
+      await expect(dialog.getByLabel("Name the Quick Response")).toHaveValue(
+        "welcome",
+      );
+    }
+    release();
+    await expect(dialog.getByText("welcome", { exact: true })).toBeVisible();
+    await page.goBack();
+    await expect(dialog).toHaveCount(0);
+    await expect(replyBox(page)).toHaveValue("/");
+  });
+
+  test("Back closes a dialog on another page and keeps its scroll position", async ({
+    page,
+  }) => {
+    await setup(page);
+    await page.goto("/");
+    await page
+      .getByRole("banner")
+      .getByRole("button", { name: "Expand navigation" })
+      .click();
+    await page.getByRole("button", { name: "Workspace settings" }).click();
+    const opener = page.getByRole("button", { name: "New workspace" });
+    await expect(opener).toBeVisible();
+    // Short enough for the page itself to scroll.
+    await page.setViewportSize({ width: 390, height: 600 });
+    const scrollTop = () => page.evaluate(() => window.scrollY);
+    await page.evaluate(() => window.scrollTo(0, 40));
+    expect(await scrollTop()).toBe(40);
+    for (const close of ["Back", "Escape"]) {
+      await opener.click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await expect.poll(() => depth(page)).toBe(1);
+      if (close === "Back") await page.goBack();
+      else await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect.poll(() => depth(page)).toBe(0);
+      await expect(opener).toBeFocused();
+      expect(await scrollTop()).toBe(40);
+    }
+  });
+
+  test("crossing 1000 px switches device Back on and off", async ({ page }) => {
+    await setup(page);
+    await page.setViewportSize({ width: 1001, height: 800 });
+    await openChat(page);
+    await replyBox(page).fill("Keep me");
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: "Go offline" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    expect(await depth(page)).toBe(0);
+    const entries = await page.evaluate(() => history.length);
+
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await expect.poll(() => depth(page)).toBe(2);
+    await page.setViewportSize({ width: 1001, height: 800 });
+    await expect.poll(() => depth(page)).toBe(0);
+    await expect(dialog).toBeVisible();
+
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await expect.poll(() => depth(page)).toBe(2);
+    expect(await page.evaluate(() => history.length)).toBe(entries + 2);
+    // The dialog is on top, although it comes before the chat in the page.
+    await page.goBack();
+    await expect(dialog).toHaveCount(0);
+    await expect(replyBox(page)).toHaveValue("Keep me");
+    await page.goBack();
+    await expect(replyBox(page)).toHaveCount(0);
+    await expect(row(page)).toContainText("Draft: Keep me");
   });
 });
