@@ -55,6 +55,7 @@ import {
   SetupBanner,
 } from "@/components/onboarding";
 import { Inbox } from "@/components/inbox";
+import { useDrafts } from "@/components/use-drafts";
 import { AgentPerformance } from "@/components/agent-performance";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { WorkspaceSidebar } from "@/components/workspace-sidebar";
@@ -65,6 +66,19 @@ import { AutomationsPage } from "@/components/automations-page";
 import { Auth, notifySessionChange } from "@/components/auth";
 
 type Run = (fn: () => Promise<void>) => Promise<void>;
+
+/** Takes a used invitation link out of history, keeping each entry's Back depth. */
+function forgetInvite(token: string) {
+  const clean = () => {
+    if (new URLSearchParams(location.search).get("invite") !== token) return;
+    const depth = history.state?.relayDepth;
+    history.replaceState(depth ? { relayDepth: depth } : null, "", "/");
+  };
+  clean();
+  // The entry under an open chat can only be changed once it is reached.
+  window.addEventListener("popstate", clean);
+}
+
 export default function Home() {
   const [user, setUser] = useState<User | null>(null),
     [loading, setLoading] = useState(true),
@@ -107,6 +121,8 @@ export default function Home() {
   workspaceScope.current = wid;
   const workspace = workspaces.find((w) => w.id === wid);
   const base = `/workspaces/${wid}`;
+  // Held here so drafts survive visits to other pages.
+  const draftStore = useDrafts(base);
   const run: Run = async (fn) => {
     setError("");
     setBusy(true);
@@ -133,7 +149,11 @@ export default function Home() {
     // Tabs share the session cookie. Reload peers after login/logout so an old
     // owner screen cannot keep offering actions under a new agent session.
     const channel = new BroadcastChannel("relay-session");
-    channel.onmessage = () => location.reload();
+    channel.onmessage = () => {
+      // A Back step landing now would cancel the reload, so start it again.
+      window.addEventListener("popstate", () => location.reload());
+      location.reload();
+    };
     const notifyPeers = () => channel.postMessage("changed");
     window.addEventListener("relay-session-change", notifyPeers);
     return () => {
@@ -377,7 +397,7 @@ export default function Home() {
                         },
                       );
                       setInvite("");
-                      history.replaceState(null, "", "/");
+                      forgetInvite(invite);
                       await loadWorkspaces();
                       setWid(joined.id);
                       setView("inbox");
@@ -554,6 +574,7 @@ export default function Home() {
                 canManageReplies={workspace.role !== "agent"}
                 role={workspace.role}
                 base={base}
+                draftStore={draftStore}
                 user={user}
                 members={members}
                 toolbarAction={

@@ -128,8 +128,10 @@ for (const width of [320, 390, 768, 1440]) {
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
-    if (width <= 1000)
+    // The open chat keeps its preview. Once left, the row shows the unsent reply.
+    if (width <= 1000) {
       await page.getByRole("button", { name: "Back to conversations" }).click();
-    await expect(maya).toContainText("That would be great, thank you!");
+      await expect(maya).toContainText("Draft: Reply draft");
+    } else await expect(maya).toContainText("That would be great, thank you!");
   });
 }

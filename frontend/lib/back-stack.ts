@@ -1,0 +1,105 @@
+type TabHistory = Pick<History, "state" | "pushState" | "go">;
+type Layer = { onBack: () => void; order: number };
+
+/** How long to wait for our own `go` before protecting new layers anyway. */
+const patience = 1000;
+
+/**
+ * Lets the browser's Back close what is open on top of the page. History gets
+ * one entry for each open layer, holding only its depth.
+ */
+export function createBackStack(
+  history: TabHistory,
+  schedule: (run: () => void, delay?: number) => void,
+) {
+  const layers: Layer[] = [];
+  const depth = (): number => history.state?.relayDepth ?? 0;
+  /** The depth the next `popstate` starts from. */
+  let expected = depth();
+  /** Our own `go`, until it lands. */
+  let trip: { to: number; late: boolean } | undefined;
+  /** How many layers Back still has to close, including `asked`. */
+  let closing = 0;
+  /** The layer Back asked to close, until we know whether it did. */
+  let asked: Layer | undefined;
+  let scheduled = false;
+
+  /** Closes one layer at a time, and stops at one that stays open. */
+  function closeNext() {
+    if (asked) {
+      closing = layers.includes(asked) ? 0 : closing - 1;
+      asked = undefined;
+    }
+    if (closing > 0) asked = layers.at(-1);
+    if (asked) asked.onBack();
+    else closing = 0;
+  }
+
+  function reconcile() {
+    scheduled = false;
+    if (trip && !trip.late) return;
+    closeNext();
+    if (asked) return reconcileSoon();
+    const current = depth();
+    for (let next = current + 1; next <= layers.length; next++)
+      history.pushState({ relayDepth: next }, "");
+    expected = Math.max(current, layers.length);
+    // A late `go` may still land, and a second one would go too far.
+    if (current > layers.length && !trip) {
+      const started = { to: layers.length, late: false };
+      trip = started;
+      expected = started.to;
+      history.go(started.to - current);
+      schedule(() => {
+        if (trip !== started) return;
+        started.late = true;
+        reconcileSoon();
+      }, patience);
+    }
+  }
+  // Waiting a moment lets one layer replace another without touching history.
+  function reconcileSoon() {
+    if (scheduled) return;
+    scheduled = true;
+    schedule(reconcile);
+  }
+
+  // A reload keeps history entries but closes every layer.
+  reconcileSoon();
+
+  return {
+    /**
+     * Opens a layer on top, or below any with a higher `order`. Returns the
+     * function that removes it.
+     */
+    add(onBack: () => void, order = Infinity) {
+      const layer = { onBack, order };
+      const above = layers.findIndex((other) => other.order > order);
+      layers.splice(above < 0 ? layers.length : above, 0, layer);
+      reconcileSoon();
+      return () => {
+        const index = layers.indexOf(layer);
+        if (index < 0) return;
+        layers.splice(index, 1);
+        reconcileSoon();
+      };
+    },
+    /** Call on every `popstate`. */
+    popped() {
+      const current = depth();
+      // Zero when our own `go` landed, and less on Forward.
+      const steps = current === trip?.to ? 0 : expected - current;
+      expected = current;
+      trip = undefined;
+      if (asked && !layers.includes(asked)) {
+        asked = undefined;
+        closing--;
+      }
+      // A layer may still be waiting for its entry, so close one per step.
+      if (steps > 0)
+        closing = Math.min(closing + steps, layers.length - current);
+      if (!asked) closeNext();
+      reconcileSoon();
+    },
+  };
+}
