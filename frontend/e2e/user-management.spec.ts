@@ -23,6 +23,12 @@ test("admin invites an agent into a team, manages access and revokes invitations
   });
   expect(created.ok()).toBeTruthy();
   const { id: wid } = await created.json();
+  // Without a number, the inbox shows only until the connection loads.
+  const connected = await page.request.put(
+    `/api/v1/workspaces/${wid}/connection`,
+    { headers, data: { mode: "fake" } },
+  );
+  expect(connected.ok()).toBeTruthy();
   await page.goto("/");
   await page
     .getByRole("button", { name: "Workspace settings", exact: true })
