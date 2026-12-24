@@ -60,6 +60,7 @@ for (const width of [320, 390, 768, 1440]) {
       "Team reply",
     );
     await expect(note).toContainText("Only your team can see this");
+    await expect(note).toHaveCSS("max-width", "none");
     // Compact thread: no two neighbouring rows sit more than 10px apart.
     const gaps = await history
       .locator(".message-row, .timeline-activity")

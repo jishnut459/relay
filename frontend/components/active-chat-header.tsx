@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   Check,
@@ -65,15 +65,29 @@ export function ActiveChatHeader({
   const [historyOpen, setHistoryOpen] = useState(false);
   const screen = useScreen();
   const wide = screen === "desktop";
-  // On desktop the details have a column, and More opens them in a dialog.
+  // On desktop the details have a column. The dialog is centred there.
   const [contactCentered, setContactCentered] = useState(false);
   const [lastScreen, setLastScreen] = useState(screen);
   if (screen !== lastScreen) {
     setLastScreen(screen);
     // The column takes over from an open panel, so there is only one copy.
-    if (wide) setContactOpen(false);
-    else setContactCentered(false);
+    if (wide && detailsVisible) setContactOpen(false);
+    else setContactCentered(wide);
   }
+  const detailsButton = useRef<HTMLButtonElement>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const contactOpener = useRef(moreButton);
+  const resolveButton = useRef<HTMLButtonElement>(null);
+  const resolveLabel = useRef<HTMLSpanElement>(null);
+  const [resolveIconOnly, setResolveIconOnly] = useState(false);
+  useEffect(() => {
+    // The stylesheet decides where the label fits, and the button's size follows.
+    const observer = new ResizeObserver(() =>
+      setResolveIconOnly(!resolveLabel.current?.getClientRects().length),
+    );
+    observer.observe(resolveButton.current!);
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(interval);
@@ -92,7 +106,8 @@ export function ActiveChatHeader({
   const closed = conversation?.status === "closed";
   const contactSide =
     screen === "phone" ? "full" : contactCentered ? "center" : "right";
-  const showContact = () => {
+  const showContact = (opener: typeof moreButton) => {
+    contactOpener.current = opener;
     setContactCentered(wide);
     setContactOpen(true);
   };
@@ -102,7 +117,7 @@ export function ActiveChatHeader({
   };
   const toggleDetails = () => {
     if (wide) onToggleDetails();
-    else showContact();
+    else showContact(detailsButton);
   };
   return (
     <>
@@ -238,27 +253,36 @@ export function ActiveChatHeader({
               )}
             </span>
           </Tooltip>
-          <Button
-            type="button"
-            size="sm"
-            variant={closed ? "outline" : "default"}
-            className={
-              closed
-                ? "thread-resolve"
-                : "thread-resolve bg-foreground text-white hover:bg-foreground/85"
-            }
-            aria-label={closed ? "Reopen" : "Resolve"}
-            disabled={busy || !conversation}
-            onClick={() => onUpdate({ status: closed ? "open" : "closed" })}
+          <Tooltip
+            content={closed ? "Reopen" : "Resolve"}
+            disabled={!resolveIconOnly}
           >
-            {closed ? <RotateCcw size={14} /> : <Check size={14} />}
-            <span className="thread-wide">{closed ? "Reopen" : "Resolve"}</span>
-          </Button>
+            <Button
+              ref={resolveButton}
+              type="button"
+              size="sm"
+              variant={closed ? "outline" : "default"}
+              className={
+                closed
+                  ? "thread-resolve"
+                  : "thread-resolve bg-foreground text-white hover:bg-foreground/85"
+              }
+              aria-label={closed ? "Reopen" : "Resolve"}
+              disabled={busy || !conversation}
+              onClick={() => onUpdate({ status: closed ? "open" : "closed" })}
+            >
+              {closed ? <RotateCcw size={14} /> : <Check size={14} />}
+              <span ref={resolveLabel} className="thread-wide">
+                {closed ? "Reopen" : "Resolve"}
+              </span>
+            </Button>
+          </Tooltip>
           <DropdownMenu.Root>
             <Tooltip content="More conversation actions">
               <DropdownMenu.Trigger
                 render={
                   <Button
+                    ref={moreButton}
                     type="button"
                     variant="ghost"
                     size="icon-sm"
@@ -283,7 +307,7 @@ export function ActiveChatHeader({
                 </DropdownMenu.Item>
                 <DropdownMenu.Item
                   className="thread-menu-item"
-                  onClick={showContact}
+                  onClick={() => showContact(moreButton)}
                 >
                   Contact details
                 </DropdownMenu.Item>
@@ -298,9 +322,11 @@ export function ActiveChatHeader({
             }
           >
             <Button
+              ref={detailsButton}
               type="button"
               variant="ghost"
               size="icon-sm"
+              className="thread-details"
               aria-label="Contact details"
               aria-expanded={wide ? detailsVisible : contactOpen}
               onClick={toggleDetails}
@@ -311,7 +337,16 @@ export function ActiveChatHeader({
         </div>
       </header>
       <Dialog open={contactOpen} onOpenChange={setContactOpen}>
-        <InboxDialogContent side={contactSide}>
+        <InboxDialogContent
+          side={contactSide}
+          finalFocus={() => {
+            // A resize can hide the button that opened the details.
+            const opener = contactOpener.current.current;
+            return opener?.getClientRects().length
+              ? opener
+              : moreButton.current;
+          }}
+        >
           <DialogHeader>
             <DialogTitle>Contact details</DialogTitle>
             <DialogDescription

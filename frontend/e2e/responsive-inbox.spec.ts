@@ -438,6 +438,13 @@ const contactTrigger = (page: Page) =>
   page.getByRole("button", { name: "Contact details", exact: true });
 const contactDialog = (page: Page) =>
   page.getByRole("dialog", { name: "Contact details", exact: true });
+/** Narrow tablets offer contact details in the More menu alone. */
+async function openContact(page: Page) {
+  if (await contactTrigger(page).isVisible())
+    return contactTrigger(page).click();
+  await page.getByRole("button", { name: "More conversation actions" }).click();
+  await page.getByRole("menuitem", { name: "Contact details" }).click();
+}
 /** Left, top, width and height in whole pixels. */
 async function bounds(element: Locator) {
   const box = await element.boundingBox();
@@ -478,6 +485,65 @@ test("a tablet shows list and chat together", async ({ page }) => {
     page.getByRole("heading", { name: "Contacts", level: 1 }),
   ).toBeVisible();
   expect(await bounds(rail(page))).toEqual([0, 64, 64, 1116]);
+});
+
+test("a tablet header names the customer and the action", async ({ page }) => {
+  const { api, base } = await setup(page, {
+    names: ["Maya Patel", "Another Customer"],
+  });
+  await page.setViewportSize({ width: 820, height: 900 });
+  await openChat(page, "Maya Patel");
+  const chats: { id: string; name: string }[] = await api(
+    `${base}/conversations`,
+  );
+  const chat = chats.find((c) => c.name === "Maya Patel")!;
+  await api(`${base}/conversations/${chat.id}`, "PATCH", { assigned_to: "" });
+  const header = page.locator(".thread-header");
+  await expect(
+    header.getByRole("button", { name: "Manage assignment" }),
+  ).toHaveText("Unassigned");
+  await expect(header.getByLabel(/^Reply window: \d/)).toBeVisible();
+  const name = header.getByRole("heading", { name: "Maya Patel" });
+  const more = header.getByRole("button", {
+    name: "More conversation actions",
+  });
+  const tooltip = page.getByRole("tooltip");
+  for (const action of ["Resolve", "Reopen"]) {
+    const button = header.getByRole("button", { name: action, exact: true });
+    for (const width of [721, 744, 768, 820, 1000]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(
+        await name.evaluate((h) => h.scrollWidth <= h.clientWidth),
+        `name beside ${action} at ${width}px`,
+      ).toBe(true);
+      const labelled = width >= 820;
+      await expect(button.getByText(action)).toBeVisible({ visible: labelled });
+      await button.hover();
+      if (labelled) {
+        // Longer than the tooltip delay.
+        await page.waitForTimeout(500);
+        await expect(tooltip).toHaveCount(0);
+      } else await expect(tooltip).toHaveText(action);
+      await page.mouse.move(300, 880);
+      await expect(tooltip).toHaveCount(0);
+      if (width < 768) {
+        await openContact(page);
+        await expect(contactDialog(page)).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(contactDialog(page)).toHaveCount(0);
+        await expect(more).toBeFocused();
+      }
+    }
+    if (action === "Resolve") await button.click();
+  }
+
+  // The button that opened the panel can be gone when it closes.
+  await contactTrigger(page).click();
+  await expect(contactDialog(page)).toBeVisible();
+  await page.setViewportSize({ width: 744, height: 900 });
+  await page.keyboard.press("Escape");
+  await expect(contactDialog(page)).toHaveCount(0);
+  await expect(more).toBeFocused();
 });
 
 test("contact details slide in from the right", async ({ page }) => {
@@ -541,6 +607,19 @@ test("resizing with contact details open leaves one copy", async ({ page }) => {
   await page.setViewportSize({ width: 820, height: 1180 });
   await expect(dialog).toHaveCount(0);
   expect(await depth(page)).toBe(0);
+
+  // With the desktop column hidden, nothing takes over, so the dialog stays.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await contactTrigger(page).click();
+  await expect(phone).toHaveCount(0);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await contactTrigger(page).click();
+  await expect(dialog).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect.poll(async () => (await bounds(dialog))?.[0]).toBe(384);
+  await expect(phone).toHaveCount(1);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await expect.poll(() => bounds(dialog)).toEqual([840, 0, 340, 820]);
 });
 
 test("resizing keeps the chat, draft and focus", async ({ page }) => {
@@ -585,7 +664,7 @@ test("no sideways scrolling", async ({ page }) => {
     );
   await page.goto("/");
   for (const [width, height] of [
-    ...[320, 390, 768, 820, 1024, 1180, 1280, 1440].map((w) => [w, 900]),
+    ...[320, 390, 721, 768, 820, 1024, 1180, 1280, 1440].map((w) => [w, 900]),
     [844, 390],
   ]) {
     await page.setViewportSize({ width, height });
@@ -599,7 +678,7 @@ test("no sideways scrolling", async ({ page }) => {
       ).toBeInViewport({ ratio: 1 });
     expect(await tooWide(), `chat at ${width}px`).toEqual([]);
     if (width < 1280) {
-      await contactTrigger(page).click();
+      await openContact(page);
       await expect(contactDialog(page)).toBeVisible();
       expect(await tooWide(), `contact at ${width}px`).toEqual([]);
       await page.keyboard.press("Escape");

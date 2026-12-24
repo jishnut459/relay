@@ -689,13 +689,27 @@
     max-width: 72px;
   }
 }
-@container (max-width: 480px) {
-  /* The list beside the chat shows the avatar too. */
+@container (max-width: 520px) {
+  /* Its initials repeat the start of the name. */
   [data-screen="tablet"] .thread-header .customer-avatar {
     display: none;
   }
   [data-screen="tablet"] .thread-heading-right {
     gap: 4px;
+  }
+}
+@container (min-width: 471px) {
+  [data-screen="tablet"] .thread-resolve .thread-wide {
+    display: inline;
+  }
+}
+@container (max-width: 433px) {
+  [data-screen="tablet"] .thread-header {
+    padding-inline: 8px;
+  }
+  /* The More menu offers contact details too. */
+  [data-screen="tablet"] .thread-details {
+    display: none;
   }
 }
 .thread-back {
@@ -1454,7 +1468,7 @@
   .thread-header h2 {
     font-size: 14px;
   }
-  .bubble {
+  .bubble:not(.bubble-note) {
     max-width: 92%;
   }
   .inbox-grid > .thread-list {
