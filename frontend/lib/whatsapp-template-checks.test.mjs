@@ -1,3 +1,4 @@
+import { headerFileProblem } from "./whatsapp-template-files.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -204,4 +205,19 @@ test("a file header needs a sample and no header text", () => {
     assert.ok(found({ header_format }).length > 0, header_format);
     assert.deepEqual(found({ header_format, header_media_id: "abc" }), []);
   }
+});
+
+test("a wrong or oversized header file is refused before upload", () => {
+  const file = (type, size) => ({ type, size });
+  assert.equal(headerFileProblem("IMAGE", file("image/png", 5 << 20)), "");
+  assert.equal(headerFileProblem("VIDEO", file("video/mp4", 16 << 20)), "");
+  assert.match(
+    headerFileProblem("IMAGE", file("image/png", (5 << 20) + 1)),
+    /up to 5 MB/,
+  );
+  assert.match(
+    headerFileProblem("VIDEO", file("video/mp4", 40 << 20)),
+    /up to 16 MB/,
+  );
+  assert.match(headerFileProblem("VIDEO", file("video/quicktime", 10)), /MP4/);
 });

@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { api, uploadMedia, type Template } from "@/lib/api";
-import { headerFiles } from "@/lib/whatsapp-template-files";
+import { headerFileProblem, headerFiles } from "@/lib/whatsapp-template-files";
 import {
   contactNameFor,
   languageLabel,
@@ -193,7 +193,9 @@ export function WhatsAppTemplatePicker({
   }
 
   async function upload(file: File) {
-    if (!selection) return;
+    if (!selection?.header_format) return;
+    const problem = headerFileProblem(selection.header_format, file);
+    if (problem) return setError(problem);
     const { version } = selection;
     setUploading(true);
     setError("");

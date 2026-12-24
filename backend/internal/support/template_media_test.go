@@ -176,7 +176,22 @@ func TestTemplateMediaHeader(t *testing.T) {
 	if err := (&sendWorker{s: s}).Work(ctx, &river.Job[SendArgs]{JobRow: &rivertype.JobRow{Attempt: 1}, Args: SendArgs{Workspace: wid, Message: queued.ID}}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(phoneUpload, "image/png") || !strings.Contains(sent, `"type":"header"`) || !strings.Contains(sent, `"image":{"id":"MEDIA9"}`) || !strings.Contains(sent, `"type":"template"`) {
+	if !strings.Contains(phoneUpload, "filename=\"attachment.png\"\r\nContent-Type: image/png") || !strings.Contains(sent, `"type":"header"`) || !strings.Contains(sent, `"image":{"id":"MEDIA9"}`) || !strings.Contains(sent, `"type":"template"`) {
 		t.Fatal(phoneUpload, sent)
+	}
+}
+
+func TestTemplateMatchComparesHeaderFormat(t *testing.T) {
+	d := baseDraft()
+	d.HeaderFormat, d.HeaderMedia = "IMAGE", "00000000-0000-0000-0000-000000000001"
+	d.normalize()
+	account := templateAccount{Mode: "live", WABA: "456", Phone: "123"}
+	m := metaTemplate{ID: "9", Name: d.Name, Language: d.Language, Format: d.Format, Category: d.Category, Components: d.components()}
+	if !d.matches(m, account) {
+		t.Fatal("its own template does not match")
+	}
+	m.Components[0].Format = "VIDEO"
+	if d.matches(m, account) {
+		t.Fatal("a video header matched an image draft")
 	}
 }

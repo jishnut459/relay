@@ -324,7 +324,7 @@ func (d templateDraft) matches(m metaTemplate, a templateAccount) bool {
 		expectedFormat = t.Format
 	}
 	if unsupported != "" || m.Name != d.Name || m.Language != d.Language || t.Format != expectedFormat ||
-		t.Body != d.Body || t.Footer != d.Footer || t.Header != d.Header || !slices.EqualFunc(t.Buttons, d.Buttons, sameButton) {
+		t.Body != d.Body || t.Footer != d.Footer || t.Header != d.Header || t.HeaderFormat != d.HeaderFormat || !slices.EqualFunc(t.Buttons, d.Buttons, sameButton) {
 		return false
 	}
 	detected := draftFromMeta(m, t)

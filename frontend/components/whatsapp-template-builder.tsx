@@ -23,7 +23,7 @@ import {
   type Definition,
   type HeaderFormat,
 } from "@/lib/api";
-import { headerFiles } from "@/lib/whatsapp-template-files";
+import { headerFileProblem, headerFiles } from "@/lib/whatsapp-template-files";
 import { orderButtons, templateChecks } from "@/lib/whatsapp-template-checks";
 import {
   languageLabel,
@@ -160,6 +160,8 @@ export function TemplateBuilder({
   }
 
   async function upload(file: File) {
+    const problem = headerFileProblem(definition.header_format!, file);
+    if (problem) return setError(problem);
     setBusy(true);
     setError("");
     try {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"mime/multipart"
+	"net/textproto"
 	"net/url"
 	"slices"
 	"strconv"
@@ -81,7 +82,11 @@ func (s *Server) uploadPhoneMedia(ctx context.Context, phone, token, contentType
 	mw := multipart.NewWriter(&buf)
 	_ = mw.WriteField("messaging_product", "whatsapp")
 	_ = mw.WriteField("type", contentType)
-	part, err := mw.CreateFormFile("file", "attachment"+fileExtensions[contentType])
+	// CreateFormFile would label the file application/octet-stream, which Meta refuses.
+	part, err := mw.CreatePart(textproto.MIMEHeader{
+		"Content-Disposition": {`form-data; name="file"; filename="attachment` + fileExtensions[contentType] + `"`},
+		"Content-Type":        {contentType},
+	})
 	if err != nil {
 		return "", err
 	}
