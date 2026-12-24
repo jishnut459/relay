@@ -40,6 +40,7 @@ type Library = {
   entries: LibraryEntry[];
   connected: boolean;
   simulated: boolean;
+  media_headers?: boolean;
   catalog_error?: string;
 };
 
@@ -55,6 +56,8 @@ function entryDefinition(entry: LibraryEntry): Definition {
     name: entry.name,
     language: entry.language,
     category: entry.category === "MARKETING" ? "MARKETING" : "UTILITY",
+    header_format: entry.header_format,
+    header_media_id: entry.sample_media_id,
     header: entry.header ?? "",
     body: entry.body,
     footer: entry.footer,
@@ -387,6 +390,11 @@ export function WhatsAppTemplateLibrary({
               <div className="inbox-dialog-body space-y-3 text-sm">
                 {badges(viewed)}
                 <WhatsAppTemplatePreview
+                  headerFormat={viewed.header_format}
+                  mediaUrl={
+                    viewed.sample_media_id &&
+                    `/api/v1${base}/media/${viewed.sample_media_id}`
+                  }
                   header={viewed.header}
                   body={viewed.body}
                   footer={viewed.footer}
@@ -414,6 +422,7 @@ export function WhatsAppTemplateLibrary({
             base={base}
             initial={draft}
             simulated={!!library?.simulated}
+            mediaHeaders={!!library?.media_headers}
             connected={!!library?.connected}
             onClose={() => setDraft(null)}
             onSaved={(message) => {

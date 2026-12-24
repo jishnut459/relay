@@ -167,7 +167,7 @@ func TestTemplateDefinition(t *testing.T) {
 	}
 	body := `{"type":"BODY","text":"Hi."}`
 	for name, components := range map[string]string{
-		"image header":  `[{"type":"HEADER","format":"IMAGE"},` + body + `]`,
+		"place header":  `[{"type":"HEADER","format":"LOCATION"},` + body + `]`,
 		"no format":     `[{"type":"HEADER","text":"x"},` + body + `]`,
 		"flow button":   `[` + body + `,{"type":"BUTTONS","buttons":[{"type":"FLOW","text":"x"}]}]`,
 		"two groups":    `[` + body + `,{"type":"BUTTONS","buttons":[]},{"type":"BUTTONS","buttons":[]}]`,

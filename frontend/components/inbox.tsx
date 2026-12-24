@@ -1034,12 +1034,13 @@ export function Inbox({
               contactName={
                 active?.name && active.name !== active.phone ? active.name : ""
               }
-              onSend={async (template, values, key, extra) => {
+              onSend={async (template, values, key, extra, media) => {
                 await inboxRequest(`${path}/messages`, "POST", {
                   template: template.name,
                   language: template.language,
                   template_version: template.version,
                   template_extra_values: extra,
+                  media_id: media,
                   ...(template.parameter_format === "NAMED"
                     ? { template_named_values: values }
                     : {

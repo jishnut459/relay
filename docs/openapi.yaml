@@ -4006,7 +4006,7 @@
     "/api/v1/workspaces/{workspace}/media": {
       "post": {
         "operationId": "upload",
-        "summary": "Upload PNG, JPEG or PDF (maximum 5 MiB)",
+        "summary": "Upload PNG, JPEG or PDF (maximum 5 MiB) or MP4 (maximum 16 MiB)",
         "description": "",
         "security": [
           {
@@ -5459,6 +5459,16 @@
           },
           "simulated": {
             "type": "boolean"
+          },
+          "header_format": {
+            "enum": [
+              "IMAGE",
+              "VIDEO",
+              "DOCUMENT"
+            ]
+          },
+          "sample_media_id": {
+            "type": "string"
           }
         },
         "required": [
@@ -5553,6 +5563,19 @@
             },
             "maxProperties": 21,
             "description": "Samples by variable name. A header variable uses header:<name>."
+          },
+          "header_format": {
+            "enum": [
+              "",
+              "TEXT",
+              "IMAGE",
+              "VIDEO",
+              "DOCUMENT"
+            ]
+          },
+          "header_media_id": {
+            "type": "string",
+            "maxLength": 36
           }
         },
         "required": [
@@ -5648,6 +5671,19 @@
           "revision": {
             "type": "integer",
             "minimum": 0
+          },
+          "header_format": {
+            "enum": [
+              "",
+              "TEXT",
+              "IMAGE",
+              "VIDEO",
+              "DOCUMENT"
+            ]
+          },
+          "header_media_id": {
+            "type": "string",
+            "maxLength": 36
           }
         },
         "required": []
@@ -5783,6 +5819,16 @@
           },
           "can_retry": {
             "type": "boolean"
+          },
+          "header_format": {
+            "enum": [
+              "IMAGE",
+              "VIDEO",
+              "DOCUMENT"
+            ]
+          },
+          "sample_media_id": {
+            "type": "string"
           }
         },
         "required": [
@@ -5822,6 +5868,9 @@
           },
           "catalog_error": {
             "type": "string"
+          },
+          "media_headers": {
+            "type": "boolean"
           }
         },
         "required": [

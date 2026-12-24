@@ -51,7 +51,7 @@ func (s *Server) saveQuickReply(w http.ResponseWriter, r *http.Request, a actor)
 	}
 	if in.MediaID != "" {
 		var exists bool
-		if fail(w, s.Pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM media WHERE workspace_id=$1 AND id=$2)`, a.Workspace, in.MediaID).Scan(&exists)) {
+		if fail(w, s.Pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM media WHERE workspace_id=$1 AND id=$2 AND content_type<>'video/mp4')`, a.Workspace, in.MediaID).Scan(&exists)) {
 			return
 		}
 		if !exists {

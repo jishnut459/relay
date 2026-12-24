@@ -470,3 +470,128 @@ test("template cards stay the same size and open in full", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByRole("tab", { name: "Quick replies" })).toBeVisible();
 });
+
+test("an image header template is uploaded, approved and sent with a file", async ({
+  page,
+  request,
+}) => {
+  const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
+  const api = async (path: string, method = "GET", data?: unknown) => {
+    const response = await page.request.fetch(`/api/v1${path}`, {
+      method,
+      data,
+      headers: { Origin: origin, "X-CSRF": "1" },
+    });
+    expect(response.ok(), `${method} ${path}`).toBeTruthy();
+    const text = await response.text();
+    return text ? JSON.parse(text) : undefined;
+  };
+  await createAccount(
+    page.request,
+    `template-media-${Date.now()}@example.test`,
+    "Qa7-whatsapp-template-test-password",
+  );
+  const { id } = await api("/workspaces", "POST", { name: "Media headers" });
+  const base = `/workspaces/${id}`;
+  await api(base, "PATCH", {
+    business: "Support",
+    timezone: "UTC",
+    team_done: true,
+  });
+  await api(`${base}/connection`, "PUT", { mode: "fake" });
+  const file = {
+    name: "menu.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  };
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Automations", exact: true }).click();
+  await page.getByRole("tab", { name: "Templates" }).click();
+  await page.getByRole("button", { name: "New template" }).click();
+  await page.getByRole("button", { name: /^Start blank/ }).click();
+  const editor = page.getByRole("dialog", { name: /WhatsApp template/ });
+  await editor.getByLabel("Template name").fill("menu_card");
+  await editor.getByLabel("Message body").fill("Our menu is attached.");
+  await editor.getByLabel("Header type").click();
+  await page.getByRole("option", { name: "Image" }).click();
+  const submit = editor.getByRole("button", {
+    name: "Submit for simulated review",
+  });
+  await expect(submit).toBeDisabled();
+  await editor.getByLabel("Sample file").setInputFiles(file);
+  await expect(editor.getByText("Sample uploaded.")).toBeVisible();
+  await expect(editor.getByRole("img", { name: "Header image" })).toBeVisible();
+  await submit.click();
+  await expect(
+    page
+      .getByRole("listitem")
+      .filter({ hasText: "menu_card" })
+      .getByText("Approved", { exact: true }),
+  ).toBeVisible();
+
+  const connection = await api(`${base}/connection`);
+  const data = JSON.stringify({
+    object: "whatsapp_business_account",
+    entry: [
+      {
+        changes: [
+          {
+            value: {
+              metadata: { phone_number_id: connection.phone_id },
+              contacts: [{ profile: { name: "Mira Shah" } }],
+              messages: [
+                {
+                  id: `fake.media.${randomUUID()}`,
+                  from: "919800002124",
+                  type: "text",
+                  // Outside the reply window, so the inbox offers a template.
+                  timestamp: String(Math.floor(Date.now() / 1000) - 25 * 3600),
+                  text: { body: "Menu please" },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  });
+  const signature = createHmac("sha256", "local-webhook-test-secret")
+    .update(data)
+    .digest("hex");
+  const delivered = await request.post(
+    `${process.env.E2E_API_URL || "http://localhost:8080"}/webhooks/meta`,
+    {
+      data,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Hub-Signature-256": `sha256=${signature}`,
+      },
+    },
+  );
+  expect(delivered.ok()).toBeTruthy();
+  await expect
+    .poll(async () => (await api(`${base}/conversations`)).length)
+    .toBe(1);
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /Mira Shah/ }).click();
+  await page.getByRole("button", { name: "Choose a template" }).click();
+  const picker = page.getByRole("dialog", { name: "Choose a template" });
+  await picker.getByRole("button", { name: /menu_card/ }).click();
+  const send = picker.getByRole("button", { name: "Send template" });
+  await expect(send).toBeDisabled();
+  await picker.getByLabel("Header file").setInputFiles(file);
+  await expect(picker.getByText("File attached.")).toBeVisible();
+  await picker.getByRole("button", { name: "Use the sample file" }).click();
+  await expect(picker.getByText("Using the sample file.")).toBeVisible();
+  await send.click();
+  const message = page
+    .locator(".bubble")
+    .filter({ hasText: "Our menu is attached." });
+  await expect(message.getByText("read", { exact: true })).toBeVisible();
+  await expect(message.getByRole("link", { name: "Attachment" })).toBeVisible();
+});
