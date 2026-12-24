@@ -9,9 +9,10 @@ const ref=(name)=>({$ref:`#/components/schemas/${name}`});
 const credentials=object({email:{type:"string",format:"email",maxLength:254},password:{type:"string",maxLength:72}});
 const newPassword={type:"string",minLength:8,maxLength:72,description:"At least one uppercase letter, one lowercase letter, and one number. No character may appear three times in a row. The maximum is 72 UTF-8 bytes."};
 const templateButton=object({type:{enum:["QUICK_REPLY","URL","PHONE_NUMBER","COPY_CODE"]},text:str(),url:str(),phone_number:str(),example:str()},["type"]);
-const templateProperties={header:str(),header_parameter:str(),buttons:array(templateButton),name:str(),language:str(),body:str(),footer:str(),parameters:array(str()),parameter_format:{enum:["POSITIONAL","NAMED"]},category:str(),version:str(),simulated:boolean};
+const headerFormat={enum:["IMAGE","VIDEO","DOCUMENT"]};
+const templateProperties={header_format:headerFormat,sample_media_id:str(),header:str(),header_parameter:str(),buttons:array(templateButton),name:str(),language:str(),body:str(),footer:str(),parameters:array(str()),parameter_format:{enum:["POSITIONAL","NAMED"]},category:str(),version:str(),simulated:boolean};
 const templateExamples={type:"object",additionalProperties:str(1024),maxProperties:21,description:"Samples by variable name. A header variable uses header:<name>."};
-const draftProperties={category:{enum:["UTILITY","MARKETING"]},header:str(60),buttons:{type:"array",maxItems:10,items:templateButton},name:str(512),language:str(16),body:str(4096),footer:str(240),parameter_format:templateProperties.parameter_format,examples:templateExamples};
+const draftProperties={header_format:{enum:["","TEXT","IMAGE","VIDEO","DOCUMENT"]},header_media_id:str(36),category:{enum:["UTILITY","MARKETING"]},header:str(60),buttons:{type:"array",maxItems:10,items:templateButton},name:str(512),language:str(16),body:str(4096),footer:str(240),parameter_format:templateProperties.parameter_format,examples:templateExamples};
 const schemas={
  Problem:object({type:str(),title:str(),status:{type:"integer",minimum:400,maximum:599},detail:str()},["type","title","status"]),
  User:object({id:uuid,email:{type:"string",format:"email"}}),
@@ -47,7 +48,7 @@ const schemas={
  TemplateDraftInput:object({...draftProperties,revision:{type:"integer",minimum:0}},[]),
  TemplateDraft:object({id:uuid,revision:{type:"integer",minimum:1},definition:ref("TemplateDraftDefinition")}),
  TemplateLibraryEntry:object({...templateProperties,parameter_format:str(),id:str(),draft_id:uuid,revision:count,examples:templateExamples,status:str(),rejection:str(),unsupported:str(),notice:str(),editable:boolean,can_retry:boolean},[...Object.keys(templateProperties),"id","status","editable","can_retry"]),
- TemplateLibrary:object({entries:array(ref("TemplateLibraryEntry")),connected:boolean,simulated:boolean,catalog_error:str()},["entries","connected","simulated"]),
+ TemplateLibrary:object({entries:array(ref("TemplateLibraryEntry")),connected:boolean,simulated:boolean,catalog_error:str(),media_headers:boolean},["entries","connected","simulated"]),
  QuickReply:object({id:uuid,name:str(120),body:str(4096),media_id:str(),content_type:str(),use_count:{type:"integer",minimum:0},updated_at:timestamp}),
  QuickReplyInput:object({name:{type:"string",minLength:1,maxLength:120},body:str(4096),media_id:str()},["name"]),
  Audit:object({id:{type:"integer"},action:str(),user_id:{type:["string","null"],format:"uuid"},created_at:timestamp}),
@@ -118,7 +119,7 @@ route(c+"/messages","post","send","Persist and queue a reply or private note",{i
 route(c+"/audit","get","audit","Read most recent 100 conversation audit entries",{output:array(ref("Audit")),query:[["activity",{type:"boolean",description:"Only assignment and open/close activity; ordinary read and delivery events do not consume the 100-entry timeline limit."}]],description:"Assignment actions store a JSON payload after the assignment prefix with from, to and actor snapshots. Empty from/to means unassigned. Automatic routing also records a reason, including retained assignments and team queue decisions. These records are scoped to the conversation workspace and committed atomically with assignment changes."});
 route(c+"/messages/{message}/media/retry","post","retryInboundMedia","Retry a failed inbound attachment download",{status:202,description:"Requires authenticated workspace membership and a connected provider. Queues a bounded background download; only failed attachments can be retried. PNG/JPEG/PDF up to 5 MiB. Media source identifiers and temporary provider URLs are never returned."});
 route(c+"/messages/{message}/resolve","post","resolveSend","Record a manually verified uncertain send outcome",{input:object({outcome:{enum:["received","not_sent"]},confirmed:{type:"boolean",const:true}}),status:204,description:"Only uncertain outbound messages in this workspace/conversation may be resolved. The teammate must check the recipient or provider records first. received records a human confirmation distinct from a Meta delivery receipt; not_sent allows a new reply. Confirmation is audited and never triggers an external send."});
-route(w+"/media","post","upload","Upload PNG, JPEG or PDF (maximum 5 MiB)",{binary:true,input:{type:"string",format:"binary"},output:object({id:uuid,content_type:str()}),status:201});
+route(w+"/media","post","upload","Upload PNG, JPEG or PDF (maximum 5 MiB) or MP4 (maximum 16 MiB)",{binary:true,input:{type:"string",format:"binary"},output:object({id:uuid,content_type:str()}),status:201});
 route(w+"/media/{media}","get","downloadMedia","Download authenticated workspace-owned attachment",{});
 paths[w+"/media/{media}"].get.responses[200].content={"application/octet-stream":{schema:{type:"string",format:"binary"}}};
 route(w+"/events","get","events","Stream authenticated workspace revisions",{output:str(),stream:true,description:"SSE data contains revision; ID is the committed audit count so out-of-order transaction commits still notify. Always refetch after connect or reconnect. Sessions and membership are rechecked on every heartbeat."});

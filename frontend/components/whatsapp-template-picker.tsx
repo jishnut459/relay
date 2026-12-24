@@ -12,7 +12,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { api, type Template } from "@/lib/api";
+import { api, uploadMedia, type Template } from "@/lib/api";
+import { headerFiles } from "@/lib/whatsapp-template-files";
 import {
   contactNameFor,
   languageLabel,
@@ -46,6 +47,7 @@ export function WhatsAppTemplatePicker({
     values: Record<string, string>,
     key: string,
     extra: Record<string, string>,
+    media?: string,
   ) => Promise<void>;
 }) {
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -58,9 +60,11 @@ export function WhatsAppTemplatePicker({
         key: string;
         values: Record<string, string>;
         extra: Record<string, string>;
+        media?: string;
       }
     >
   >({});
+  const [uploading, setUploading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [catalogError, setCatalogError] = useState("");
@@ -119,7 +123,9 @@ export function WhatsAppTemplatePicker({
   const extra = draft?.extra ?? {};
   const extraFields = selection ? templateExtraFields(selection) : [];
   const rendered = selection ? renderedTemplate(selection, values, extra) : "";
+  const media = draft?.media;
   const valid =
+    (!selection?.header_format || !!media) &&
     selection?.parameters.every((field) =>
       validTemplateValue(templateValue(values, field)),
     ) &&
@@ -134,6 +140,7 @@ export function WhatsAppTemplatePicker({
     connected &&
     !loading &&
     !sending &&
+    !uploading &&
     !blocked &&
     !catalogError &&
     valid;
@@ -177,12 +184,38 @@ export function WhatsAppTemplatePicker({
     setError("");
   }
 
+  function setMedia(version: string, id: string) {
+    setDrafts((previous) => ({
+      ...previous,
+      [version]: { ...previous[version], media: id },
+    }));
+    setError("");
+  }
+
+  async function upload(file: File) {
+    if (!selection) return;
+    const { version } = selection;
+    setUploading(true);
+    setError("");
+    try {
+      const id =
+        request === api
+          ? await uploadMedia(base, file)
+          : (await request<{ id: string }>(`${base}/media`, "POST", file)).id;
+      setMedia(version, id);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not upload.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function send() {
     if (!selection || !draft || !canSend) return;
     setSending(true);
     setError("");
     try {
-      await onSend(selection, values, draft.key, extra);
+      await onSend(selection, values, draft.key, extra, media);
       setDrafts((previous) => {
         const next = { ...previous };
         delete next[selection.version];
@@ -253,6 +286,46 @@ export function WhatsAppTemplatePicker({
               {selection.simulated && (
                 <Badge variant="secondary">Simulated delivery</Badge>
               )}
+              {selection.header_format && (
+                <div className="space-y-1 text-sm">
+                  <label className="block space-y-1">
+                    <span>Header file</span>
+                    <Input
+                      key={selection.version}
+                      type="file"
+                      accept={headerFiles[selection.header_format].accept}
+                      disabled={sending || uploading}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (file) void upload(file);
+                      }}
+                    />
+                  </label>
+                  <p className="text-xs text-muted-foreground" role="status">
+                    {uploading
+                      ? "Uploading…"
+                      : media
+                        ? media === selection.sample_media_id
+                          ? "Using the sample file."
+                          : "File attached."
+                        : headerFiles[selection.header_format].hint}
+                  </p>
+                  {selection.sample_media_id && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="link"
+                      disabled={sending || uploading}
+                      onClick={() =>
+                        setMedia(selection.version, selection.sample_media_id!)
+                      }
+                    >
+                      Use the sample file
+                    </Button>
+                  )}
+                </div>
+              )}
               {extraFields.map(({ key, label, max }) => (
                 <label key={key} className="block space-y-1 text-sm">
                   <span>{label}</span>
@@ -297,6 +370,8 @@ export function WhatsAppTemplatePicker({
                 );
               })}
               <WhatsAppTemplatePreview
+                headerFormat={selection.header_format}
+                mediaUrl={media && `/api/v1${base}/media/${media}`}
                 header={selection.header}
                 headerValue={templateValue(extra, "header")}
                 buttons={selection.buttons}

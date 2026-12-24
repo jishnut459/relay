@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 import { Copy, ExternalLink, Phone, Reply } from "lucide-react";
-import type { TemplateButton } from "@/lib/api";
+import type { HeaderFormat, TemplateButton } from "@/lib/api";
+import { headerFiles } from "@/lib/whatsapp-template-files";
 import { templateText } from "@/lib/whatsapp-templates";
 
 const icons = {
@@ -27,6 +28,8 @@ function formatted(text: string): ReactNode[] {
 }
 
 export function WhatsAppTemplatePreview({
+  headerFormat,
+  mediaUrl,
   header = "",
   headerValue = "",
   body,
@@ -34,6 +37,8 @@ export function WhatsAppTemplatePreview({
   buttons = [],
   values,
 }: {
+  headerFormat?: HeaderFormat;
+  mediaUrl?: string;
   header?: string;
   headerValue?: string;
   body: string;
@@ -47,6 +52,29 @@ export function WhatsAppTemplatePreview({
       className="space-y-1 rounded-lg bg-[#edf4ef] p-3 text-sm text-slate-900"
     >
       <div className="rounded-lg rounded-tl-sm bg-white p-3 shadow-xs">
+        {headerFormat === "IMAGE" && mediaUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={mediaUrl}
+            alt="Header image"
+            className="mb-2 max-h-48 w-full rounded-md object-cover"
+          />
+        ) : headerFormat === "VIDEO" && mediaUrl ? (
+          <video
+            src={mediaUrl}
+            aria-label="Header video"
+            controls
+            preload="metadata"
+            className="mb-2 max-h-48 w-full rounded-md"
+          />
+        ) : (
+          headerFormat && (
+            <p className="mb-2 rounded-md bg-slate-100 p-4 text-center text-muted-foreground">
+              {headerFiles[headerFormat].label}
+              {mediaUrl ? " attached" : " header"}
+            </p>
+          )
+        )}
         {header && (
           <p className="mb-1 break-words font-semibold">
             {header.replace(/\{\{[^}]*\}\}/g, (token) => headerValue || token)}

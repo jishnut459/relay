@@ -198,3 +198,10 @@ test("headers take no emoji or formatting and footers no emoji", () => {
     [],
   );
 });
+
+test("a file header needs a sample and no header text", () => {
+  for (const header_format of ["IMAGE", "VIDEO", "DOCUMENT"]) {
+    assert.ok(found({ header_format }).length > 0, header_format);
+    assert.deepEqual(found({ header_format, header_media_id: "abc" }), []);
+  }
+});

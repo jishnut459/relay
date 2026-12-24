@@ -127,10 +127,24 @@ export type TemplateButton = {
   phone_number?: string;
   example?: string;
 };
+export type HeaderFormat = "IMAGE" | "VIDEO" | "DOCUMENT";
+/** Sends a file as the raw request body; api() only sends JSON. */
+export async function uploadMedia(base: string, file: File): Promise<string> {
+  const response = await fetch(`/api/v1${base}/media`, {
+    method: "POST",
+    headers: { "Content-Type": file.type, "X-CSRF": "1" },
+    body: file,
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.detail || "Could not upload.");
+  return result.id;
+}
 export type Definition = {
   name: string;
   language: string;
   category: "UTILITY" | "MARKETING";
+  header_format?: HeaderFormat;
+  header_media_id?: string;
   header: string;
   body: string;
   footer: string;
@@ -141,6 +155,8 @@ export type Definition = {
 export type Template = {
   name: string;
   language: string;
+  header_format?: HeaderFormat;
+  sample_media_id?: string;
   header: string;
   header_parameter: string;
   body: string;

@@ -60,6 +60,11 @@ export function templateChecks(d: Definition): Check[] {
   );
   need(!emoji.test(d.footer), "Meta does not allow emoji in the footer.");
 
+  need(
+    !d.header_format || !!d.header_media_id,
+    "Upload a sample file for the header.",
+  );
+
   const body = d.body.trim();
   const fields = templateFields(body);
   need(!!body, "Write the message body.");

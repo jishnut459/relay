@@ -17,7 +17,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { api, type Definition } from "@/lib/api";
+import {
+  api,
+  uploadMedia,
+  type Definition,
+  type HeaderFormat,
+} from "@/lib/api";
+import { headerFiles } from "@/lib/whatsapp-template-files";
 import { orderButtons, templateChecks } from "@/lib/whatsapp-template-checks";
 import {
   languageLabel,
@@ -69,6 +75,7 @@ export function TemplateBuilder({
   initial,
   connected,
   simulated,
+  mediaHeaders,
   onClose,
   onSaved,
 }: {
@@ -76,6 +83,7 @@ export function TemplateBuilder({
   initial: Draft;
   connected: boolean;
   simulated: boolean;
+  mediaHeaders: boolean;
   onClose: () => void;
   onSaved: (notice?: string) => void;
 }) {
@@ -149,6 +157,18 @@ export function TemplateBuilder({
     requestAnimationFrame(() =>
       document.getElementById(`template-example-${field}`)?.focus(),
     );
+  }
+
+  async function upload(file: File) {
+    setBusy(true);
+    setError("");
+    try {
+      edit({ header_media_id: await uploadMedia(base, file) });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not upload.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   function leave() {
@@ -320,46 +340,103 @@ export function TemplateBuilder({
                 </div>
               </Section>
               <Section title="Header">
-                <label className="block space-y-1 text-sm">
-                  <span>Header (optional)</span>
-                  <Input
-                    value={definition.header}
-                    maxLength={60}
+                <div className="space-y-1 text-sm">
+                  <label htmlFor="template-header-type">Header type</label>
+                  <Select
+                    id="template-header-type"
+                    value={definition.header_format ?? "TEXT"}
                     disabled={busy}
-                    onChange={(e) => edit({ header: e.target.value })}
-                  />
-                </label>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={busy || !!headerField}
-                  onClick={() =>
-                    edit({
-                      header: `${definition.header}{{${definition.parameter_format === "POSITIONAL" ? "1" : "topic"}}}`,
-                    })
-                  }
-                >
-                  Add header variable
-                </Button>
-                {headerField && (
-                  <label className="block space-y-1 text-sm">
-                    <span>
-                      Fictional example for header{" "}
-                      {templateFieldLabel(headerField)}
+                    className="w-full"
+                    onValueChange={(format) =>
+                      edit({
+                        header_format:
+                          format === "TEXT"
+                            ? undefined
+                            : (format as HeaderFormat),
+                        header_media_id: undefined,
+                        header: "",
+                      })
+                    }
+                  >
+                    <SelectItem value="TEXT">Text or none</SelectItem>
+                    {Object.entries(headerFiles).map(([format, file]) => (
+                      <SelectItem
+                        key={format}
+                        value={format}
+                        disabled={!mediaHeaders}
+                      >
+                        {file.label}
+                      </SelectItem>
+                    ))}
+                  </Select>
+                  {!mediaHeaders && (
+                    <span className="block text-xs text-muted-foreground">
+                      File headers need the Meta app ID to be configured.
                     </span>
+                  )}
+                </div>
+                {definition.header_format ? (
+                  <label className="block space-y-1 text-sm">
+                    <span>Sample file</span>
                     <Input
-                      value={templateValue(
-                        definition.examples,
-                        `header:${headerField}`,
-                      )}
-                      maxLength={1024}
+                      key={definition.header_format}
+                      type="file"
+                      accept={headerFiles[definition.header_format].accept}
                       disabled={busy}
-                      onChange={(e) =>
-                        sample(`header:${headerField}`, e.target.value)
-                      }
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) void upload(file);
+                      }}
                     />
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      {headerFiles[definition.header_format].hint}
+                      {definition.header_media_id && " Sample uploaded."}
+                    </span>
                   </label>
+                ) : (
+                  <>
+                    <label className="block space-y-1 text-sm">
+                      <span>Header (optional)</span>
+                      <Input
+                        value={definition.header}
+                        maxLength={60}
+                        disabled={busy}
+                        onChange={(e) => edit({ header: e.target.value })}
+                      />
+                    </label>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={busy || !!headerField}
+                      onClick={() =>
+                        edit({
+                          header: `${definition.header}{{${definition.parameter_format === "POSITIONAL" ? "1" : "topic"}}}`,
+                        })
+                      }
+                    >
+                      Add header variable
+                    </Button>
+                    {headerField && (
+                      <label className="block space-y-1 text-sm">
+                        <span>
+                          Fictional example for header{" "}
+                          {templateFieldLabel(headerField)}
+                        </span>
+                        <Input
+                          value={templateValue(
+                            definition.examples,
+                            `header:${headerField}`,
+                          )}
+                          maxLength={1024}
+                          disabled={busy}
+                          onChange={(e) =>
+                            sample(`header:${headerField}`, e.target.value)
+                          }
+                        />
+                      </label>
+                    )}
+                  </>
                 )}
               </Section>
               <Section title="Message">
@@ -467,6 +544,11 @@ export function TemplateBuilder({
             </div>
             <aside className="min-w-0 space-y-4 lg:sticky lg:top-4">
               <WhatsAppTemplatePreview
+                headerFormat={definition.header_format}
+                mediaUrl={
+                  definition.header_media_id &&
+                  `/api/v1${base}/media/${definition.header_media_id}`
+                }
                 header={definition.header}
                 headerValue={templateValue(
                   definition.examples,

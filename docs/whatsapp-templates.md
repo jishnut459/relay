@@ -2,7 +2,7 @@
 
 [Issue #123](https://github.com/jishnut459/whatsapp-saas/issues/123) tracks this follow-on to [live onboarding acceptance #111](https://github.com/jishnut459/whatsapp-saas/issues/111).
 
-Owners and administrators build templates in **Automations → Templates**, starting blank or from a starter. A template is Utility or Marketing, with a text body, optional text header (one variable), footer and up to 10 buttons: quick reply, website, call and copy code (Marketing only). Incomplete drafts can be saved; submission needs fictional examples for every variable. The library shows Meta’s assigned category, review status and available rejection reason. Existing approved templates from WhatsApp Manager are available in the inbox when their parts are among these, including the previously supported positional definitions. Image, video and document headers are not supported yet. The library explains which other formats the inbox cannot send.
+Owners and administrators build templates in **Automations → Templates**, starting blank or from a starter. A template is Utility or Marketing, with a text body, optional text header (one variable), footer and up to 10 buttons: quick reply, website, call and copy code (Marketing only). Incomplete drafts can be saved; submission needs fictional examples for every variable. The library shows Meta’s assigned category, review status and available rejection reason. Existing approved templates from WhatsApp Manager are available in the inbox when their parts are among these, including the previously supported positional definitions. A header can instead be an image (PNG or JPEG), document (PDF, both up to 5 MiB) or video (MP4, up to 16 MiB). The builder uploads a sample, which Relay sends to Meta through the Resumable Upload API (needs `META_APP_ID`; without it these header types are disabled for live connections). Each send attaches a file as `media_id`, either a new upload or the sample. Video cannot be sent as a normal reply. The library explains which other formats the inbox cannot send.
 
 ## API
 
@@ -25,6 +25,8 @@ No new environment variables are required. The connected token needs `whatsapp_b
 
 ## Migration and rollback
 
+Migration `000125_media_video` raises the stored-file limit for MP4 only. Rollback keeps stored videos and restores the 5 MiB limit for new files. The Caddy request limit is 17 MB; recreate the proxy when deploying.
+
 Migration `000124_message_template_extra` stores the header and button values of queued sends. Stop all API processes and workers before rolling it back; the down migration marks queued and retrying sends that carry these values as failed.
 
 Migration `000117_whatsapp_templates` adds workspace-owned draft and submission-attempt tables plus a message version column. Existing queued positional rows retain their array values and are checked against their rendered body at dispatch. New named sends use a JSON object keyed by parameter name.
@@ -37,7 +39,7 @@ Use [the local simulator](local-mvp.md) and run `npm run test:e2e -- e2e/whatsap
 
 ## Live Meta acceptance
 
-Status is pending. Not yet verified against Meta: the copy-code send component (`sub_type: copy_code`, `coupon_code`), a website button variable on a named template, and a named header variable at send time. Use a build from #123 only after the #111 live onboarding evidence and with an authorized Meta business account and test recipient.
+Status is pending. Not yet verified against Meta: the copy-code send component (`sub_type: copy_code`, `coupon_code`), a website button variable on a named template, media header samples and sends, and a named header variable at send time. Use a build from #123 only after the #111 live onboarding evidence and with an authorized Meta business account and test recipient.
 
 1. Save and reload an incomplete Utility draft. Add a complete definition and fictional examples, submit, and record the resulting Meta status and category. Verify an approved result and the rejection reason for a rejected fixture if available.
 2. Create a second text template directly in the same WABA’s WhatsApp Manager. Refresh Relay’s library and verify that the external template and its language appear when approved.
