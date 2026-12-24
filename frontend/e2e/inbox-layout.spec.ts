@@ -321,7 +321,8 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
     const inbox = await page
       .getByRole("region", { name: "Shared inbox" })
       .boundingBox();
-    expect(inbox!.y).toBe(width <= 720 ? 56 : 64);
+    // An open chat hides the top bar on phones.
+    expect(inbox!.y).toBe(width <= 720 ? 0 : 64);
     expect(Math.round(inbox!.y + inbox!.height)).toBe(900);
     const composer = await page.locator(".message-composer").boundingBox();
     expect(composer!.y + composer!.height).toBeLessThanOrEqual(900);

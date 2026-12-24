@@ -1,4 +1,5 @@
 import { createAccount } from "./account";
+import { openPage } from "./navigate";
 import {
   test,
   expect,
@@ -876,11 +877,7 @@ test.describe("device Back", () => {
   }) => {
     await setup(page);
     await page.goto("/");
-    await page
-      .getByRole("banner")
-      .getByRole("button", { name: "Expand navigation" })
-      .click();
-    await page.getByRole("button", { name: "Workspace settings" }).click();
+    await openPage(page, "Workspace settings");
     const opener = page.getByRole("button", { name: "New workspace" });
     await expect(opener).toBeVisible();
     // Short enough for the page itself to scroll.
@@ -929,5 +926,264 @@ test.describe("device Back", () => {
     await page.goBack();
     await expect(replyBox(page)).toHaveCount(0);
     await expect(row(page)).toContainText("Draft: Keep me");
+  });
+});
+
+const bar = (page: Page) =>
+  page.getByRole("navigation", { name: "Main navigation" });
+const barButton = (page: Page, name: string) =>
+  bar(page).getByRole("button", { name, exact: true });
+const moreSheet = (page: Page) =>
+  page.getByRole("dialog", { name: "More", exact: true });
+const pageTitle = (page: Page, name: string) =>
+  page.getByRole("heading", { name, exact: true, level: 1 });
+
+test.describe("phone navigation", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("phone navigation reaches every page", async ({ page }) => {
+    await setup(page);
+    await page.goto("/");
+    await expect(bar(page).getByRole("button")).toHaveText([
+      /Inbox$/,
+      "Contacts",
+      "Automations",
+      "More",
+    ]);
+    await expect(rail(page)).toHaveCount(0);
+    // Both customers are waiting, and the count is not only a picture.
+    await expect(barButton(page, "Team Inbox")).toHaveAccessibleDescription(
+      "2 unread messages",
+    );
+    for (const button of await bar(page).getByRole("button").all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    const current = bar(page).locator('[aria-current="page"]');
+    for (const [name, title] of [
+      ["Contacts", "Contacts"],
+      ["Automations", "WhatsApp templates"],
+      ["Team Inbox", "Team Inbox"],
+    ]) {
+      await barButton(page, name).click();
+      await expect(pageTitle(page, title)).toBeVisible();
+      await expect(barButton(page, name)).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      await expect(current).toHaveCount(1);
+    }
+    for (const [name, title] of [
+      ["Campaigns", "Campaigns"],
+      ["Reports", "Team performance"],
+      ["Workspace settings", "Settings"],
+    ]) {
+      await barButton(page, "More").click();
+      await expect(moreSheet(page).getByRole("button")).toHaveText([
+        "Campaigns",
+        "Reports",
+        "Settings",
+        "Close",
+      ]);
+      const button = moreSheet(page).getByRole("button", { name, exact: true });
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await button.click();
+      await expect(moreSheet(page)).toHaveCount(0);
+      await expect(pageTitle(page, title)).toBeVisible();
+      await expect(barButton(page, "More")).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      await expect(current).toHaveCount(1);
+      await barButton(page, "More").click();
+      await expect(
+        moreSheet(page).getByRole("button", { name, exact: true }),
+      ).toHaveAttribute("aria-current", "page");
+      await page.keyboard.press("Escape");
+      await expect(moreSheet(page)).toHaveCount(0);
+    }
+  });
+
+  test("agents do not see Reports", async ({ page }) => {
+    await setup(page);
+    // A real agent needs another account, and this is about the menu alone.
+    await page.route("**/api/v1/workspaces", async (route) => {
+      const response = await route.fetch();
+      const workspaces: object[] = await response.json();
+      await route.fulfill({
+        response,
+        json: workspaces.map((w) => ({ ...w, role: "agent" })),
+      });
+    });
+    await page.goto("/");
+    await openPage(page, "Automations");
+    await expect(pageTitle(page, "Automations")).toBeVisible();
+    await expect(barButton(page, "Automations")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await barButton(page, "More").click();
+    await expect(moreSheet(page).getByRole("button")).toHaveText([
+      "Campaigns",
+      "Settings",
+      "Close",
+    ]);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("the More sheet leaves no extra Back step", async ({ page }) => {
+    await setup(page);
+    await page.goto("about:blank");
+    await page.goto("/");
+    const more = barButton(page, "More");
+    for (const close of ["Back", "Escape", "outside", "Close"]) {
+      await more.click();
+      await expect(moreSheet(page)).toBeVisible();
+      await expect.poll(() => depth(page)).toBe(1);
+      if (close === "Back") await page.goBack();
+      else if (close === "Escape") await page.keyboard.press("Escape");
+      else if (close === "outside") await page.mouse.click(195, 100);
+      else await moreSheet(page).getByRole("button", { name: close }).click();
+      await expect(moreSheet(page)).toHaveCount(0);
+      await expect.poll(() => depth(page)).toBe(0);
+      await expect(more).toBeFocused();
+    }
+    await openPage(page, "Campaigns");
+    await expect(moreSheet(page)).toHaveCount(0);
+    await expect(pageTitle(page, "Campaigns")).toBeVisible();
+    await expect.poll(() => depth(page)).toBe(0);
+    await page.goBack();
+    await expect(page).toHaveURL("about:blank");
+  });
+
+  test("the bars hide while a chat is open", async ({ page }) => {
+    const { api, base } = await setup(page);
+    await openChat(page);
+    const topBar = page.getByRole("banner");
+    const back = page.getByRole("button", { name: "Back to conversations" });
+    for (const leave of [() => back.click(), () => page.goBack()]) {
+      await expect(topBar).toBeHidden();
+      await expect(bar(page)).toBeHidden();
+      // The chat takes the whole screen.
+      expect(await bounds(page.locator(".thread-detail"))).toEqual([
+        0, 0, 390, 844,
+      ]);
+      await expect.poll(() => depth(page)).toBe(1);
+      await leave();
+      await expect(topBar).toBeVisible();
+      await expect(bar(page)).toBeInViewport({ ratio: 1 });
+      await row(page).click();
+    }
+    // The bars also return when the inbox closes the chat itself.
+    await expect(bar(page)).toBeHidden();
+    await page.route("**/conversations/*", (route) =>
+      route.fulfill({ status: 404, json: { detail: "Not found" } }),
+    );
+    await api(`${base}/fake/inbound`, "POST", {
+      id: crypto.randomUUID(),
+      name: "Test Customer",
+      phone: "919876541234",
+      body: "Anyone there?",
+    });
+    await expect(page.getByText("no longer available")).toBeVisible();
+    await expect(bar(page)).toBeVisible();
+  });
+
+  test("the last control on a page clears the bottom bar", async ({ page }) => {
+    await setup(page);
+    await page.goto("/");
+    await openPage(page, "Workspace settings");
+    await expect(pageTitle(page, "Settings")).toBeVisible();
+    for (const [width, height] of [
+      [390, 500],
+      [320, 500],
+    ]) {
+      await page.setViewportSize({ width, height });
+      const last = page.locator("main button:visible").last();
+      await page.evaluate(() =>
+        window.scrollTo(0, document.documentElement.scrollHeight),
+      );
+      expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+      const clear = async () => {
+        const box = (await last.boundingBox())!;
+        return box.y + box.height <= (await bar(page).boundingBox())!.y;
+      };
+      expect(await clear()).toBe(true);
+      await expect(bar(page)).toBeInViewport({ ratio: 1 });
+      // Focus on the bar itself leaves the page where it is.
+      await page.evaluate(() => window.scrollTo(0, 20));
+      await barButton(page, "Contacts").focus();
+      expect(await page.evaluate(() => window.scrollY)).toBe(20);
+      // Focus must not rest on a control that the bar covers either.
+      await last.evaluate((control) => {
+        control.blur();
+        window.scrollBy(
+          0,
+          control.getBoundingClientRect().bottom - innerHeight,
+        );
+      });
+      expect(await clear()).toBe(false);
+      await last.focus();
+      await expect.poll(clear).toBe(true);
+    }
+  });
+
+  test("setup can be left on a phone", async ({ page }) => {
+    const { api, base } = await setup(page, { names: [] });
+    await api(base, "PATCH", { team_done: false });
+    await page.goto("/");
+    await openPage(page, "Workspace settings");
+    await page.getByRole("button", { name: "Continue setup" }).click();
+    const setupPage = page.getByRole("region", { name: "Inbox setup" });
+    await expect(setupPage).toBeVisible();
+    await openPage(page, "Team Inbox");
+    await expect(setupPage).toHaveCount(0);
+    await expect(pageTitle(page, "Team Inbox")).toBeVisible();
+  });
+});
+
+test.describe("around a notch", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("controls stay out of the notch and home indicator", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await setup(page);
+    await page.goto("/");
+    const insets = { left: 59, right: 59, bottom: 21 };
+    const device = await context.newCDPSession(page);
+    await device.send("Emulation.setSafeAreaInsetsOverride", { insets });
+    /** Visible controls that reach into the unsafe edges of the screen. */
+    const unsafe = () =>
+      page.evaluate(
+        ({ left, right, bottom }) =>
+          [...document.querySelectorAll("button, input, textarea, a")]
+            .filter((control) => {
+              const box = control.getBoundingClientRect();
+              return (
+                control.checkVisibility() &&
+                box.width > 1 &&
+                !control.closest(".conversation-scroll") &&
+                (box.left < left ||
+                  box.right > innerWidth - right ||
+                  (box.top < innerHeight && box.bottom > innerHeight - bottom))
+              );
+            })
+            .map((c) => c.getAttribute("aria-label") || c.textContent),
+        insets,
+      );
+    await expect(barButton(page, "More")).toBeVisible();
+    await expect.poll(unsafe).toEqual([]);
+    await barButton(page, "More").tap();
+    await expect(moreSheet(page)).toBeInViewport({ ratio: 1 });
+    await expect.poll(unsafe).toEqual([]);
+    await page.goBack();
+    await expect(moreSheet(page)).toHaveCount(0);
+    await row(page).tap();
+    await expect(replyBox(page)).toBeVisible();
+    await expect.poll(unsafe).toEqual([]);
   });
 });

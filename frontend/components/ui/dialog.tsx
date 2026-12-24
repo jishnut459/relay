@@ -75,15 +75,34 @@ function DialogOverlay({
   );
 }
 
+const safeBottom = "pb-[calc(1rem+env(safe-area-inset-bottom))]";
+const safeRight = "pr-[calc(1rem+env(safe-area-inset-right))]";
+const safeLeft = "pl-[calc(1rem+env(safe-area-inset-left))]";
+const safeTop = "pt-[calc(1rem+env(safe-area-inset-top))]";
+
 /** Where a dialog sits. Side panels and sheets slide in from their edge. */
 const sides = {
   center:
     "top-[50%] left-[50%] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] rounded-lg border duration-200 data-ending-style:animate-out data-ending-style:fade-out-0 data-ending-style:zoom-out-95 data-starting-style:animate-in data-starting-style:fade-in-0 data-starting-style:zoom-in-95 sm:max-w-lg sm:p-6",
-  right:
+  right: cn(
+    safeTop,
+    safeRight,
+    safeBottom,
     "inset-y-0 right-0 w-[340px] max-w-full border-l transition-transform duration-200 data-ending-style:translate-x-full data-starting-style:translate-x-full",
-  bottom:
+  ),
+  bottom: cn(
+    safeRight,
+    safeBottom,
+    safeLeft,
     "inset-x-0 bottom-0 max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-t-2xl border-t transition-transform duration-200 data-ending-style:translate-y-full data-starting-style:translate-y-full",
-  full: "inset-0 transition-transform duration-200 data-ending-style:translate-y-full data-starting-style:translate-y-full",
+  ),
+  full: cn(
+    safeTop,
+    safeRight,
+    safeBottom,
+    safeLeft,
+    "inset-0 transition-transform duration-200 data-ending-style:translate-y-full data-starting-style:translate-y-full",
+  ),
 };
 
 function DialogContent({

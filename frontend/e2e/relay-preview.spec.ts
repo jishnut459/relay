@@ -25,17 +25,23 @@ for (const width of [320, 390, 768, 1440]) {
     if (width === 390) {
       await expect(maya).toBeVisible();
       await capture(page, "relay-revamp-mobile-queue");
-      await page
-        .getByRole("banner")
-        .getByRole("button", { name: "Expand navigation" })
-        .click();
+      // Only the inbox works in the preview, but More opens as in the app.
+      await page.getByRole("button", { name: "More", exact: true }).click();
+      const sheet = page.getByRole("dialog", { name: "More" });
       await expect(
-        page.getByRole("button", { name: "Collapse navigation" }),
-      ).toBeVisible();
-      await capture(page, "relay-revamp-mobile-drawer");
-      await page.getByRole("button", { name: "Collapse navigation" }).click();
+        sheet.getByRole("button", { name: /^Reports/ }),
+      ).toBeDisabled();
+      await capture(page, "relay-revamp-mobile-more");
+      await page.goBack();
+      await expect(sheet).toHaveCount(0);
     }
-    if (width <= 720) await maya.click();
+    if (width <= 720) {
+      await maya.click();
+      await expect(page.getByRole("banner")).toBeHidden();
+      await expect(
+        page.getByRole("navigation", { name: "Main navigation" }),
+      ).toBeHidden();
+    }
     if (width === 390) {
       const details = page.getByRole("button", {
         name: "Contact details",

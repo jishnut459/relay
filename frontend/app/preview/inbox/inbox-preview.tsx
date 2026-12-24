@@ -3,13 +3,22 @@
 import { useEffect, useState } from "react";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { WorkspaceSidebar } from "@/components/workspace-sidebar";
+import { MobileNavigation } from "@/components/mobile-navigation";
 import { Inbox } from "@/components/inbox";
 import { useDrafts } from "@/components/use-drafts";
 import { useScreen } from "@/components/use-screen";
 import { createPreviewRequest, members, user } from "./fixtures";
 
+// Only the inbox works here, so its button has nowhere to go.
+const navigation = {
+  view: "inbox",
+  navigate: () => {},
+  canManageWorkspace: true,
+  preview: true,
+};
+
 export function InboxPreview() {
-  const [expanded, setExpanded] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const screen = useScreen();
   const [ready, setReady] = useState(false);
   const [request] = useState(createPreviewRequest);
@@ -38,26 +47,18 @@ export function InboxPreview() {
   return (
     <div
       data-screen={screen}
-      className={`workspace-shell inbox-active ${expanded ? "sidebar-expanded" : "sidebar-collapsed"}`}
+      className={`workspace-shell inbox-active ${chatOpen ? "chat-open" : ""}`}
     >
       <WorkspaceHeader
         user={user}
         role="owner"
         live={false}
         busy={busy}
-        onExpandNavigation={!expanded ? () => setExpanded(true) : undefined}
         onSignOut={() => {}}
         onAvailability={() => {}}
         onAccountOpen={() => {}}
       />
-      <WorkspaceSidebar
-        view="inbox"
-        sidebarExpanded={expanded}
-        setSidebarExpanded={setExpanded}
-        navigate={() => setExpanded(false)}
-        canManageWorkspace
-        preview
-      />
+      {screen !== "phone" && <WorkspaceSidebar {...navigation} />}
       <main className="min-w-0">
         <div className="workspace-content inbox-page">
           {error && <p role="alert">{error}</p>}
@@ -74,9 +75,11 @@ export function InboxPreview() {
             busy={busy}
             initialConversation={screen === "phone" ? "" : "1"}
             request={request}
+            onChatOpenChange={setChatOpen}
           />
         </div>
       </main>
+      {screen === "phone" && <MobileNavigation {...navigation} />}
     </div>
   );
 }

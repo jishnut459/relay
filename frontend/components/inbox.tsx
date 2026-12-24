@@ -96,6 +96,7 @@ export function Inbox({
   firstConversationBanner,
   draftStore,
   request: inboxRequest = api,
+  onChatOpenChange,
 }: {
   base: string;
   user: User;
@@ -111,6 +112,8 @@ export function Inbox({
   firstConversationBanner?: ReactNode;
   draftStore: ReturnType<typeof useDrafts>;
   request?: typeof api;
+  /** Also reports false when the inbox leaves the page. */
+  onChatOpenChange?: (open: boolean) => void;
 }) {
   const [conversations, setConversations] = useState<Conversation[]>([]),
     [selected, setSelected] = useState(initialConversation),
@@ -150,6 +153,10 @@ export function Inbox({
     () => setSelected(""),
     !!selected,
   );
+  useLayoutEffect(() => {
+    onChatOpenChange?.(!!selected);
+    return () => onChatOpenChange?.(false);
+  }, [selected, onChatOpenChange]);
   const chat = draftStore.drafts[selected] ?? emptyDraft;
   const note = chat.mode === "note";
   const { body, media } = chat[chat.mode];

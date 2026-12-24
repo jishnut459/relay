@@ -60,6 +60,7 @@ import { useScreen } from "@/components/use-screen";
 import { AgentPerformance } from "@/components/agent-performance";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { WorkspaceSidebar } from "@/components/workspace-sidebar";
+import { MobileNavigation } from "@/components/mobile-navigation";
 import { MetaPreparation } from "@/components/meta-preparation";
 import { EmbeddedSignup } from "@/components/embedded-signup";
 import { InboxDialogContent } from "@/components/inbox-dialog";
@@ -87,7 +88,7 @@ export default function Home() {
     [wid, setWid] = useState(""),
     [view, setView] = useState("inbox"),
     [onboardingConversation, setOnboardingConversation] = useState(""),
-    [sidebarExpanded, setSidebarExpanded] = useState(false),
+    [chatOpen, setChatOpen] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [revision, setRevision] = useState(0),
@@ -229,7 +230,6 @@ export default function Home() {
   const navigate = (nextView: string) => {
     if (nextView === "settings") setSettingsSection("business");
     setView(nextView);
-    setSidebarExpanded(false);
   };
   if (loading)
     return (
@@ -245,21 +245,22 @@ export default function Home() {
         invitationError={invitationError}
       />
     );
+  const navigation = {
+    view,
+    navigate,
+    canManageWorkspace: !!workspace && workspace.role !== "agent",
+    unread: badge,
+  };
   return (
     <div
       data-screen={screen}
-      className={`workspace-shell ${view === "inbox" && workspace ? "inbox-active" : ""} ${view === "setup" ? "setup-active" : ""} ${sidebarExpanded ? "sidebar-expanded" : "sidebar-collapsed"}`}
+      className={`workspace-shell ${view === "inbox" && workspace ? "inbox-active" : ""} ${chatOpen ? "chat-open" : ""}`}
     >
       <WorkspaceHeader
         user={user}
         role={workspace?.role}
         live={live}
         busy={busy}
-        onExpandNavigation={
-          (view === "inbox" || view === "setup") && !sidebarExpanded
-            ? () => setSidebarExpanded(true)
-            : undefined
-        }
         member={members.find((m) => m.id === user.id)}
         timezone={workspace?.profile.timezone}
         onAccountOpen={() => void refresh().catch((e) => setError(e.message))}
@@ -276,18 +277,10 @@ export default function Home() {
             setUser(null);
             setWorkspaces([]);
             setWid("");
-            setSidebarExpanded(false);
           })
         }
       />
-      <WorkspaceSidebar
-        view={view}
-        sidebarExpanded={sidebarExpanded}
-        setSidebarExpanded={setSidebarExpanded}
-        navigate={navigate}
-        canManageWorkspace={!!workspace && workspace.role !== "agent"}
-        unread={badge}
-      />
+      {screen !== "phone" && <WorkspaceSidebar {...navigation} />}
       <main className="min-w-0">
         <div
           className={`workspace-content ${view === "inbox" && workspace ? "inbox-page" : ""}`}
@@ -589,11 +582,13 @@ export default function Home() {
                 connected={connection?.status === "connected"}
                 run={run}
                 busy={busy}
+                onChatOpenChange={setChatOpen}
               />
             </>
           )}
         </div>
       </main>
+      {screen === "phone" && <MobileNavigation {...navigation} />}
     </div>
   );
 }

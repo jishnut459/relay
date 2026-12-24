@@ -373,15 +373,6 @@ test("expired replies guide template use and mobile actions remain accessible", 
         expect(box!.height).toBeGreaterThanOrEqual(44);
       }
       expect((await page.locator("main").boundingBox())!.x).toBe(0);
-      await page
-        .getByRole("button", { name: "Expand navigation", exact: true })
-        .click();
-      await expect(
-        page.getByRole("navigation", { name: "Main navigation" }),
-      ).toBeVisible();
-      await page
-        .getByRole("button", { name: "Close navigation", exact: true })
-        .click({ position: { x: width - 10, y: 100 } });
     }
     expect(
       await page.evaluate(

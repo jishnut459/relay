@@ -235,7 +235,7 @@ export function TemplateBuilder({
     <Dialog open onOpenChange={(open) => !open && leave()}>
       <DialogContent
         showCloseButton={false}
-        className="flex h-dvh w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:max-w-none sm:p-0"
+        className="safe-area flex h-dvh w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 sm:max-w-none"
       >
         <div className="flex shrink-0 flex-wrap items-center gap-3 border-b bg-card px-4 py-3">
           <Button variant="ghost" size="sm" disabled={busy} onClick={leave}>
