@@ -1,9 +1,15 @@
-﻿"use client";
+"use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { InboxDialogContent } from "@/components/inbox-dialog";
-import { WhatsAppTemplatePreview } from "@/components/whatsapp-template-picker";
+import {
+  startDraft,
+  TemplateBuilder,
+  type Draft,
+} from "@/components/whatsapp-template-builder";
+import { WhatsAppTemplatePreview } from "@/components/whatsapp-template-preview";
+import { TemplateStart } from "@/components/whatsapp-template-start";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -15,22 +21,9 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectItem } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { api, type Template } from "@/lib/api";
-import {
-  languageLabel,
-  languages,
-  templateFieldLabel,
-  templateFields,
-  templateMatches,
-  templateValue,
-} from "@/lib/whatsapp-templates";
+import { api, type Definition, type Template } from "@/lib/api";
+import { languageLabel, templateMatches } from "@/lib/whatsapp-templates";
 
-type Definition = Pick<
-  Template,
-  "name" | "language" | "body" | "footer" | "parameter_format"
-> & { examples: Record<string, string> };
-type Draft = { id: string; revision: number; definition: Definition };
 type LibraryEntry = Template & {
   id: string;
   draft_id?: string;
@@ -50,23 +43,6 @@ type Library = {
   catalog_error?: string;
 };
 
-const starters: Record<string, Partial<Definition>> = {
-  "Order update": {
-    name: "order_status_update",
-    body: "Hi {{customer_name}}, your order {{order_number}} is on its way. We’ll let you know when it’s delivered.",
-    examples: { customer_name: "Sam Rivera", order_number: "ORD-1042" },
-  },
-  "Appointment reminder": {
-    name: "appointment_reminder",
-    body: "Hi {{customer_name}}, this is a reminder about your appointment on {{appointment_date}}. Reply if you need to reschedule.",
-    examples: {
-      customer_name: "Sam Rivera",
-      appointment_date: "Tuesday at 10 am",
-    },
-  },
-  Blank: { name: "utility_update" },
-};
-
 function statusLabel(status: string) {
   return status
     .toLowerCase()
@@ -74,28 +50,15 @@ function statusLabel(status: string) {
     .replace(/^./, (letter) => letter.toUpperCase());
 }
 
-function startDraft(definition: Partial<Definition> = {}): Draft {
-  return {
-    id: "",
-    revision: 0,
-    definition: {
-      name: "",
-      language: "en_US",
-      body: "",
-      footer: "",
-      parameter_format: "NAMED",
-      examples: {},
-      ...definition,
-    },
-  };
-}
-
 function entryDefinition(entry: LibraryEntry): Definition {
   return {
     name: entry.name,
     language: entry.language,
+    category: entry.category === "MARKETING" ? "MARKETING" : "UTILITY",
+    header: entry.header ?? "",
     body: entry.body,
     footer: entry.footer,
+    buttons: entry.buttons ?? [],
     parameter_format: entry.parameter_format,
     examples: entry.examples ?? {},
   };
@@ -264,6 +227,21 @@ export function WhatsAppTemplateLibrary({
     ? "Refresh simulated catalog"
     : "Refresh from Meta";
 
+  if (choosing)
+    return (
+      <>
+        {header(null)}
+        <TemplateStart
+          onCancel={() => setChoosing(false)}
+          onChoose={(definition) => {
+            setChoosing(false);
+            setNotice("");
+            setDraft(startDraft(definition));
+          }}
+        />
+      </>
+    );
+
   return (
     <>
       {header(
@@ -408,12 +386,13 @@ export function WhatsAppTemplateLibrary({
               </DialogHeader>
               <div className="inbox-dialog-body space-y-3 text-sm">
                 {badges(viewed)}
-                <p className="whitespace-pre-wrap break-words">{viewed.body}</p>
-                {viewed.footer && (
-                  <p className="break-words text-xs text-muted-foreground">
-                    {viewed.footer}
-                  </p>
-                )}
+                <WhatsAppTemplatePreview
+                  header={viewed.header}
+                  body={viewed.body}
+                  footer={viewed.footer}
+                  buttons={viewed.buttons}
+                  values={{}}
+                />
                 {viewed.status === "REJECTED" && viewed.rejection && (
                   <p className="break-words text-red-700">{viewed.rejection}</p>
                 )}
@@ -430,37 +409,8 @@ export function WhatsAppTemplateLibrary({
             </InboxDialogContent>
           </Dialog>
         )}
-        {choosing && (
-          <Dialog open onOpenChange={setChoosing}>
-            <InboxDialogContent className="sm:max-w-md">
-              <DialogHeader>
-                <DialogTitle>New template</DialogTitle>
-                <DialogDescription>Choose a starting point.</DialogDescription>
-              </DialogHeader>
-              <div className="inbox-dialog-body space-y-2">
-                {Object.entries(starters).map(([label, definition]) => (
-                  <Button
-                    key={label}
-                    variant="outline"
-                    className="h-auto w-full min-w-0 flex-col items-start gap-1 py-3 text-left"
-                    onClick={() => {
-                      setChoosing(false);
-                      setNotice("");
-                      setDraft(startDraft(definition));
-                    }}
-                  >
-                    <span>{label}</span>
-                    <span className="block w-full truncate text-xs font-normal text-muted-foreground">
-                      {definition.body ?? "Write your own message"}
-                    </span>
-                  </Button>
-                ))}
-              </div>
-            </InboxDialogContent>
-          </Dialog>
-        )}
         {draft && (
-          <TemplateEditor
+          <TemplateBuilder
             base={base}
             initial={draft}
             simulated={!!library?.simulated}
@@ -480,251 +430,5 @@ export function WhatsAppTemplateLibrary({
         )}
       </section>
     </>
-  );
-}
-
-function TemplateEditor({
-  base,
-  initial,
-  connected,
-  simulated,
-  onClose,
-  onSaved,
-}: {
-  base: string;
-  initial: Draft;
-  connected: boolean;
-  simulated: boolean;
-  onClose: () => void;
-  onSaved: (notice?: string) => void;
-}) {
-  const [draft, setDraft] = useState(initial);
-  const [otherLanguage, setOtherLanguage] = useState(
-    !Object.hasOwn(languages, initial.definition.language),
-  );
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const bodyInput = useRef<HTMLTextAreaElement>(null);
-  const { definition } = draft;
-  const fields = templateFields(definition.body);
-
-  function edit(change: Partial<Definition>) {
-    setDraft((current) => ({
-      ...current,
-      definition: { ...current.definition, ...change },
-    }));
-    setError("");
-  }
-
-  function addVariable() {
-    let number = 1;
-    const fieldName = () =>
-      definition.parameter_format === "POSITIONAL"
-        ? String(number)
-        : number === 1
-          ? "order_number"
-          : number === 2
-            ? "customer_name"
-            : `detail_${"abcdefghijklmnopqrstuvwxyz"[number - 3]}`;
-    while (fields.includes(fieldName())) number++;
-    const field = fieldName();
-    const start = bodyInput.current?.selectionStart ?? definition.body.length;
-    const end = bodyInput.current?.selectionEnd ?? start;
-    const token = `{{${field}}}`;
-    edit({
-      body:
-        definition.body.slice(0, start) + token + definition.body.slice(end),
-    });
-    requestAnimationFrame(() =>
-      document.getElementById(`template-example-${field}`)?.focus(),
-    );
-  }
-
-  async function save(submit: boolean) {
-    setBusy(true);
-    setError("");
-    try {
-      const examples = Object.fromEntries(
-        fields.map((field) => [
-          field,
-          templateValue(definition.examples, field),
-        ]),
-      );
-      const path = `${base}/template-drafts`;
-      const saved = await api<Draft>(
-        draft.id ? `${path}/${draft.id}` : path,
-        draft.id ? "PUT" : "POST",
-        { ...definition, examples, revision: draft.revision },
-      );
-      setDraft(saved);
-      if (submit) {
-        try {
-          await api(`${path}/${saved.id}/submit`, "POST", {
-            revision: saved.revision,
-          });
-        } catch (err) {
-          onSaved();
-          throw err;
-        }
-      }
-      onSaved(
-        submit
-          ? simulated
-            ? "Submitted for simulated review."
-            : "Submitted to Meta. Refresh the library to check review."
-          : "Template draft saved.",
-      );
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not save this draft.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
-      }}
-    >
-      <InboxDialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>
-            {initial.id
-              ? "Edit WhatsApp template draft"
-              : "Create WhatsApp template"}
-          </DialogTitle>
-          <DialogDescription>
-            Utility messages must relate to a customer request or transaction.{" "}
-            {simulated
-              ? "Review is simulated."
-              : "Meta reviews the template and assigns its category."}
-          </DialogDescription>
-        </DialogHeader>
-        {error && (
-          <p role="alert" className="text-sm text-red-700">
-            {error}
-          </p>
-        )}
-        <div className="inbox-dialog-body space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1 text-sm">
-              <span>Template name</span>
-              <Input
-                value={definition.name}
-                maxLength={512}
-                disabled={busy}
-                onChange={(e) => edit({ name: e.target.value })}
-              />
-              <span className="block text-xs text-muted-foreground">
-                Lowercase letters, digits and underscores.
-              </span>
-            </label>
-            <div className="space-y-1 text-sm">
-              <label htmlFor="template-language">Language</label>
-              <Select
-                id="template-language"
-                value={otherLanguage ? "other" : definition.language}
-                disabled={busy}
-                className="w-full"
-                onValueChange={(language) => {
-                  setOtherLanguage(language === "other");
-                  edit({ language: language === "other" ? "" : language });
-                }}
-              >
-                {Object.keys(languages).map((language) => (
-                  <SelectItem key={language} value={language}>
-                    {languageLabel(language)}
-                  </SelectItem>
-                ))}
-                <SelectItem value="other">Other language code</SelectItem>
-              </Select>
-              {otherLanguage && (
-                <Input
-                  aria-label="Meta language code"
-                  value={definition.language}
-                  placeholder="e.g. zh_TW"
-                  maxLength={16}
-                  disabled={busy}
-                  onChange={(e) => edit({ language: e.target.value })}
-                />
-              )}
-            </div>
-          </div>
-          <label className="block space-y-1 text-sm">
-            <span>Message body</span>
-            <Textarea
-              ref={bodyInput}
-              rows={4}
-              value={definition.body}
-              maxLength={4096}
-              disabled={busy}
-              onChange={(e) => edit({ body: e.target.value })}
-            />
-          </label>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={busy || fields.length >= 20}
-            onClick={addVariable}
-          >
-            Add variable
-          </Button>
-          {!!fields.length && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {fields.map((field) => (
-                <label key={field} className="space-y-1 text-sm">
-                  <span>Fictional example for {templateFieldLabel(field)}</span>
-                  <Input
-                    id={`template-example-${field}`}
-                    value={templateValue(definition.examples, field)}
-                    maxLength={1024}
-                    disabled={busy}
-                    onChange={(e) =>
-                      edit({
-                        examples: {
-                          ...definition.examples,
-                          [field]: e.target.value,
-                        },
-                      })
-                    }
-                  />
-                </label>
-              ))}
-            </div>
-          )}
-          <label className="block space-y-1 text-sm">
-            <span>Footer (optional)</span>
-            <Input
-              value={definition.footer}
-              maxLength={120}
-              disabled={busy}
-              onChange={(e) => edit({ footer: e.target.value })}
-            />
-          </label>
-          <WhatsAppTemplatePreview
-            body={definition.body}
-            footer={definition.footer}
-            values={definition.examples}
-          />
-        </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-2">
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={() => void save(false)}
-          >
-            Save draft
-          </Button>
-          <Button disabled={busy || !connected} onClick={() => void save(true)}>
-            {simulated ? "Submit for simulated review" : "Submit to Meta"}
-          </Button>
-        </div>
-      </InboxDialogContent>
-    </Dialog>
   );
 }

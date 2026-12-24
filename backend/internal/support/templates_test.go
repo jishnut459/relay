@@ -26,17 +26,17 @@ func TestTemplateParameterValidation(t *testing.T) {
 		t.Fatal(params)
 	}
 	template := Template{Body: "Hi {{1}}, order {{2}} for {{1}}", Footer: "Thank you", Parameters: params}
-	got, err := template.render([]string{"Aarav {{2}}", "ORD-1001"})
+	got, err := template.render([]string{"Aarav {{2}}", "ORD-1001"}, nil)
 	if err != nil || got != "Hi Aarav {{2}}, order ORD-1001 for Aarav {{2}}\n\nThank you" {
 		t.Fatal("recursive substitution or bad preview", got, err)
 	}
 	for _, values := range [][]string{nil, {"name"}, {"name", "id", "extra"}, {" ", "id"}, {"name\nnext", "id"}, {strings.Repeat("é", 513), "id"}} {
-		if _, err := template.render(values); err == nil {
+		if _, err := template.render(values, nil); err == nil {
 			t.Fatal("invalid values accepted")
 		}
 	}
 	large := Template{Body: strings.Repeat("x", 4090) + "{{1}}", Parameters: []string{"1"}}
-	if _, err := large.render([]string{"too-long"}); err == nil {
+	if _, err := large.render([]string{"too-long"}, nil); err == nil {
 		t.Fatal("oversized render accepted")
 	}
 }

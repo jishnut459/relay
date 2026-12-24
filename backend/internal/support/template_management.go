@@ -6,6 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -17,16 +20,28 @@ import (
 type templateDraft struct {
 	Name     string            `json:"name"`
 	Language string            `json:"language"`
+	Category string            `json:"category"`
+	Header   string            `json:"header"`
 	Body     string            `json:"body"`
 	Footer   string            `json:"footer"`
+	Buttons  []templateButton  `json:"buttons"`
 	Format   string            `json:"parameter_format"`
-	Examples map[string]string `json:"examples"`
+	Examples map[string]string `json:"examples"` // header samples use "header:<name>"
 }
 
 func (d *templateDraft) normalize() bool {
 	d.Name = strings.TrimSpace(d.Name)
 	d.Language = strings.TrimSpace(d.Language)
+	d.Header = strings.TrimSpace(d.Header)
 	d.Format = strings.ToUpper(d.Format)
+	d.Category = strings.ToUpper(strings.TrimSpace(d.Category))
+	// Drafts saved before categories existed were Utility.
+	if d.Category == "" {
+		d.Category = "UTILITY"
+	}
+	if d.Buttons == nil {
+		d.Buttons = []templateButton{}
+	}
 	if d.Format == "" {
 		d.Format = named
 	}
@@ -34,9 +49,19 @@ func (d *templateDraft) normalize() bool {
 		d.Examples = map[string]string{}
 	}
 	if (d.Format != named && d.Format != positional) || len(d.Name) > 512 || len(d.Language) > 16 ||
-		len(d.Body) > 4096 || len(d.Footer) > 240 || len(d.Examples) > 20 ||
-		strings.ContainsRune(d.Name+d.Language+d.Body+d.Footer, 0) {
+		len(d.Body) > 4096 || len(d.Footer) > 240 || len(d.Examples) > 21 ||
+		len(d.Header) > 240 || len(d.Category) > 32 || len(d.Buttons) > 20 ||
+		strings.ContainsRune(d.Name+d.Language+d.Header+d.Body+d.Footer, 0) {
 		return false
+	}
+	for i := range d.Buttons {
+		b := &d.Buttons[i]
+		b.Type = strings.ToUpper(strings.TrimSpace(b.Type))
+		b.Text, b.URL, b.Phone = strings.TrimSpace(b.Text), strings.TrimSpace(b.URL), strings.TrimSpace(b.Phone)
+		if len(b.Type) > 32 || len(b.Text) > 240 || len(b.URL) > 4096 || len(b.Phone) > 32 || len(b.Example) > 1024 ||
+			strings.ContainsRune(b.Type+b.Text+b.URL+b.Phone+b.Example, 0) {
+			return false
+		}
 	}
 	for field, value := range d.Examples {
 		if len(field) > 200 || len(value) > 1024 || strings.ContainsRune(field+value, 0) {
@@ -59,6 +84,9 @@ func (d templateDraft) validate() string {
 	if utf8.RuneCountInString(d.Footer) > 60 || strings.ContainsAny(d.Footer, "{}\r\n\t") {
 		return "Use a plain text footer of up to 60 characters on one line."
 	}
+	if templateEmoji.MatchString(d.Footer) {
+		return "Meta does not allow emoji in the footer."
+	}
 	fields, ok := templateFields(d.Body, d.Format)
 	body := strings.TrimSpace(d.Body)
 	if !ok || strings.HasPrefix(body, "{{") || strings.HasSuffix(body, "}}") {
@@ -73,7 +101,114 @@ func (d templateDraft) validate() string {
 			return "Enter a fictional single-line example for every variable."
 		}
 	}
+	if d.Category != "UTILITY" && d.Category != "MARKETING" {
+		return "Choose Utility or Marketing."
+	}
+	if detail := d.validateHeader(); detail != "" {
+		return detail
+	}
+	return d.validateButtons()
+}
+
+func (d templateDraft) validateHeader() string {
+	if utf8.RuneCountInString(d.Header) > 60 || strings.ContainsAny(d.Header, "\r\n\t") {
+		return "Use a header of up to 60 characters on one line."
+	}
+	plain := templateVariable.ReplaceAllString(d.Header, "")
+	if templateEmoji.MatchString(plain) || strings.ContainsAny(plain, "*_~`") {
+		return "Meta does not allow emoji or formatting characters in the header."
+	}
+	fields, ok := templateFields(d.Header, d.Format)
+	if !ok || len(fields) > 1 || len(templateVariable.FindAllString(d.Header, -1)) > 1 {
+		return "Use at most one variable in the header."
+	}
+	for _, field := range fields {
+		if !templateValueValid(d.Examples["header:"+field]) {
+			return "Enter a fictional example for the header variable."
+		}
+	}
 	return ""
+}
+
+var (
+	templatePhone = regexp.MustCompile(`^\+?[0-9]{7,20}$`)
+	templateEmoji = regexp.MustCompile(`[\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{1F000}-\x{1FAFF}]`)
+	buttonLimits  = map[string]int{"QUICK_REPLY": 10, "URL": 2, "PHONE_NUMBER": 1, "COPY_CODE": 1}
+)
+
+// dynamicLink reports a link whose last part is filled in at send time.
+func (b templateButton) dynamicLink() bool { return b.Type == "URL" && strings.Contains(b.URL, "{{") }
+
+func validLink(link string) bool {
+	if strings.Contains(link, "{{") {
+		base, found := strings.CutSuffix(link, "{{1}}")
+		if !found || strings.Contains(base, "{{") {
+			return false
+		}
+		link = base
+	}
+	u, err := url.Parse(link)
+	return err == nil && u.Scheme == "https" && u.Host != "" && !strings.ContainsAny(link, " \r\n\t{}")
+}
+
+func (d templateDraft) validateButtons() string {
+	if len(d.Buttons) > 10 {
+		return "Use at most 10 buttons."
+	}
+	counts, replies := map[string]int{}, map[string]bool{}
+	repliesEnded := false
+	for _, b := range d.Buttons {
+		limit, known := buttonLimits[b.Type]
+		if counts[b.Type]++; !known || counts[b.Type] > limit {
+			return "Use up to 10 quick replies, 2 website buttons, 1 call button and 1 copy code button."
+		}
+		if b.Type != "QUICK_REPLY" {
+			repliesEnded = repliesEnded || len(replies) > 0
+		} else if repliesEnded {
+			return "Keep quick reply buttons together."
+		}
+		if b.Type != "COPY_CODE" && (b.Text == "" || utf8.RuneCountInString(b.Text) > 40 || strings.ContainsAny(b.Text, "{}\r\n\t")) {
+			return "Give every button a plain label of up to 40 characters."
+		}
+		switch b.Type {
+		case "QUICK_REPLY":
+			if replies[b.Text] {
+				return "Give each quick reply a different label."
+			}
+			replies[b.Text] = true
+		case "URL":
+			if utf8.RuneCountInString(b.URL) > 2000 || !validLink(b.URL) {
+				return "Use an https link. A variable {{1}} may only be at the end."
+			}
+			if b.dynamicLink() && !templateValueValid(b.Example) {
+				return "Enter a fictional example for the link variable."
+			}
+		case "PHONE_NUMBER":
+			if !templatePhone.MatchString(b.Phone) {
+				return "Enter a phone number with its country code."
+			}
+		case "COPY_CODE":
+			if d.Category != "MARKETING" {
+				return "Copy code buttons need the Marketing category."
+			}
+			if !templateValueValid(b.Example) || utf8.RuneCountInString(b.Example) > 20 {
+				return "Enter a sample code of up to 20 characters."
+			}
+		}
+	}
+	return ""
+}
+
+func (b templateButton) meta() metaButton {
+	out := metaButton{Type: b.Type, Text: b.Text, URL: b.URL, Phone: b.Phone}
+	switch {
+	case b.dynamicLink():
+		out.Example, _ = json.Marshal([]string{b.Example})
+	case b.Type == "COPY_CODE":
+		out.Text = ""
+		out.Example, _ = json.Marshal(b.Example)
+	}
+	return out
 }
 
 func (d templateDraft) components() []templateComponent {
@@ -93,16 +228,47 @@ func (d templateDraft) components() []templateComponent {
 			body.Example.Positional, _ = json.Marshal([][]string{values})
 		}
 	}
-	components := []templateComponent{body}
+	components := []templateComponent{}
+	if d.Header != "" {
+		header := templateComponent{Type: "HEADER", Format: "TEXT", Text: d.Header}
+		headerFields, _ := templateFields(d.Header, d.Format)
+		for _, field := range headerFields {
+			value := d.Examples["header:"+field]
+			header.Example = &templateComponentExample{}
+			if d.Format == named {
+				header.Example.HeaderNamed = []templateExample{{field, value}}
+			} else {
+				header.Example.HeaderPositional = []string{value}
+			}
+		}
+		components = append(components, header)
+	}
+	components = append(components, body)
 	if d.Footer != "" {
 		components = append(components, templateComponent{Type: "FOOTER", Text: d.Footer})
+	}
+	if len(d.Buttons) > 0 {
+		buttons := templateComponent{Type: "BUTTONS"}
+		for _, b := range d.Buttons {
+			buttons.Buttons = append(buttons.Buttons, b.meta())
+		}
+		components = append(components, buttons)
 	}
 	return components
 }
 
 func draftFromMeta(m metaTemplate, t Template) templateDraft {
-	d := templateDraft{Name: t.Name, Language: t.Language, Body: t.Body, Footer: t.Footer, Format: t.Format, Examples: map[string]string{}}
+	d := templateDraft{Name: t.Name, Language: t.Language, Category: t.Category, Header: t.Header, Body: t.Body,
+		Footer: t.Footer, Buttons: t.Buttons, Format: t.Format, Examples: map[string]string{}}
 	for _, c := range m.Components {
+		if strings.ToUpper(c.Type) == "HEADER" && c.Example != nil {
+			for _, example := range c.Example.HeaderNamed {
+				d.Examples["header:"+example.Name] = example.Value
+			}
+			if len(c.Example.HeaderPositional) > 0 {
+				d.Examples["header:1"] = c.Example.HeaderPositional[0]
+			}
+		}
 		if strings.ToUpper(c.Type) != "BODY" || c.Example == nil {
 			continue
 		}
@@ -128,21 +294,34 @@ func draftFromMeta(m metaTemplate, t Template) templateDraft {
 func (d templateDraft) matches(m metaTemplate, a templateAccount) bool {
 	t, unsupported := m.definition(a)
 	expectedFormat := d.Format
-	if len(t.Parameters) == 0 {
+	if len(t.Parameters) == 0 && t.HeaderParameter == "" {
 		// Meta may represent a static template with its default format.
 		expectedFormat = t.Format
 	}
 	if unsupported != "" || m.Name != d.Name || m.Language != d.Language || t.Format != expectedFormat ||
-		t.Body != d.Body || t.Footer != d.Footer {
+		t.Body != d.Body || t.Footer != d.Footer || t.Header != d.Header || !slices.EqualFunc(t.Buttons, d.Buttons, sameButton) {
 		return false
 	}
 	detected := draftFromMeta(m, t)
-	for _, field := range t.Parameters {
+	fields := slices.Clone(t.Parameters)
+	if t.HeaderParameter != "" {
+		fields = append(fields, "header:"+t.HeaderParameter)
+	}
+	for _, field := range fields {
 		if detected.Examples[field] != d.Examples[field] {
 			return false
 		}
 	}
 	return true
+}
+
+// sameButton compares a catalog button with the drafted one. A coupon button's
+// label belongs to Meta.
+func sameButton(provider, drafted templateButton) bool {
+	if drafted.Type == "COPY_CODE" {
+		drafted.Text = ""
+	}
+	return provider == drafted
 }
 
 type templateDraftRecord struct {
@@ -174,8 +353,12 @@ const draftAttemptJoin = ` FROM whatsapp_template_drafts d
 	WHERE d.workspace_id=$1`
 
 func (d *templateDraftRecord) scan(r interface{ Scan(...any) error }, a *templateAttempt) error {
-	return r.Scan(&d.ID, &d.Revision, &d.Draft, &a.ID, &a.Mode, &a.WABA, &a.State, &a.ProviderID,
+	err := r.Scan(&d.ID, &d.Revision, &d.Draft, &a.ID, &a.Mode, &a.WABA, &a.State, &a.ProviderID,
 		&a.Status, &a.Category, &a.Rejection, &a.Failure, &a.RetryAfter, &a.Definition)
+	// Fill the defaults of definitions saved before newer fields existed.
+	d.Draft.normalize()
+	a.Definition.normalize()
+	return err
 }
 
 func loadTemplateDraft(ctx context.Context, db templateQueryer, workspace, id string, lock bool) (templateDraftRecord, templateAttempt, error) {
@@ -352,8 +535,9 @@ func (s *Server) templateLibrary(w http.ResponseWriter, r *http.Request, actor a
 			fields = []string{}
 		}
 		item := templateLibraryEntry{
-			Template: Template{Name: d.Draft.Name, Language: d.Draft.Language, Body: d.Draft.Body, Footer: d.Draft.Footer,
-				Parameters: fields, Category: "UTILITY", Format: d.Draft.Format, Simulated: a.Mode == "fake"},
+			Template: Template{Name: d.Draft.Name, Language: d.Draft.Language, Header: d.Draft.Header, Body: d.Draft.Body,
+				Footer: d.Draft.Footer, Buttons: d.Draft.Buttons, Parameters: fields, Category: d.Draft.Category,
+				Format: d.Draft.Format, Simulated: a.Mode == "fake"},
 			ID: d.ID, DraftID: d.ID, Revision: d.Revision, Status: "DRAFT", Editable: !x.active(), Examples: d.Draft.Examples,
 		}
 		if x.State == "failed" && d.Draft.Name == x.Definition.Name && d.Draft.Language == x.Definition.Language {
@@ -548,9 +732,14 @@ func (s *Server) submitTemplateDraft(w http.ResponseWriter, r *http.Request, act
 	}
 }
 
+// hasVariables checks header and body apart: each has its own limit.
+func (d templateDraft) hasVariables() bool {
+	return templateVariable.MatchString(d.Header) || templateVariable.MatchString(d.Body)
+}
+
 func (s *Server) createMetaTemplate(ctx context.Context, a templateAccount, attempt string, d templateDraft) (metaTemplate, error) {
 	if s.Local && a.Mode == "fake" {
-		m := metaTemplate{ID: "simulated-" + attempt, Category: "UTILITY", Status: "APPROVED"}
+		m := metaTemplate{ID: "simulated-" + attempt, Category: d.Category, Status: "APPROVED"}
 		if strings.HasPrefix(d.Name, "simulate_rejection_") {
 			m.Status, m.Rejection = "REJECTED", "Simulated rejection for review practice."
 		}
@@ -561,9 +750,8 @@ func (s *Server) createMetaTemplate(ctx context.Context, a templateAccount, atte
 	if err != nil {
 		return out, err
 	}
-	data := map[string]any{"name": d.Name, "language": d.Language, "category": "UTILITY", "components": d.components()}
-	fields, _ := templateFields(d.Body, d.Format)
-	if len(fields) > 0 {
+	data := map[string]any{"name": d.Name, "language": d.Language, "category": d.Category, "components": d.components()}
+	if d.hasVariables() {
 		data["parameter_format"] = d.Format
 	}
 	payload, _ := json.Marshal(data)
@@ -595,6 +783,7 @@ func (s *Server) simulatedTemplateCatalog(ctx context.Context, workspace string,
 		if err := rows.Scan(&m.ID, &m.Status, &m.Category, &m.Rejection, &d); err != nil {
 			return nil, err
 		}
+		d.normalize()
 		m.Name, m.Language, m.Format, m.Components = d.Name, d.Language, d.Format, d.components()
 		catalog = append(catalog, m)
 	}

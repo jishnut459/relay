@@ -77,3 +77,7 @@ required. Apply before starting the updated API. Stop API/workers and back up th
 database before `migrate down 1`; rollback drops the saved library and insertion
 counts, while preserving attachments, sent messages and their rendered contents.
 Reapplying creates an empty library; restore a backup to recover saved responses.
+
+Migration 000124 adds `messages.template_extra`, the header and button values of a
+queued template send. Stop API and all workers before rolling it back. The down
+migration marks queued and retrying sends that carry these values as failed.

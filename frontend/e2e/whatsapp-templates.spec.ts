@@ -57,8 +57,8 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   await page.goto("/");
   await openLibrary();
   await page.getByRole("button", { name: "New template" }).click();
-  await page.getByRole("button", { name: /^Blank/ }).click();
-  const editor = page.getByRole("dialog");
+  await page.getByRole("button", { name: /^Start blank/ }).click();
+  const editor = page.getByRole("dialog", { name: /WhatsApp template/ });
   await editor.getByLabel("Template name").fill("unfinished_delivery_draft");
   await editor.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByText("Template draft saved.")).toBeVisible();
@@ -72,13 +72,50 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
     .filter({ hasText: "unfinished_delivery_draft" });
   await unfinished.getByRole("button", { name: "Edit draft" }).click();
   await expect(editor.getByLabel("Message body")).toHaveValue("");
-  await editor.getByRole("button", { name: "Close" }).click();
+  await editor.getByRole("button", { name: "Back" }).click();
+
+  // A promotion is built with buttons, checked, then abandoned on purpose.
+  await page.getByRole("button", { name: "New template" }).click();
+  await page.getByRole("button", { name: /^Weekend offer/ }).click();
+  const submit = editor.getByRole("button", {
+    name: "Submit for simulated review",
+  });
+  await editor.getByRole("button", { name: "Add quick reply" }).click();
+  await editor.getByLabel("Button 1 label").fill("Book now");
+  await editor.getByRole("button", { name: "Add website" }).click();
+  await editor.getByLabel("Button 2 label").fill("See offer");
+  await editor
+    .getByLabel("Button 2 link", { exact: true })
+    .fill("https://example.test/o/{{1}}");
+  const preview = editor.getByLabel("Message preview");
+  await expect(preview).toContainText("Book now");
+  await expect(preview).toContainText("See offer");
+  await expect(submit).toBeDisabled();
+  await expect(
+    editor.getByText("Give the link variable a sample value."),
+  ).toBeVisible();
+  await editor.getByLabel("Button 2 link example").fill("spring");
+  await expect(submit).toBeEnabled();
+  await editor.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("button", { name: "Discard" }).click();
 
   await page.getByRole("button", { name: "New template" }).click();
   await page.getByRole("button", { name: /^Appointment reminder/ }).click();
   await editor
     .getByLabel("Template name")
     .fill("simulate_rejection_appointment");
+  await editor.getByLabel("Category").click();
+  await page.getByRole("option", { name: "Marketing" }).click();
+  await editor.getByLabel("Header (optional)").fill("Visit {{topic}}");
+  await editor.getByLabel("Fictional example for header Topic").fill("Dental");
+  await editor.getByRole("button", { name: "Add quick reply" }).click();
+  await editor.getByLabel("Button 1 label").fill("Confirm");
+  await editor.getByRole("button", { name: "Add website" }).click();
+  await editor.getByLabel("Button 2 label").fill("Directions");
+  await editor
+    .getByLabel("Button 2 link", { exact: true })
+    .fill("https://example.test/d/{{1}}");
+  await editor.getByLabel("Button 2 link example").fill("main");
   await editor
     .getByRole("button", { name: "Submit for simulated review" })
     .click();
@@ -95,6 +132,11 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   await expect(
     editor.getByLabel("Fictional example for Customer name"),
   ).toHaveValue("Sam Rivera");
+  await expect(editor.getByLabel("Category")).toContainText("Marketing");
+  await expect(editor.getByLabel("Header (optional)")).toHaveValue(
+    "Visit {{topic}}",
+  );
+  await expect(editor.getByLabel("Button 2 label")).toHaveValue("Directions");
   await editor.getByLabel("Template name").fill("confirmed_appointment_prompt");
   await editor.getByLabel("Footer (optional)").fill("Relay clinic");
   await editor
@@ -135,7 +177,7 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
     // webhook with an old timestamp so both the browser and server see expiry.
     const connection = await api(page.request, `${base}/connection`);
     const phone = "919800002123";
-    const webhook = async (body: string, timestamp: number) => {
+    const webhook = async (body: string, timestamp: number, button = false) => {
       const data = JSON.stringify({
         object: "whatsapp_business_account",
         entry: [
@@ -149,9 +191,11 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
                     {
                       id: `fake.template.${randomUUID()}`,
                       from: phone,
-                      type: "text",
+                      type: button ? "button" : "text",
                       timestamp: String(timestamp),
-                      text: { body },
+                      ...(button
+                        ? { button: { text: body, payload: body } }
+                        : { text: { body } }),
                     },
                   ],
                 },
@@ -220,6 +264,8 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
     ).toBeFocused();
     const send = picker.getByRole("button", { name: "Send template" });
     await expect(send).toBeDisabled();
+    await picker.getByLabel("Header: Topic").fill("Cleaning");
+    await picker.getByLabel("Directions link ending").fill("north wing");
     await picker.getByRole("button", { name: "Use contact name" }).click();
     await expect(picker.getByLabel("Customer name")).toHaveValue("Priya Rao");
     await picker.getByLabel("Customer name").fill("Priya");
@@ -247,9 +293,15 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
       .locator(".bubble")
       .filter({ hasText: "Friday at noon" });
     await expect(message.getByText("read", { exact: true })).toBeVisible();
+    await expect(message).toContainText("Visit Cleaning");
+    await expect(message).toContainText("[Directions]");
     await expect(
       agent.getByRole("button", { name: "Send reply", exact: true }),
     ).toBeDisabled();
+    await webhook("Confirm", now(), true);
+    await expect(
+      agent.locator(".bubble-inbound").filter({ hasText: /Confirm/ }),
+    ).toBeVisible();
     await webhook("Thanks for confirming", now());
     await expect(
       agent.getByRole("button", { name: "Send reply", exact: true }),
@@ -346,11 +398,62 @@ test("template cards stay the same size and open in full", async ({ page }) => {
   await expect(
     page.getByRole("dialog", { name: "Edit WhatsApp template draft" }),
   ).toBeVisible();
+  // The builder is still open at phone width: nothing may spill off screen.
+  const builder = page.getByRole("dialog", {
+    name: "Edit WhatsApp template draft",
+  });
+  for (const control of [
+    builder.getByRole("button", { name: "Back" }),
+    builder.getByRole("button", { name: "Save draft" }),
+    builder.getByLabel("Template name"),
+    builder.getByLabel("Message body"),
+    builder.getByLabel("Message preview"),
+  ]) {
+    await expect
+      .poll(async () => {
+        const box = (await control.boundingBox())!;
+        return box.x >= 0 && box.x + box.width <= 320;
+      })
+      .toBeTruthy();
+  }
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: long }).click();
   await expect(page.getByRole("dialog")).toContainText("Footer only in dialog");
   await page.keyboard.press("Escape");
+
+  // A button the inbox cannot send must not break the page.
+  await page.route("**/template-library", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        connected: true,
+        simulated: true,
+        entries: [
+          {
+            id: "1",
+            name: "flow_from_manager",
+            language: "en_US",
+            header: "",
+            body: "Open the form.",
+            footer: "",
+            buttons: [{ type: "FLOW", text: "Fill in" }],
+            status: "APPROVED",
+            category: "UTILITY",
+            unsupported: "This template has a part the inbox cannot send yet.",
+            editable: false,
+            can_retry: false,
+          },
+        ],
+      }),
+    }),
+  );
+  await page.reload();
+  await openLibrary();
+  await page.getByRole("button", { name: "flow_from_manager" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Fill in");
+  await page.keyboard.press("Escape");
+  await page.unroute("**/template-library");
 
   await page.route("**/template-library", (route) =>
     route.fulfill({

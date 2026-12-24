@@ -1,0 +1,200 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  desktopHidden,
+  orderButtons,
+  templateChecks,
+} from "./whatsapp-template-checks.ts";
+import { starters } from "./whatsapp-template-starters.ts";
+
+const base = {
+  name: "order_update",
+  language: "en_US",
+  category: "UTILITY",
+  header: "",
+  body: "Hello {{customer_name}}, ready.",
+  footer: "",
+  buttons: [],
+  parameter_format: "NAMED",
+  examples: { customer_name: "Sam" },
+};
+const reply = (text) => ({ type: "QUICK_REPLY", text });
+const link = (url, example = "") => ({
+  type: "URL",
+  text: "Track",
+  url,
+  example,
+});
+const phone = {
+  type: "PHONE_NUMBER",
+  text: "Call",
+  phone_number: "+919800000000",
+};
+const coupon = (example) => ({ type: "COPY_CODE", example });
+const found = (change, level = "error") =>
+  templateChecks({ ...base, ...change }).filter((c) => c.level === level);
+
+test("a complete definition has no findings", () => {
+  assert.deepEqual(templateChecks(base), []);
+  assert.deepEqual(
+    templateChecks({
+      ...base,
+      category: "MARKETING",
+      header: "News for {{city}}",
+      footer: "Bye",
+      examples: { ...base.examples, "header:city": "Pune" },
+      buttons: [
+        reply("Yes"),
+        link("https://e.test/{{1}}", "a"),
+        phone,
+        coupon("SAVE20"),
+      ],
+    }),
+    [],
+  );
+});
+
+test("each blocking rule reports an error", () => {
+  const marketing = (...buttons) => ({ category: "MARKETING", buttons });
+  const cases = {
+    "empty name": { name: "" },
+    "bad name": { name: "Order Update" },
+    "no language": { language: "" },
+    "empty body": { body: " " },
+    "long body": { body: "x".repeat(1025) },
+    "starts with variable": { body: "{{customer_name}} hello." },
+    "ends with variable": { body: "Hello {{customer_name}}" },
+    "broken variable": { body: "Hello {{oops, ready." },
+    "repeated variable": { body: "A {{customer_name}} b {{customer_name}} c." },
+    "missing sample": { examples: {} },
+    "long header": { header: "x".repeat(61) },
+    "two header variables": {
+      header: "{{a}} {{b}}",
+      examples: { ...base.examples, "header:a": "1", "header:b": "2" },
+    },
+    "missing header sample": { header: "For {{city}}" },
+    "long footer": { footer: "x".repeat(61) },
+    "footer variable": { footer: "{{a}}" },
+    "eleven buttons": marketing(
+      ...Array.from({ length: 11 }, (_, i) => reply(`${i}`)),
+    ),
+    "three links": marketing(
+      link("https://a.test"),
+      link("https://b.test"),
+      link("https://c.test"),
+    ),
+    "two phones": marketing(phone, phone),
+    "two coupons": marketing(coupon("a"), coupon("b")),
+    "coupon on utility": { buttons: [coupon("a")] },
+    "empty label": marketing(reply("")),
+    "long label": marketing(reply("x".repeat(41))),
+    "repeated reply": marketing(reply("a"), reply("a")),
+    "http link": marketing(link("http://e.test")),
+    "variable inside link": marketing(link("https://e.test/{{1}}/x", "a")),
+    "link sample": marketing(link("https://e.test/{{1}}")),
+    "bad phone": marketing({
+      type: "PHONE_NUMBER",
+      text: "Call",
+      phone_number: "abc",
+    }),
+    "long coupon": marketing(coupon("x".repeat(21))),
+  };
+  for (const [name, change] of Object.entries(cases))
+    assert.ok(found(change).length > 0, name);
+});
+
+test("promotional words warn only for Utility", () => {
+  for (const word of ["offer", "sale", "discount", "20% off"]) {
+    const body = `Our ${word} is here today.`;
+    assert.equal(found({ body, examples: {} }, "warning").length, 1, word);
+    assert.equal(
+      found({ body, examples: {}, category: "MARKETING" }, "warning").length,
+      0,
+      word,
+    );
+  }
+  assert.equal(
+    found({ body: "Salesforce synced today.", examples: {} }, "warning").length,
+    0,
+  );
+});
+
+test("quick replies are kept together and crowded buttons are flagged", () => {
+  const mixed = [link("https://a.test"), reply("A"), phone, reply("B")];
+  assert.deepEqual(
+    orderButtons(mixed).map((b) => b.type),
+    ["QUICK_REPLY", "QUICK_REPLY", "URL", "PHONE_NUMBER"],
+  );
+  assert.equal(desktopHidden([reply("A"), reply("B"), reply("C")]), false);
+  assert.equal(desktopHidden([link("https://a.test"), phone]), false);
+  assert.equal(desktopHidden([reply("A"), phone]), true);
+  assert.equal(desktopHidden([1, 2, 3, 4].map((i) => reply(`${i}`))), true);
+});
+
+test("every starter passes the checks", () => {
+  const groups = {};
+  for (const starter of starters) {
+    const definition = { ...base, examples: {}, ...starter.definition };
+    assert.deepEqual(templateChecks(definition), [], starter.label);
+    groups[starter.group] = (groups[starter.group] ?? 0) + 1;
+    if (["Offers", "Festivals"].includes(starter.group))
+      assert.equal(definition.category, "MARKETING", starter.label);
+  }
+  assert.deepEqual(Object.keys(groups).sort(), [
+    "Appointments",
+    "Feedback",
+    "Festivals",
+    "Offers",
+    "Orders",
+    "Payments",
+  ]);
+  assert.ok(Object.values(groups).every((count) => count >= 2));
+  assert.equal(new Set(starters.map((s) => s.label)).size, starters.length);
+});
+
+test("variables must match the template's format", () => {
+  const numbered = {
+    body: "Hi {{1}}, order {{2}} is ready.",
+    examples: { 1: "a", 2: "b" },
+  };
+  assert.ok(found(numbered).length > 0);
+  assert.deepEqual(found({ ...numbered, parameter_format: "POSITIONAL" }), []);
+  const positional = { parameter_format: "POSITIONAL", body: "Hi there." };
+  assert.ok(found({ ...positional, body: "Hi {{name}} there." }).length > 0);
+  assert.ok(
+    found({ ...positional, body: "Hi {{2}} there.", examples: { 2: "b" } })
+      .length > 0,
+  );
+  assert.ok(
+    found({
+      header: "For {{1}}",
+      examples: { ...base.examples, "header:1": "x" },
+    }).length > 0,
+  );
+  assert.deepEqual(
+    found({
+      ...positional,
+      header: "For {{1}}",
+      examples: { "header:1": "x" },
+    }),
+    [],
+  );
+});
+
+test("headers take no emoji or formatting and footers no emoji", () => {
+  for (const change of [
+    { header: "Big news 🎉" },
+    { header: "*Sale*" },
+    { header: "a_b" },
+    { footer: "Thanks ✨" },
+  ])
+    assert.ok(found(change).length > 0, JSON.stringify(change));
+  assert.deepEqual(found({ header: "Pay ₹200 – today" }), []);
+  assert.deepEqual(
+    found({
+      header: "For {{first_name}}",
+      examples: { ...base.examples, "header:first_name": "Sam" },
+    }),
+    [],
+  );
+});

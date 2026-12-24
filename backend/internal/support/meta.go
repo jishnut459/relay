@@ -292,11 +292,15 @@ type metaValue struct {
 		Text      struct {
 			Body string `json:"body"`
 		} `json:"text"`
-		Image       *mediaSource `json:"image"`
-		Document    *mediaSource `json:"document"`
-		Audio       *mediaSource `json:"audio"`
-		Video       *mediaSource `json:"video"`
-		Sticker     *mediaSource `json:"sticker"`
+		Image    *mediaSource `json:"image"`
+		Document *mediaSource `json:"document"`
+		Audio    *mediaSource `json:"audio"`
+		Video    *mediaSource `json:"video"`
+		Sticker  *mediaSource `json:"sticker"`
+		// Button is a tap on a template's quick reply.
+		Button struct {
+			Text string `json:"text"`
+		} `json:"button"`
 		Interactive struct {
 			Button struct {
 				Title string `json:"title"`
@@ -448,6 +452,9 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 					} else if len(source.ID) > 100 || len(source.MIME) > 100 || len(source.SHA256) > 100 || source.ID == "" {
 						mediaState, mediaFailure = "failed", "Invalid attachment metadata"
 					}
+				}
+				if m.Type == "button" {
+					body = m.Button.Text
 				}
 				if m.Type == "interactive" {
 					body = m.Interactive.Button.Title
@@ -653,9 +660,9 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 	var secret []byte
 	var mediaID *string
 	var template, language, version, waba, queuedMode, queuedPhone string
-	var valuesJSON []byte
+	var valuesJSON, extraJSON []byte
 	var last *time.Time
-	e := s.Pool.QueryRow(ctx, `SELECT m.body,m.media_id,m.state,m.conversation_id,c.phone_id,c.mode,c.secret,c.status,p.phone,m.template_name,m.template_language,cv.last_inbound,m.template_values,c.waba_id,m.template_version,m.connection_mode,m.connection_phone_id FROM messages m JOIN conversations cv ON cv.workspace_id=m.workspace_id AND cv.id=m.conversation_id JOIN contacts p ON p.workspace_id=cv.workspace_id AND p.id=cv.contact_id JOIN connections c ON c.workspace_id=m.workspace_id WHERE m.workspace_id=$1 AND m.id=$2`, j.Args.Workspace, j.Args.Message).Scan(&body, &mediaID, &state, &conversation, &phoneID, &mode, &secret, &status, &recipient, &template, &language, &last, &valuesJSON, &waba, &version, &queuedMode, &queuedPhone)
+	e := s.Pool.QueryRow(ctx, `SELECT m.body,m.media_id,m.state,m.conversation_id,c.phone_id,c.mode,c.secret,c.status,p.phone,m.template_name,m.template_language,cv.last_inbound,m.template_values,c.waba_id,m.template_version,m.connection_mode,m.connection_phone_id,m.template_extra FROM messages m JOIN conversations cv ON cv.workspace_id=m.workspace_id AND cv.id=m.conversation_id JOIN contacts p ON p.workspace_id=cv.workspace_id AND p.id=cv.contact_id JOIN connections c ON c.workspace_id=m.workspace_id WHERE m.workspace_id=$1 AND m.id=$2`, j.Args.Workspace, j.Args.Message).Scan(&body, &mediaID, &state, &conversation, &phoneID, &mode, &secret, &status, &recipient, &template, &language, &last, &valuesJSON, &waba, &version, &queuedMode, &queuedPhone, &extraJSON)
 	if e != nil {
 		return e
 	}
@@ -674,13 +681,14 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 	}
 	var providerID string
 	var values []string
+	var extra map[string]string
 	var definition Template
 	if template != "" {
 		if status != "connected" || (queuedMode != "" && queuedMode != mode) || (queuedPhone != "" && queuedPhone != phoneID) {
 			e = templateChanged
 		} else {
 			account := templateAccount{Mode: mode, WABA: waba, Phone: phoneID, Secret: secret}
-			definition, values, e = s.validateQueuedTemplate(ctx, j.Args.Workspace, account, template, language, version, body, valuesJSON)
+			definition, values, extra, e = s.validateQueuedTemplate(ctx, j.Args.Workspace, account, template, language, version, body, valuesJSON, extraJSON)
 		}
 	}
 	if e != nil {
@@ -717,7 +725,7 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 		if e == nil {
 			payload := map[string]any{"messaging_product": "whatsapp", "to": recipient, "type": "text", "text": map[string]string{"body": body}}
 			if template != "" {
-				payload = map[string]any{"messaging_product": "whatsapp", "to": recipient, "type": "template", "template": definition.payload(values)}
+				payload = map[string]any{"messaging_product": "whatsapp", "to": recipient, "type": "template", "template": definition.payload(values, extra)}
 			}
 			if mediaID != nil {
 				var ct string
