@@ -1,13 +1,36 @@
 import { createAccount } from "./account";
-import { freshAuthWindow } from "./auth-window";
-import { test, expect, type Page } from "@playwright/test";
+import {
+  test,
+  expect,
+  type BrowserContextOptions,
+  type Page,
+} from "@playwright/test";
 
-/** A signed-in owner with a simulated connection and one inbound chat per name. */
-async function setup(
-  page: Page,
-  names = ["Test Customer", "Another Customer"],
-) {
-  const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
+const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
+const password = "Qa7-local-responsive-test-password";
+const newEmail = () => `responsive-${crypto.randomUUID()}@example.test`;
+
+// Every spec shares the API's limit of 20 auth calls a minute, so the tests here
+// share one account and each makes its own workspace.
+const sharedEmail = newEmail();
+let signedIn: BrowserContextOptions["storageState"];
+test.beforeAll(async ({ playwright }) => {
+  // Long enough to sit out one refusal for that limit.
+  test.setTimeout(90_000);
+  const request = await playwright.request.newContext({ baseURL: origin });
+  await createAccount(request, sharedEmail, password);
+  signedIn = await request.storageState();
+  await request.dispose();
+});
+test.use({ storageState: ({}, provide) => provide(signedIn) });
+
+/**
+ * A signed-in owner with a new workspace, a simulated connection and one inbound
+ * chat per name. Pass `ownAccount` to a test that signs out, which would end the
+ * shared session.
+ */
+async function setup(page: Page, { ownAccount = false } = {}) {
+  const names = ["Test Customer", "Another Customer"];
   const api = async (path: string, method = "GET", data?: unknown) => {
     const response = await page.request.fetch(`/api/v1${path}`, {
       method,
@@ -18,12 +41,17 @@ async function setup(
     const text = await response.text();
     return text ? JSON.parse(text) : undefined;
   };
-  const email = `responsive-${crypto.randomUUID()}@example.test`;
-  const password = "Qa7-local-responsive-test-password";
-  await createAccount(page.request, email, password);
-  const workspace = await api("/workspaces", "POST", {
-    name: "Responsive inbox",
-  });
+  const email = ownAccount ? newEmail() : sharedEmail;
+  if (ownAccount) {
+    await page.context().clearCookies();
+    await createAccount(page.request, email, password);
+  }
+  const name = `Responsive inbox ${crypto.randomUUID().slice(0, 8)}`;
+  const workspace = await api("/workspaces", "POST", { name });
+  await page.addInitScript(
+    (id) => localStorage.setItem("workspace", id),
+    workspace.id,
+  );
   const base = `/workspaces/${workspace.id}`;
   await api(base, "PATCH", {
     business: "Support",
@@ -41,7 +69,7 @@ async function setup(
   await expect
     .poll(async () => (await api(`${base}/conversations`)).length)
     .toBe(names.length);
-  return { api, base, email, password };
+  return { api, base, name, email };
 }
 
 async function openChat(page: Page, name = "Test Customer") {
@@ -290,21 +318,18 @@ test("late results return to their own chat", async ({ page }) => {
 test("changing workspace clears drafts and drops late uploads", async ({
   page,
 }) => {
-  const { api, base } = await setup(page);
-  await api("/workspaces", "POST", { name: "Second workspace" });
-  await page.addInitScript(
-    (id) => localStorage.setItem("workspace", id),
-    base.split("/").pop()!,
-  );
+  const { api, name: first } = await setup(page);
+  const second = `Second ${first}`;
+  await api("/workspaces", "POST", { name: second });
   await openChat(page);
   await replyBox(page).fill("Left behind");
   const release = await hold(page, "**/media");
   await page.getByLabel("Attach file").setInputFiles(png);
 
   await page.getByRole("button", { name: "Workspace settings" }).click();
-  for (const name of ["Second workspace", "Responsive inbox"]) {
+  for (const name of [second, first]) {
     await page.getByLabel("Switch workspace").click();
-    await page.getByRole("option", { name }).click();
+    await page.getByRole("option", { name, exact: true }).click();
     await expect(page.getByLabel("Switch workspace")).toContainText(name);
   }
   await page
@@ -321,7 +346,7 @@ test("changing workspace clears drafts and drops late uploads", async ({
 });
 
 test("signing out clears drafts", async ({ page }) => {
-  const { email, password } = await setup(page);
+  const { email } = await setup(page, { ownAccount: true });
   await openChat(page);
   await replyBox(page).fill("Not for the next person");
   await row(page, "Another Customer").click();
@@ -363,6 +388,18 @@ test.describe("one pane at a time", () => {
     await expect(reason).toBeVisible();
     await expect(row(page)).toBeVisible();
     await expect(replyBox(page)).toHaveCount(0);
+
+    // It is about the list it appeared on, so another list drops it.
+    await page.getByRole("tab", { name: /^All/ }).click();
+    await expect(reason).toHaveCount(0);
+    await row(page).click();
+    await expect(reason).toBeVisible();
+    await page.getByLabel("Filter assignment").click();
+    await page.getByRole("option", { name: "Everyone" }).click();
+    await expect(reason).toHaveCount(0);
+    await row(page).click();
+    await expect(reason).toBeVisible();
+
     await row(page, "Another Customer").click();
     await expect(replyBox(page)).toBeVisible();
     await expect(reason).toHaveCount(0);
@@ -390,7 +427,6 @@ async function openHistory(page: Page) {
 }
 
 test.describe("device Back", () => {
-  freshAuthWindow();
   test.use({ viewport: { width: 390, height: 844 } });
 
   test("Back closes the sheet, then the chat, then leaves", async ({
@@ -467,6 +503,34 @@ test.describe("device Back", () => {
     await expect(page).toHaveURL("about:blank");
   });
 
+  test("accepting an invitation leaves no invite link in history", async ({
+    page,
+  }) => {
+    const { api, name } = await setup(page);
+    // The history is under test, so the API's side of the invitation is faked.
+    const joined: { id: string } = await api("/workspaces", "POST", {
+      name: `Joined ${name}`,
+    });
+    await page.route("**/invitations/preview", (route) =>
+      route.fulfill({
+        json: { workspace: `Joined ${name}`, email: sharedEmail },
+      }),
+    );
+    await page.route("**/invitations/accept", (route) =>
+      route.fulfill({ json: { id: joined.id } }),
+    );
+    await page.goto("about:blank");
+    await page.goto("/?invite=used-link");
+    await row(page).click();
+    await expect.poll(() => depth(page)).toBe(1);
+    await page.getByRole("button", { name: "Accept invitation" }).click();
+    await expect(replyBox(page)).toHaveCount(0);
+    await expect.poll(() => depth(page)).toBe(0);
+    await expect(page).toHaveURL(`${origin}/`);
+    await page.goBack();
+    await expect(page).toHaveURL("about:blank");
+  });
+
   test("Back during a save keeps the dialog", async ({ page }) => {
     await setup(page);
     await openChat(page);
@@ -507,7 +571,7 @@ test.describe("device Back", () => {
     page,
     context,
   }) => {
-    await setup(page);
+    await setup(page, { ownAccount: true });
     await openChat(page);
     await expect.poll(() => depth(page)).toBe(1);
     const other = await context.newPage();

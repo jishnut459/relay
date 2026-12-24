@@ -219,6 +219,7 @@ export function Inbox({
     invalidateList();
     setConversations([]);
     setHasMoreConversations(false);
+    setUnavailable(false);
     setLoading(true);
     return invalidateList;
   }, [base, filter, assigned, invalidateList]);

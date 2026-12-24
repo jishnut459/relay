@@ -66,6 +66,19 @@ import { AutomationsPage } from "@/components/automations-page";
 import { Auth, notifySessionChange } from "@/components/auth";
 
 type Run = (fn: () => Promise<void>) => Promise<void>;
+
+/** Takes a used invitation link out of history, keeping each entry's Back depth. */
+function forgetInvite(token: string) {
+  const clean = () => {
+    if (new URLSearchParams(location.search).get("invite") !== token) return;
+    const depth = history.state?.relayDepth;
+    history.replaceState(depth ? { relayDepth: depth } : null, "", "/");
+  };
+  clean();
+  // The entry under an open chat can only be changed once it is reached.
+  window.addEventListener("popstate", clean);
+}
+
 export default function Home() {
   const [user, setUser] = useState<User | null>(null),
     [loading, setLoading] = useState(true),
@@ -384,7 +397,7 @@ export default function Home() {
                         },
                       );
                       setInvite("");
-                      history.replaceState(null, "", "/");
+                      forgetInvite(invite);
                       await loadWorkspaces();
                       setWid(joined.id);
                       setView("inbox");
