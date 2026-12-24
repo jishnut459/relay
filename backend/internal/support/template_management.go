@@ -615,7 +615,7 @@ func (s *Server) templateLibrary(w http.ResponseWriter, r *http.Request, actor a
 						}
 					}
 					item = match.libraryEntry(a)
-					item.Deletable = templateDeletable(match.Status)
+					item.Deletable = templateDeletable(match.Status) || templateDeleted(match.Status)
 					item.SampleMedia = x.Definition.HeaderMedia
 					item.ID, item.DraftID, item.Revision = d.ID, d.ID, d.Revision
 					// Retain reviewer examples from the submitted draft when Meta
@@ -626,6 +626,8 @@ func (s *Server) templateLibrary(w http.ResponseWriter, r *http.Request, actor a
 					linked[match.ID] = true
 				case x.State == "submitted":
 					item.Notice = "This submitted template is currently missing from Meta’s catalog."
+					// Nothing is left at Meta, whatever its last status was.
+					item.Deletable = true
 				case occupied:
 					item.Notice = "Meta has a different template with this name and language. Review it in WhatsApp Manager."
 				case time.Now().After(x.RetryAfter):

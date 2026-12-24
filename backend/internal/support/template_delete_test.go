@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jishnut459/whatsapp-saas/backend/internal/identity"
 )
@@ -71,6 +72,7 @@ func TestTemplateDelete(t *testing.T) {
 		"13": {ID: "13", Name: "stopped", Language: "en_US", Category: "UTILITY", Status: "DISABLED", Components: body},
 	}
 	deleteStatus, deleted := 200, []string{}
+	var onDelete func()
 	s.HTTPClient = &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
 		status, response := 200, []byte(`{"success":true}`)
 		switch r.Method {
@@ -93,6 +95,9 @@ func TestTemplateDelete(t *testing.T) {
 				t.Errorf("unexpected delete: %s", r.URL)
 			}
 			deleted = append(deleted, id)
+			if onDelete != nil {
+				onDelete()
+			}
 			if deleteStatus == 0 {
 				return nil, io.ErrUnexpectedEOF
 			}
@@ -166,6 +171,14 @@ func TestTemplateDelete(t *testing.T) {
 	owner.request("POST", base+"/template-drafts/"+gone+"/submit", map[string]int{"revision": 1}, 204)
 	delete(provider, "99")
 	deleted = nil
+	// Meta may not list a new submission yet.
+	owner.request("DELETE", library+"/"+gone, nil, 409)
+	if _, err := pool.Exec(ctx, `UPDATE whatsapp_template_attempts SET started_at=now()-interval '3 minutes' WHERE draft_id=$1`, gone); err != nil {
+		t.Fatal(err)
+	}
+	if !getLibrary()["gone en_US"].Deletable {
+		t.Fatal("unlisted template is not deletable")
+	}
 	owner.request("DELETE", library+"/"+gone, nil, 204)
 	if _, ok := getLibrary()["gone en_US"]; ok || len(deleted) != 0 {
 		t.Fatal(deleted, getLibrary())
@@ -183,6 +196,42 @@ func TestTemplateDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner.request("DELETE", library+"/"+pending, nil, 204)
+
+	// Meta deleted it but the answer was lost: the entry can still be removed.
+	lost := newDraft("lost")
+	owner.request("POST", base+"/template-drafts/"+lost+"/submit", map[string]int{"revision": 1}, 204)
+	m := provider["99"]
+	m.Status = "PENDING_DELETION"
+	provider["99"] = m
+	deleted = nil
+	if !getLibrary()["lost en_US"].Deletable {
+		t.Fatal("pending deletion leaves the draft stuck", getLibrary()["lost en_US"])
+	}
+	owner.request("DELETE", library+"/"+lost, nil, 204)
+	delete(provider, "99")
+	if _, ok := getLibrary()["lost en_US"]; ok || len(deleted) != 0 {
+		t.Fatal(deleted, getLibrary())
+	}
+
+	// Closing the page during a delete must not leave half of it done.
+	closed := newDraft("closed")
+	owner.request("POST", base+"/template-drafts/"+closed+"/submit", map[string]int{"revision": 1}, 204)
+	leaving, leave := context.WithCancel(ctx)
+	onDelete = func() { leave(); time.Sleep(200 * time.Millisecond) }
+	req, _ := http.NewRequestWithContext(leaving, "DELETE", server.URL+library+"/"+closed, nil)
+	req.Header.Set("Origin", "http://localhost:3000")
+	req.Header.Set("X-CSRF", "1")
+	req.AddCookie(owner.cookie)
+	if res, err := http.DefaultClient.Do(req); err == nil {
+		res.Body.Close()
+		t.Fatal("request was not abandoned", res.Status)
+	}
+	onDelete = nil
+	eventually(t, func() bool {
+		var left int
+		_ = pool.QueryRow(ctx, `SELECT count(*) FROM whatsapp_template_drafts WHERE id=$1`, closed).Scan(&left)
+		return left == 0
+	})
 
 	// Built-in practice templates stay.
 	s.Local = true

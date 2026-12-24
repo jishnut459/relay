@@ -17,6 +17,18 @@ func templateDeletable(status string) bool {
 	return !slices.Contains([]string{"DISABLED", "PENDING_DELETION", "DELETED"}, strings.ToUpper(status))
 }
 
+// templateDeleted reports a template Meta still lists after deleting it.
+func templateDeleted(status string) bool {
+	return strings.EqualFold(status, "PENDING_DELETION") || strings.EqualFold(status, "DELETED")
+}
+
+// finishAfterDisconnect keeps a deletion going when the page is closed, so
+// Meta and Relay do not end up disagreeing. Meta calls have their own timeout.
+func finishAfterDisconnect(r *http.Request) (*http.Request, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
+	return r.WithContext(ctx), cancel
+}
+
 // builtinTemplate reports the simulator's practice templates, which have no record to remove.
 func builtinTemplate(a templateAccount, id string) bool {
 	return a.Mode == "fake" && strings.HasPrefix(id, "simulated-")
@@ -25,6 +37,8 @@ func builtinTemplate(a templateAccount, id string) bool {
 // deleteTemplate removes one library entry: a draft, or a template that only Meta holds.
 func (s *Server) deleteTemplate(w http.ResponseWriter, r *http.Request, actor actor) {
 	entry := r.PathValue("entry")
+	r, cancel := finishAfterDisconnect(r)
+	defer cancel()
 	if uuid(entry) {
 		s.deleteTemplateDraft(w, r, actor, entry)
 		return
@@ -117,11 +131,12 @@ func (s *Server) deleteTemplateDraft(w http.ResponseWriter, r *http.Request, act
 			return
 		}
 		match, _ := latestProviderTemplate(catalog, a, x)
-		if match == nil && x.ProviderID == "" && time.Now().Before(x.RetryAfter) {
-			problem(w, 409, "The submission is awaiting confirmation. Delete it in a few minutes.")
+		// Meta may not list a new submission yet, with or without an ID.
+		if match == nil && time.Now().Before(x.RetryAfter) {
+			problem(w, 409, "Meta does not list this submission yet. Delete it in a few minutes.")
 			return
 		}
-		if match != nil && !s.removeMetaTemplate(w, ctx, a, *match) {
+		if match != nil && !templateDeleted(match.Status) && !s.removeMetaTemplate(w, ctx, a, *match) {
 			return
 		}
 	}
