@@ -479,9 +479,16 @@ test.describe("device Back", () => {
     const release = await hold(page, "**/quick-replies");
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog.getByRole("button", { name: "Saving…" })).toBeVisible();
-    for (let press = 0; press < 2; press++) {
+    // The last one jumps past the chat too, as holding the Back button can.
+    for (const steps of [-1, -1, -2]) {
       await expect.poll(() => depth(page)).toBe(2);
-      await page.goBack();
+      await page.evaluate((delta) => {
+        const landed = new Promise((resolve) =>
+          window.addEventListener("popstate", resolve, { once: true }),
+        );
+        history.go(delta);
+        return landed.then(() => {});
+      }, steps);
       await expect.poll(() => depth(page)).toBe(2);
       await expect(dialog.getByLabel("Name the Quick Response")).toHaveValue(
         "welcome",
@@ -489,9 +496,43 @@ test.describe("device Back", () => {
     }
     release();
     await expect(dialog.getByText("welcome", { exact: true })).toBeVisible();
-    await page.goBack();
+    await expect.poll(() => depth(page)).toBe(2);
+    await page.evaluate(() => history.go(-2));
+    await expect(row(page)).toContainText("Draft: /");
     await expect(dialog).toHaveCount(0);
-    await expect(replyBox(page)).toHaveValue("/");
+    await expect.poll(() => depth(page)).toBe(0);
+  });
+
+  test("closing a chat does not stop the reload after a sign-out elsewhere", async ({
+    page,
+    context,
+  }) => {
+    await setup(page);
+    await openChat(page);
+    await expect.poll(() => depth(page)).toBe(1);
+    const other = await context.newPage();
+    await other.goto("/");
+    // The server answers slowly, and the chat closes while the reload waits.
+    await page.route("/", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.continue().catch(() => {}); // Cancelled by a newer reload.
+    });
+    // Playwright cannot act on a page that is reloading, so it does this itself.
+    await page.evaluate(() => {
+      new BroadcastChannel("relay-session").onmessage = () =>
+        setTimeout(
+          () =>
+            document
+              .querySelector<HTMLButtonElement>(
+                '[aria-label="Back to conversations"]',
+              )!
+              .click(),
+          200,
+        );
+    });
+    await other.getByRole("button", { name: "Account menu" }).click();
+    await other.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page.getByLabel("Work email")).toBeVisible();
   });
 
   test("Back closes a dialog on another page and keeps its scroll position", async ({

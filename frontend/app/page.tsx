@@ -136,7 +136,11 @@ export default function Home() {
     // Tabs share the session cookie. Reload peers after login/logout so an old
     // owner screen cannot keep offering actions under a new agent session.
     const channel = new BroadcastChannel("relay-session");
-    channel.onmessage = () => location.reload();
+    channel.onmessage = () => {
+      // A Back step landing now would cancel the reload, so start it again.
+      window.addEventListener("popstate", () => location.reload());
+      location.reload();
+    };
     const notifyPeers = () => channel.postMessage("changed");
     window.addEventListener("relay-session-change", notifyPeers);
     return () => {

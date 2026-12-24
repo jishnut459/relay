@@ -6,6 +6,7 @@ import { createBackStack } from "./back-stack.ts";
 function tab(entries = [null], index = entries.length - 1) {
   let stack;
   const timers = [];
+  const slowTimers = [];
   const travels = [];
   const land = (delta) => {
     const next = index + delta;
@@ -27,12 +28,17 @@ function tab(entries = [null], index = entries.length - 1) {
       if (timers.length) timers.shift()();
       else land(travels.shift());
   };
-  stack = createBackStack(history, (run) => timers.push(run));
+  stack = createBackStack(history, (run, delay = 0) =>
+    (delay ? slowTimers : timers).push(run),
+  );
   return {
+    stack,
     entries,
     settle,
     runTimers: () => timers.splice(0).forEach((run) => run()),
     dropTravels: () => travels.splice(0),
+    /** Long enough for the stack to stop waiting for its own `go`. */
+    wait: () => slowTimers.splice(0).forEach((run) => run()),
     /** The person travels, before any waiting timer runs. */
     travel: land,
     depth: () => history.state?.relayDepth ?? 0,
@@ -144,8 +150,9 @@ test("two quick Backs close two layers", () => {
   quick.settle();
   assert.deepEqual(quick.closed, ["sheet", "chat"]);
   assert.equal(quick.depth(), 0);
+});
 
-  // Holding the Back button can skip both entries at once.
+test("a jump over several entries closes each layer", () => {
   const page = tab();
   page.open("chat");
   page.open("sheet");
@@ -154,6 +161,84 @@ test("two quick Backs close two layers", () => {
   page.settle();
   assert.deepEqual(page.closed, ["sheet", "chat"]);
   assert.equal(page.depth(), 0);
+});
+
+test("a jump stops at a layer that refuses to close", () => {
+  const page = tab();
+  page.open("chat");
+  page.open("saving", { refuses: true });
+  page.settle();
+  page.travel(-2);
+  page.settle();
+  assert.deepEqual(page.closed, ["saving"]);
+  assert.equal(page.depth(), 2);
+});
+
+test("one Back does not close a layer that replaced the closed one", () => {
+  const page = tab();
+  const close = page.stack.add(() => {
+    close();
+    page.open("second");
+  });
+  page.settle();
+  page.travel(-1);
+  page.settle();
+  assert.deepEqual(page.closed, []);
+  assert.equal(page.depth(), 1);
+});
+
+test("a jump past a layer that took others with it closes nothing new", () => {
+  const page = tab();
+  const closeChat = page.open("chat");
+  const closeSheet = page.stack.add(() => {
+    closeSheet();
+    closeChat();
+  });
+  page.settle();
+  page.travel(-2);
+  page.settle();
+  page.open("next");
+  page.settle();
+  assert.deepEqual(page.closed, []);
+  assert.equal(page.depth(), 1);
+});
+
+test("a removal that never lands does not leave later layers unprotected", () => {
+  const page = tab();
+  const closeFirst = page.open("first");
+  page.settle();
+  closeFirst();
+  page.runTimers();
+  page.dropTravels();
+  page.open("chat");
+  page.open("sheet");
+  page.settle();
+  assert.equal(page.depth(), 1);
+  page.wait();
+  page.settle();
+  assert.equal(page.depth(), 2);
+  page.travel(-1);
+  page.settle();
+  assert.deepEqual(page.closed, ["sheet"]);
+  page.travel(-1);
+  page.settle();
+  assert.deepEqual(page.closed, ["sheet", "chat"]);
+  assert.equal(page.depth(), 0);
+});
+
+test("a removal that lands late closes nothing", () => {
+  const page = tab();
+  const closeFirst = page.open("first");
+  page.settle();
+  closeFirst();
+  page.runTimers();
+  page.wait();
+  page.open("chat");
+  page.runTimers();
+  page.settle();
+  assert.deepEqual(page.closed, []);
+  assert.equal(page.depth(), 1);
+  assert.equal(page.entries.length, 2);
 });
 
 test("a layer opened while an entry is being removed is kept", () => {

@@ -1,4 +1,8 @@
 type TabHistory = Pick<History, "state" | "pushState" | "go">;
+type Layer = { onBack: () => void; order: number };
+
+/** How long to wait for our own `go` before protecting new layers anyway. */
+const patience = 1000;
 
 /**
  * Lets the browser's Back close what is open on top of the page. History gets
@@ -6,26 +10,51 @@ type TabHistory = Pick<History, "state" | "pushState" | "go">;
  */
 export function createBackStack(
   history: TabHistory,
-  schedule: (run: () => void) => void,
+  schedule: (run: () => void, delay?: number) => void,
 ) {
-  const layers: { onBack: () => void; order: number }[] = [];
+  const layers: Layer[] = [];
   const depth = (): number => history.state?.relayDepth ?? 0;
-  /** The depth we are at, or are travelling to while `travelling`. */
+  /** The depth the next `popstate` starts from. */
   let expected = depth();
-  let travelling = false;
+  /** Our own `go`, until it lands. */
+  let trip: { to: number; late: boolean } | undefined;
+  /** How many layers Back still has to close, including `asked`. */
+  let closing = 0;
+  /** The layer Back asked to close, until we know whether it did. */
+  let asked: Layer | undefined;
   let scheduled = false;
+
+  /** Closes one layer at a time, and stops at one that stays open. */
+  function closeNext() {
+    if (asked) {
+      closing = layers.includes(asked) ? 0 : closing - 1;
+      asked = undefined;
+    }
+    if (closing > 0) asked = layers.at(-1);
+    if (asked) asked.onBack();
+    else closing = 0;
+  }
 
   function reconcile() {
     scheduled = false;
-    // `go` lands later; `popped` reconciles again then.
-    if (travelling) return;
+    if (trip && !trip.late) return;
+    closeNext();
+    if (asked) return reconcileSoon();
     const current = depth();
-    expected = layers.length;
-    for (let next = current + 1; next <= expected; next++)
+    for (let next = current + 1; next <= layers.length; next++)
       history.pushState({ relayDepth: next }, "");
-    if (current > expected) {
-      travelling = true;
-      history.go(expected - current);
+    expected = Math.max(current, layers.length);
+    // A late `go` may still land, and a second one would go too far.
+    if (current > layers.length && !trip) {
+      const started = { to: layers.length, late: false };
+      trip = started;
+      expected = started.to;
+      history.go(started.to - current);
+      schedule(() => {
+        if (trip !== started) return;
+        started.late = true;
+        reconcileSoon();
+      }, patience);
     }
   }
   // Waiting a moment lets one layer replace another without touching history.
@@ -58,14 +87,18 @@ export function createBackStack(
     /** Call on every `popstate`. */
     popped() {
       const current = depth();
-      // Zero or less when our own `go` landed, or on Forward.
-      const steps = expected - current;
+      // Zero when our own `go` landed, and less on Forward.
+      const steps = current === trip?.to ? 0 : expected - current;
       expected = current;
-      travelling = false;
+      trip = undefined;
+      if (asked && !layers.includes(asked)) {
+        asked = undefined;
+        closing--;
+      }
       // A layer may still be waiting for its entry, so close one per step.
-      const closing = Math.min(steps, layers.length - current);
-      if (closing > 0)
-        for (const layer of layers.slice(-closing).reverse()) layer.onBack();
+      if (steps > 0)
+        closing = Math.min(closing + steps, layers.length - current);
+      if (!asked) closeNext();
       reconcileSoon();
     },
   };

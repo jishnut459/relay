@@ -1,5 +1,6 @@
 "use client";
 import { useLayoutEffect, useMemo, useRef } from "react";
+import { flushSync } from "react-dom";
 import { createBackStack } from "@/lib/back-stack";
 
 let stack: ReturnType<typeof createBackStack> | undefined;
@@ -7,7 +8,9 @@ let stack: ReturnType<typeof createBackStack> | undefined;
 /** One stack for the page's lifetime, created in the browser on first use. */
 function backStack() {
   if (!stack) {
-    stack = createBackStack(window.history, (run) => setTimeout(run, 0));
+    stack = createBackStack(window.history, (run, delay = 0) =>
+      setTimeout(run, delay),
+    );
     window.addEventListener("popstate", stack.popped);
   }
   return stack;
@@ -34,6 +37,8 @@ export function useBackLayer(
   });
   useLayoutEffect(() => {
     const stack = backStack();
-    if (active) return stack.add(() => latest.current(), order);
+    // The stack checks next whether the layer closed, so do not batch the update.
+    if (active)
+      return stack.add(() => flushSync(() => latest.current()), order);
   }, [active, order]);
 }
