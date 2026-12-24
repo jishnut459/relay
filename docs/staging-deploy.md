@@ -1,6 +1,10 @@
 # Pull-only staging deployment
 
-Run **Deploy staging** on main. Deploy runs Verify and tests the Linux amd64
+A push to main, including a pull request merge, runs **Deploy staging** and cuts
+over through GitHub Actions SSH. Pushes that change only `docs/**` or Markdown files
+are skipped. Run the workflow manually on main to redeploy or roll back.
+
+Deploy runs Verify and tests the Linux amd64
 images through the HTTPS stack, including an encrypted backup and disposable
 restore, before publishing them to private GHCR packages. The run summary records
 frontend image sizes. The staging artifact is named with the full commit SHA and
@@ -33,7 +37,14 @@ lists the backend, frontend and migrator digests in that order.
 
 ## Deploy and roll back
 
-Choose **Deploy** and **GitHub Actions SSH** for automatic cutover. With **Manual
+One deployment runs at a time. A newer waiting run replaces an older waiting run,
+including a waiting rollback, so check that a rollback actually ran. Each cutover
+briefly takes staging offline. A failed cutover blocks later deployments until it
+is recovered. After a rollback, revert the bad commit before merging anything else,
+because the next deploying merge releases main again.
+
+For a manual run, choose **Deploy** and **GitHub Actions SSH** for cutover by the
+workflow. With **Manual
 SSH**, download the digest artifact and run the same host command over an
 authenticated operator SSH session. Substitute the full SHA in both places.
 
