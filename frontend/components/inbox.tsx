@@ -46,13 +46,18 @@ import { replyWindow } from "@/lib/reply-window";
 import { canSend } from "@/lib/composer";
 import { sessionSignal } from "@/lib/session";
 import {
+  accept,
   editedAt,
-  endSend,
   edit,
   emptyDraft,
+  keyFor,
   setMode,
+  undoStart,
+  unsettled,
   unsentReply,
   type Content,
+  type Mode,
+  type Sending,
 } from "@/lib/drafts";
 import type { useDrafts } from "@/components/use-drafts";
 import { Popover } from "@/components/ui/overlays";
@@ -87,6 +92,10 @@ function waited(ms: number) {
   if (minutes < 1440) return `${Math.floor(minutes / 60)}h`;
   return `${Math.floor(minutes / 1440)}d`;
 }
+
+const SEND_TIMEOUT = 30_000;
+const noAnswer =
+  "Relay did not answer. If your message is still here, press Send again. It will not be sent twice.";
 
 export function Inbox({
   base,
@@ -380,6 +389,15 @@ export function Inbox({
       }
     }
   }, [base, selected, currentSelection, inboxRequest]);
+  // Clears a message whose response was lost once it shows up in the chat.
+  const settle = useRef<(recent: Message[]) => void>(() => {});
+  useLayoutEffect(() => {
+    settle.current = (recent) => {
+      const keys = recent.map((m) => m.client_key);
+      if (accept(draftStore.drafts, selected, keys) !== draftStore.drafts)
+        keepCursor(() => draftStore.update((d) => accept(d, selected, keys)));
+    };
+  });
   const loadMessages = useCallback(async () => {
     if (!selected || !currentSelection(base, selected)) return;
     const request = ++messageRequest.current;
@@ -397,6 +415,7 @@ export function Inbox({
         !currentSelection(base, selected)
       )
         return;
+      settle.current(ms);
       setMessages((old) =>
         [...new Map([...old, ...ms].map((m) => [m.id, m])).values()].sort(
           (a, b) => b.position - a.position,
@@ -517,6 +536,47 @@ export function Inbox({
         Math.max(0, selectionStart - removed),
         Math.max(0, selectionEnd - removed),
       );
+  }
+  /** Sends a message that can be sent again with the same key without a repeat. */
+  async function post(message: {
+    client_key: string;
+    [field: string]: unknown;
+  }) {
+    try {
+      await inboxRequest(`${path}/messages`, "POST", message, SEND_TIMEOUT);
+    } catch (e) {
+      // Only an answer from the server has a status.
+      throw (e as { status?: number }).status ? e : new Error(noAnswer);
+    }
+  }
+  /**
+   * The text changed after a send whose response was lost. If that message did
+   * arrive, sending the new text would repeat it, so the person looks again.
+   */
+  async function checkEarlier(id: string, mode: Mode, earlier: Sending) {
+    let arrived = false;
+    try {
+      const recent = await inboxRequest<Message[]>(
+        `${path}/messages?limit=50`,
+        "GET",
+        undefined,
+        SEND_TIMEOUT,
+      );
+      arrived = recent.some((m) => m.client_key === earlier.key);
+    } catch (e) {
+      draftStore.update((d) => undoStart(d, id, mode, earlier));
+      throw (e as { status?: number }).status ? e : new Error(noAnswer);
+    }
+    if (!arrived) return;
+    keepCursor(() =>
+      draftStore.update((d) =>
+        accept(undoStart(d, id, mode, earlier), id, [earlier.key]),
+      ),
+    );
+    void loadMessages();
+    throw new Error(
+      "Your earlier message was sent after all. Check what is left in the box, then press Send.",
+    );
   }
   function switchComposerMode(nextNote: boolean) {
     if (nextNote === note) return;
@@ -1230,7 +1290,7 @@ export function Inbox({
                 active?.name && active.name !== active.phone ? active.name : ""
               }
               onSend={async (template, values, key, extra, media) => {
-                await inboxRequest(`${path}/messages`, "POST", {
+                await post({
                   template: template.name,
                   language: template.language,
                   template_version: template.version,
@@ -1342,23 +1402,26 @@ export function Inbox({
                     return;
                   const id = selected,
                     mode = chat.mode,
-                    sent = chat[mode];
+                    sent = chat[mode],
+                    key = keyFor(sent),
+                    earlier = unsettled(sent);
                   // Held with the drafts, so it outlives a visit to another page.
-                  if (!draftStore.startSend(id, mode)) return;
+                  if (!draftStore.startSend(id, mode, key)) return;
                   // Send is disabled next. A tap must not reopen a phone's keyboard.
                   const { submitter } = e.nativeEvent as SubmitEvent;
                   if (submitter?.matches(":focus-visible"))
                     replyInput.current?.focus();
                   run(async () => {
                     try {
-                      await inboxRequest(`${path}/messages`, "POST", {
+                      if (earlier) await checkEarlier(id, mode, earlier);
+                      await post({
                         body: sent.body,
                         media_id: sent.media,
                         note: mode === "note",
-                        client_key: crypto.randomUUID(),
+                        client_key: key,
                       });
                       keepCursor(() =>
-                        draftStore.update((d) => endSend(d, id, mode, true)),
+                        draftStore.update((d) => accept(d, id, [key])),
                       );
                       if (currentSelection(base, selected))
                         timeline.jumpToLatest();

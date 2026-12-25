@@ -367,6 +367,20 @@ func TestLocalJourney(t *testing.T) {
 		})
 	}
 	agent.request("POST", base+"/conversations/"+conv+"/messages", map[string]any{"body": "Internal note", "note": true, "client_key": "note-0001"}, 201)
+	// A client that lost the response finds its message by this key.
+	var keyed []struct {
+		Direction string  `json:"direction"`
+		ClientKey *string `json:"client_key"`
+	}
+	json.Unmarshal(agent.request("GET", base+"/conversations/"+conv+"/messages", nil, 200), &keyed)
+	if len(keyed) == 0 || keyed[0].ClientKey == nil || *keyed[0].ClientKey != "note-0001" {
+		t.Fatal("latest message does not carry its client_key", keyed)
+	}
+	for _, m := range keyed {
+		if (m.Direction == "inbound") != (m.ClientKey == nil) {
+			t.Fatal("client_key belongs to messages sent from Relay only", keyed)
+		}
+	}
 	agent.request("PATCH", base+"/conversations/"+conv, map[string]any{"status": "closed"}, 204)
 	var detail map[string]any
 	json.Unmarshal(agent.request("GET", base+"/conversations/"+conv, nil, 200), &detail)

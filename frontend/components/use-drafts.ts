@@ -1,11 +1,6 @@
 "use client";
 import { useCallback, useState } from "react";
-import {
-  endSend,
-  startSend as markSending,
-  type Drafts,
-  type Mode,
-} from "@/lib/drafts";
+import { startSend as markSending, type Drafts, type Mode } from "@/lib/drafts";
 
 // Each clearing makes a new scope object, so returning to a workspace does not
 // revive updates that started during an earlier visit.
@@ -45,24 +40,23 @@ export function useDrafts(base: string) {
   );
   /** Claims a chat's send at once; false while an earlier one is unfinished. */
   const startSend = useCallback(
-    (id: string, mode: Mode) => {
+    (id: string, mode: Mode, messageKey: string) => {
       const key = sendKey(id, mode);
       if (scope.inFlight.has(key)) return false;
       scope.inFlight.add(key);
       publishSends();
-      update((d) => markSending(d, id, mode));
+      update((d) => markSending(d, id, mode, messageKey));
       return true;
     },
     [scope, publishSends, update],
   );
-  /** Frees a chat's send. The draft stays whole unless it was accepted before. */
+  /** Frees a chat's send. A draft that was not accepted stays whole. */
   const finishSend = useCallback(
     (id: string, mode: Mode) => {
       scope.inFlight.delete(sendKey(id, mode));
       publishSends();
-      update((d) => endSend(d, id, mode, false));
     },
-    [scope, publishSends, update],
+    [scope, publishSends],
   );
   const isSending = (id: string, mode: Mode) => sending.has(sendKey(id, mode));
   return { drafts, update, startSend, finishSend, isSending };

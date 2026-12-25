@@ -5333,6 +5333,13 @@
           "media_failure": {
             "type": "string"
           },
+          "client_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Key the sender gave this message, so a client can tell that a send whose response was lost was accepted"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -5351,6 +5358,7 @@
           "media_id",
           "media_state",
           "media_failure",
+          "client_key",
           "created_at",
           "simulated_template"
         ]
