@@ -156,6 +156,8 @@ test("inbox dialogs fit short screens, keep actions visible and retain drafts", 
       path: `test-results/inbox-create-compact-${width}.png`,
     });
     await page.keyboard.press("Escape");
+    // A phone sheet is still in the page while it slides away.
+    await expect(dialog).toHaveCount(0);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page
