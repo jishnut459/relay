@@ -1,4 +1,4 @@
-import type { Definition } from "./api";
+import type { Definition, Purpose } from "./api";
 
 export const starterGroups = [
   "Orders",
@@ -31,6 +31,7 @@ function starter(
       name: label.toLowerCase().replace(/[^a-z0-9]+/g, "_"),
       category:
         group === "Offers" || group === "Festivals" ? "MARKETING" : "UTILITY",
+      purpose: group.toLowerCase() as Purpose,
       body,
       examples: { ...customer, ...examples },
       ...more,

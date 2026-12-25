@@ -26,22 +26,9 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectItem } from "@/components/ui/select";
-import { api, type Definition, type Template } from "@/lib/api";
+import { api, type Definition, type LibraryEntry } from "@/lib/api";
 import { languageLabel, templateMatches } from "@/lib/whatsapp-templates";
 
-type LibraryEntry = Template & {
-  id: string;
-  draft_id?: string;
-  revision?: number;
-  examples?: Record<string, string>;
-  status: string;
-  rejection?: string;
-  unsupported?: string;
-  notice?: string;
-  editable: boolean;
-  can_retry: boolean;
-  deletable?: boolean;
-};
 type Library = {
   entries: LibraryEntry[];
   connected: boolean;
@@ -70,6 +57,7 @@ function entryDefinition(entry: LibraryEntry): Definition {
     buttons: entry.buttons ?? [],
     parameter_format: entry.parameter_format,
     examples: entry.examples ?? {},
+    purpose: entry.purpose,
   };
 }
 

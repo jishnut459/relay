@@ -143,6 +143,14 @@ export async function uploadMedia(base: string, file: File): Promise<string> {
   if (!response.ok) throw new Error(result.detail || "Could not upload.");
   return result.id;
 }
+/** How Relay groups templates. Meta never receives it. */
+export type Purpose =
+  | "orders"
+  | "appointments"
+  | "payments"
+  | "offers"
+  | "festivals"
+  | "feedback";
 export type Definition = {
   name: string;
   language: string;
@@ -155,6 +163,7 @@ export type Definition = {
   buttons: TemplateButton[];
   parameter_format: "NAMED" | "POSITIONAL";
   examples: Record<string, string>;
+  purpose?: Purpose;
 };
 export type Template = {
   name: string;
@@ -171,4 +180,18 @@ export type Template = {
   category: string;
   version: string;
   simulated: boolean;
+};
+export type LibraryEntry = Template & {
+  id: string;
+  draft_id?: string;
+  revision?: number;
+  examples?: Record<string, string>;
+  status: string;
+  rejection?: string;
+  unsupported?: string;
+  notice?: string;
+  editable: boolean;
+  can_retry: boolean;
+  deletable?: boolean;
+  purpose?: Purpose;
 };
