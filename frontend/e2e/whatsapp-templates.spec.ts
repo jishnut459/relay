@@ -61,6 +61,9 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   await page.getByRole("button", { name: /^Start from blank/ }).click();
   const editor = page.getByRole("dialog", { name: /WhatsApp template/ });
   await editor.getByLabel("Template name").fill("unfinished_delivery_draft");
+  await expect(editor.getByLabel("Purpose")).toContainText("Other");
+  await editor.getByLabel("Purpose").click();
+  await page.getByRole("option", { name: "Orders" }).click();
   await editor.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByText("Template draft saved.")).toBeVisible();
   await page.reload();
@@ -73,6 +76,7 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
     .filter({ hasText: "unfinished_delivery_draft" });
   await unfinished.getByRole("button", { name: "Edit draft" }).click();
   await expect(editor.getByLabel("Message body")).toHaveValue("");
+  await expect(editor.getByLabel("Purpose")).toContainText("Orders");
   await editor.getByRole("button", { name: "Back" }).click();
 
   // A promotion is built with buttons, checked, then abandoned on purpose.
@@ -94,6 +98,7 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   const submit = editor.getByRole("button", {
     name: "Submit for simulated review",
   });
+  await expect(editor.getByLabel("Purpose")).toContainText("Offers");
   await editor.getByRole("button", { name: "Add quick reply" }).click();
   await editor.getByLabel("Button 1 label").fill("Book now");
   await editor.getByRole("button", { name: "Add website" }).click();
