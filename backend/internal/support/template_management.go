@@ -30,7 +30,11 @@ type templateDraft struct {
 	Buttons      []templateButton  `json:"buttons"`
 	Format       string            `json:"parameter_format"`
 	Examples     map[string]string `json:"examples"` // header samples use "header:<name>"
+	// Purpose groups templates in Relay. Meta never receives it.
+	Purpose string `json:"purpose,omitempty"`
 }
+
+var templatePurposes = []string{"", "orders", "appointments", "payments", "offers", "festivals", "feedback"}
 
 func (d *templateDraft) normalize() bool {
 	d.Name = strings.TrimSpace(d.Name)
@@ -81,7 +85,9 @@ func (d *templateDraft) normalize() bool {
 			return false
 		}
 	}
-	return true
+	// Last, so that reading a definition still fills the defaults above.
+	d.Purpose = strings.ToLower(strings.TrimSpace(d.Purpose))
+	return slices.Contains(templatePurposes, d.Purpose)
 }
 
 func (d templateDraft) validate() string {
@@ -478,6 +484,7 @@ type templateLibraryEntry struct {
 	Editable    bool              `json:"editable"`
 	CanRetry    bool              `json:"can_retry"`
 	Deletable   bool              `json:"deletable"`
+	Purpose     string            `json:"purpose,omitempty"`
 }
 
 type templateLibrary struct {
@@ -581,7 +588,7 @@ func (s *Server) templateLibrary(w http.ResponseWriter, r *http.Request, actor a
 				Footer: d.Draft.Footer, Buttons: d.Draft.Buttons, Parameters: fields, Category: d.Draft.Category,
 				Format: d.Draft.Format, Simulated: a.Mode == "fake",
 				HeaderFormat: d.Draft.HeaderFormat, SampleMedia: d.Draft.HeaderMedia},
-			ID: d.ID, DraftID: d.ID, Revision: d.Revision, Status: "DRAFT", Editable: !x.active(), Examples: d.Draft.Examples, Deletable: true,
+			ID: d.ID, DraftID: d.ID, Revision: d.Revision, Status: "DRAFT", Editable: !x.active(), Examples: d.Draft.Examples, Deletable: true, Purpose: d.Draft.Purpose,
 		}
 		if x.State == "failed" && d.Draft.Name == x.Definition.Name && d.Draft.Language == x.Definition.Language {
 			item.Notice = x.Failure
@@ -618,7 +625,7 @@ func (s *Server) templateLibrary(w http.ResponseWriter, r *http.Request, actor a
 					}
 					item = match.libraryEntry(a)
 					item.Deletable = templateDeletable(match.Status) || templateDeleted(match.Status)
-					item.SampleMedia = x.Definition.HeaderMedia
+					item.SampleMedia, item.Purpose = x.Definition.HeaderMedia, d.Draft.Purpose
 					item.ID, item.DraftID, item.Revision = d.ID, d.ID, d.Revision
 					// Retain reviewer examples from the submitted draft when Meta
 					// omits them for the same body definition.

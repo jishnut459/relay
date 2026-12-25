@@ -5660,6 +5660,18 @@
           "header_media_id": {
             "type": "string",
             "maxLength": 36
+          },
+          "purpose": {
+            "enum": [
+              "",
+              "orders",
+              "appointments",
+              "payments",
+              "offers",
+              "festivals",
+              "feedback"
+            ],
+            "description": "Groups templates in Relay. Not sent to Meta."
           }
         },
         "required": [
@@ -5768,6 +5780,18 @@
           "header_media_id": {
             "type": "string",
             "maxLength": 36
+          },
+          "purpose": {
+            "enum": [
+              "",
+              "orders",
+              "appointments",
+              "payments",
+              "offers",
+              "festivals",
+              "feedback"
+            ],
+            "description": "Groups templates in Relay. Not sent to Meta."
           }
         },
         "required": []
@@ -5916,6 +5940,18 @@
           },
           "sample_media_id": {
             "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "",
+              "orders",
+              "appointments",
+              "payments",
+              "offers",
+              "festivals",
+              "feedback"
+            ],
+            "description": "Groups templates in Relay. Not sent to Meta."
           }
         },
         "required": [
