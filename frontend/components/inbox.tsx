@@ -175,7 +175,7 @@ export function Inbox({
   }
   const touch = useTouchSizes();
   useVisualViewport(!!selected && touch);
-  const chatList = useInboxFocus(busy, selected, phone);
+  const { list: chatList, heading } = useInboxFocus(busy, selected, phone);
   // Only a phone shows one pane, so only there does Back close the chat.
   useBackLayer(!!selected && phone, () => setSelected(""), !!selected);
   useLayoutEffect(() => {
@@ -632,7 +632,9 @@ export function Inbox({
       <div className="thread-list border-r flex flex-col min-h-0">
         <div className="list-toolbar p-3 space-y-2">
           <div className="flex items-center justify-between">
-            <h1 className="text-sm font-semibold">Team Inbox</h1>
+            <h1 ref={heading} tabIndex={-1} className="text-sm font-semibold">
+              Team Inbox
+            </h1>
             <div className="flex items-center gap-1">
               {!agent && (
                 <Select

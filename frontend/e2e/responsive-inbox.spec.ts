@@ -263,12 +263,11 @@ test("a message still sending cannot be sent twice", async ({ page }) => {
     .getByRole("button", { name: "Team Inbox" })
     .click();
   await row(page).click();
-  // Loading the history finishes a `run`, which frees the shared busy flag.
+  // Loading the history is another action, which must not end this one.
   await chooseMore(page, "Conversation history");
+  await expect(page.getByRole("dialog")).toContainText("assigned");
   await page.keyboard.press("Escape");
-  await expect(
-    page.getByRole("button", { name: "Private note", exact: true }),
-  ).toBeEnabled();
+  await expect(noteMode(page)).toBeDisabled();
   await expect(replyBox(page)).toHaveValue("Only once");
   const send = page.getByRole("button", { name: "Send reply", exact: true });
   await expect(send).toBeDisabled();
@@ -2104,6 +2103,118 @@ for (const [width, height] of [
       await expect(row(page)).toBeFocused();
     });
   });
+
+test("an assignment that is saving cannot be changed", async ({ page }) => {
+  await setup(page);
+  await openChat(page);
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let saves = 0;
+  await page.route("**/conversations/*", async (route) => {
+    const body = route.request().postDataJSON();
+    if (body && "assigned_to" in body) {
+      saves++;
+      await released;
+    }
+    await route.continue();
+  });
+  const agent = page.getByRole("combobox", { name: "Assign agent" });
+  // Base UI may also keep the other menu ready, hidden.
+  const saving = page
+    .getByText("Saving…", { exact: true })
+    .filter({ visible: true });
+  await openAssignment(page);
+  await agent.press("Enter");
+  await expect(saving).toHaveCount(0);
+  await page.getByRole("option", { name: "Unassigned" }).click();
+  await expect.poll(() => saves).toBe(1);
+  await page.keyboard.press("Escape");
+
+  // Another action that ends first must not end the saving.
+  await chooseMore(page, "Conversation history");
+  await expect(page.getByRole("dialog")).toContainText("assigned");
+  await page.keyboard.press("Escape");
+  await openAssignment(page);
+  await agent.press("Enter");
+  await expect(saving).toBeVisible();
+  await expect(page.locator(":focus")).toHaveCount(1);
+  await page.getByRole("option", { name: "Unassigned" }).click({ force: true });
+  await page.keyboard.press("Escape");
+  await expect(agent).toBeFocused();
+  release();
+  await expect(agent).toHaveText("Unassigned");
+  await agent.press("Enter");
+  await expect(page.getByRole("option", { name: "You" })).toBeVisible();
+  await expect(saving).toHaveCount(0);
+  expect(saves).toBe(1);
+});
+
+test("a finished action leaves someone who moved on alone", async ({
+  page,
+}) => {
+  await setup(page);
+  await openChat(page);
+  const words = page.locator(".bubble-inbound").getByText("Hello support");
+  const selected = () => page.evaluate(() => String(getSelection()).trim());
+  const release = await hold(page, "**/messages");
+  await replyBox(page).fill("On its way");
+  await replyBox(page).press("Enter");
+  await words.dblclick();
+  const word = await selected();
+  expect(word).not.toBe("");
+  release();
+  await expect(replyBox(page)).toHaveValue("");
+  await expect(noteMode(page)).toBeEnabled();
+  expect(await selected()).toBe(word);
+  await expect(page.locator("body")).toBeFocused();
+
+  let resolved = () => {};
+  const saved = new Promise<void>((resolve) => (resolved = resolve));
+  await page.route("**/conversations/*", async (route) => {
+    if (route.request().postDataJSON()?.status) await saved;
+    await route.continue();
+  });
+  await page
+    .getByRole("button", { name: "Resolve", exact: true })
+    .press("Enter");
+  await expect(noteMode(page)).toBeDisabled();
+  await words.dblclick();
+  resolved();
+  await expect(
+    page.getByRole("button", { name: "Reopen", exact: true }),
+  ).toBeEnabled();
+  expect(await selected()).toBe(word);
+  await expect(page.locator("body")).toBeFocused();
+});
+
+test("focus has a place when the closed chat has left the list", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { api, base } = await setup(page);
+  const heading = page.getByRole("heading", { name: "Team Inbox" });
+  const back = page.getByRole("button", { name: "Back to conversations" });
+  await page.goto("/");
+  await row(page).press("Enter");
+  await page
+    .getByRole("button", { name: "Resolve", exact: true })
+    .press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Reopen", exact: true }),
+  ).toBeEnabled();
+  await back.press("Enter");
+  await expect(row(page)).toHaveCount(0);
+  await expect(heading).toBeFocused();
+
+  // Its row can also go a moment after the list appears.
+  await row(page, "Another Customer").press("Enter");
+  await back.press("Enter");
+  await expect(row(page, "Another Customer")).toBeFocused();
+  const [open] = await api(`${base}/conversations?status=open`);
+  await api(`${base}/conversations/${open.id}`, "PATCH", { status: "closed" });
+  await expect(row(page, "Another Customer")).toHaveCount(0);
+  await expect(heading).toBeFocused();
+});
 
 test("forced colours show what is selected and where Send is", async ({
   page,

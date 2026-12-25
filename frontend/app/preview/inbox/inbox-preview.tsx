@@ -23,14 +23,15 @@ export function InboxPreview() {
   const touch = useTouchSizes();
   const [ready, setReady] = useState(false);
   const [request] = useState(createPreviewRequest);
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState(0);
+  const busy = running > 0;
   const [error, setError] = useState("");
   const draftStore = useDrafts("/workspaces/preview");
 
   useEffect(() => setReady(true), []);
 
   async function run(operation: () => Promise<void>) {
-    setBusy(true);
+    setRunning((n) => n + 1);
     setError("");
     try {
       await operation();
@@ -39,7 +40,7 @@ export function InboxPreview() {
         error instanceof Error ? error.message : "Preview action failed.",
       );
     } finally {
-      setBusy(false);
+      setRunning((n) => n - 1);
     }
   }
 

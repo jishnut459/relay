@@ -148,7 +148,7 @@ function Relay() {
     [openingConversation, setOpeningConversation] = useState(""),
     [chatOpen, setChatOpen] = useState(false),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false),
+    [running, setRunning] = useState(0),
     [revision, setRevision] = useState(0),
     [live, setLive] = useState(false),
     [connection, setConnection] = useState<Connection | null>(null),
@@ -185,15 +185,17 @@ function Relay() {
   const draftStore = useDrafts(base);
   const screen = useScreen();
   const touch = useTouchSizes();
+  // Actions can overlap, and the first to end must not free the others.
+  const busy = running > 0;
   const run: Run = async (fn) => {
     setError("");
-    setBusy(true);
+    setRunning((n) => n + 1);
     try {
       await fn();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Operation failed");
     } finally {
-      setBusy(false);
+      setRunning((n) => n - 1);
     }
   };
   const loadWorkspaces = useCallback(async () => {
