@@ -88,11 +88,30 @@ function useSteadyHeight(input: RefObject<HTMLTextAreaElement | null>) {
   }, [input]);
 }
 
+/** Reports where text is about to be entered, before the value changes. */
+function useEditStart(
+  input: RefObject<HTMLTextAreaElement | null>,
+  onEditAt: (start: number) => void,
+) {
+  const latest = useRef(onEditAt);
+  useLayoutEffect(() => {
+    latest.current = onEditAt;
+  });
+  useLayoutEffect(() => {
+    const box = input.current;
+    if (!box) return;
+    const report = () => latest.current(box.selectionStart);
+    box.addEventListener("beforeinput", report);
+    return () => box.removeEventListener("beforeinput", report);
+  }, [input]);
+}
+
 export function QuickReplyInput({
   base,
   request = api,
   value,
   onChange,
+  onEditAt,
   onInsert,
   inputRef,
   note,
@@ -106,6 +125,7 @@ export function QuickReplyInput({
   request?: typeof api;
   value: string;
   onChange: (value: string) => void;
+  onEditAt: (start: number) => void;
   onInsert: (text: string, media: string) => void;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   note: boolean;
@@ -119,6 +139,7 @@ export function QuickReplyInput({
   const screen = useScreen();
   useFitText(inputRef, value, screen !== "desktop");
   useSteadyHeight(inputRef);
+  useEditStart(inputRef, onEditAt);
   const library = useQuickReplyLibrary({
     base,
     request,
@@ -169,11 +190,12 @@ export function QuickReplyInput({
       );
       return;
     }
-    const result = insertQuickReply(
-      value,
-      rendered.text,
-      fromSlash ? range : null,
-    );
+    // Read again, as text sent meanwhile may have gone from before the slash.
+    const slash = fromSlash
+      ? slashQuery(value, inputRef.current!.selectionStart)
+      : null;
+    if (fromSlash && !slash) return setRange(null);
+    const result = insertQuickReply(value, rendered.text, slash);
     if (new TextEncoder().encode(result.text).length > 4096) {
       setError(
         "This response would exceed the 4096-byte message limit. Shorten the draft first.",

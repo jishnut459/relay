@@ -287,6 +287,73 @@ test("a message still sending cannot be sent twice", async ({ page }) => {
   expect(posts).toBe(2);
 });
 
+test("text typed while a message sends is not sent with it", async ({
+  page,
+}) => {
+  const { api, base } = await setup(page);
+  await api(`${base}/quick-replies`, "POST", {
+    name: "welcome",
+    body: "Welcome to our shop",
+    media_id: "",
+  });
+  await openChat(page);
+  const bodies: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/messages"))
+      bodies.push(request.postDataJSON().body);
+  });
+  const selection = () =>
+    replyBox(page).evaluate((box: HTMLTextAreaElement) => [
+      box.selectionStart,
+      box.selectionEnd,
+    ]);
+  const release = await hold(page, "**/messages");
+  await replyBox(page).fill("Hello");
+  await replyBox(page).press("Enter");
+  await page.keyboard.type("How are you");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowLeft");
+  release();
+  await expect(replyBox(page)).toHaveValue("How are you");
+  expect(await selection()).toEqual([8, 8]);
+  await expect(replyBox(page)).toBeFocused();
+  await expect(sendReply(page)).toBeEnabled();
+
+  await page.unroute("**/messages");
+  await replyBox(page).press("Enter");
+  await expect(replyBox(page)).toHaveValue("");
+  await expect(page.locator(".bubble-outbound")).toHaveCount(2);
+  expect(bodies).toEqual(["Hello", "How are you"]);
+
+  // The place of a quick reply being typed moves along.
+  const releaseNext = await hold(page, "**/messages");
+  await expect(noteMode(page)).toBeEnabled();
+  await replyBox(page).fill("One moment");
+  await replyBox(page).press("Enter");
+  await page.keyboard.type(" /welc");
+  await expect(page.getByRole("option", { name: /welcome/ })).toBeVisible();
+  releaseNext();
+  await expect(replyBox(page)).toHaveValue(" /welc");
+  await page.keyboard.press("Enter");
+  await expect(replyBox(page)).toHaveValue(" Welcome to our shop");
+});
+
+test("retyping a message while it sends keeps what was typed", async ({
+  page,
+}) => {
+  await setup(page);
+  await openChat(page);
+  const release = await hold(page, "**/messages");
+  await replyBox(page).fill("k");
+  await replyBox(page).press("Enter");
+  // Typing over a selected "k" leaves the value the same for a moment.
+  await replyBox(page).press("ControlOrMeta+a");
+  await page.keyboard.type("ko");
+  release();
+  await expect(page.locator(".bubble-outbound")).toHaveCount(1);
+  await expect(sendReply(page)).toBeEnabled();
+  await expect(replyBox(page)).toHaveValue("ko");
+});
+
 test("late results return to their own chat", async ({ page }) => {
   await setup(page);
   await openChat(page);

@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   MessagesSquare,
   Paperclip,
@@ -45,7 +46,8 @@ import { replyWindow } from "@/lib/reply-window";
 import { canSend } from "@/lib/composer";
 import { sessionSignal } from "@/lib/session";
 import {
-  clearSent,
+  editedAt,
+  endSend,
   edit,
   emptyDraft,
   setMode,
@@ -503,6 +505,19 @@ export function Inbox({
       }
       await Promise.all([load(), loadSelected(), loadMessages()]);
     });
+  /** Removing sent text from the start of the box must not move the cursor. */
+  function keepCursor(removeSent: () => void) {
+    const box = replyInput.current;
+    if (!box || box !== document.activeElement) return removeSent();
+    const { value, selectionStart, selectionEnd } = box;
+    flushSync(removeSent);
+    const removed = value.length - box.value.length;
+    if (removed > 0)
+      box.setSelectionRange(
+        Math.max(0, selectionStart - removed),
+        Math.max(0, selectionEnd - removed),
+      );
+  }
   function switchComposerMode(nextNote: boolean) {
     if (nextNote === note) return;
 
@@ -1340,7 +1355,9 @@ export function Inbox({
                         note: mode === "note",
                         client_key: crypto.randomUUID(),
                       });
-                      draftStore.update((d) => clearSent(d, id, mode, sent));
+                      keepCursor(() =>
+                        draftStore.update((d) => endSend(d, id, mode, true)),
+                      );
                       if (currentSelection(base, selected))
                         timeline.jumpToLatest();
                       await loadMessages();
@@ -1415,6 +1432,11 @@ export function Inbox({
                     readOnly={false}
                     value={body}
                     onChange={(body) => writeDraft({ body })}
+                    onEditAt={(start) =>
+                      draftStore.update((d) =>
+                        editedAt(d, selected, chat.mode, start),
+                      )
+                    }
                     onInsert={(text, attachment) => {
                       setShowTemplates(false);
                       writeDraft({ body: text, media: attachment });
