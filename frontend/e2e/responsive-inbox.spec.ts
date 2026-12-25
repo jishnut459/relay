@@ -1,8 +1,10 @@
 import { createAccount } from "./account";
+import { openPage } from "./navigate";
 import {
   test,
   expect,
   type BrowserContextOptions,
+  type Locator,
   type Page,
 } from "@playwright/test";
 
@@ -29,8 +31,10 @@ test.use({ storageState: ({}, provide) => provide(signedIn) });
  * chat per name. Pass `ownAccount` to a test that signs out, which would end the
  * shared session.
  */
-async function setup(page: Page, { ownAccount = false } = {}) {
-  const names = ["Test Customer", "Another Customer"];
+async function setup(
+  page: Page,
+  { ownAccount = false, names = ["Test Customer", "Another Customer"] } = {},
+) {
   const api = async (path: string, method = "GET", data?: unknown) => {
     const response = await page.request.fetch(`/api/v1${path}`, {
       method,
@@ -122,6 +126,18 @@ test.describe("on a touch phone", () => {
     await reply.press("Enter");
     await expect(reply).toHaveValue("/nothing\n");
     expect(posts).toBe(1);
+  });
+
+  test("a phone held sideways shows one pane", async ({ page }) => {
+    await setup(page);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await openChat(page);
+    await expect(row(page)).toBeHidden();
+    const back = page.getByRole("button", { name: "Back to conversations" });
+    await expect.poll(() => depth(page)).toBe(1);
+    await back.tap();
+    await expect(row(page)).toBeVisible();
+    await expect(rail(page)).toBeHidden();
   });
 });
 
@@ -417,6 +433,263 @@ test.describe("one pane at a time", () => {
   });
 });
 
+const rail = (page: Page) =>
+  page.getByRole("complementary", { name: "Business sidebar" });
+const contactTrigger = (page: Page) =>
+  page.getByRole("button", { name: "Contact details", exact: true });
+const contactDialog = (page: Page) =>
+  page.getByRole("dialog", { name: "Contact details", exact: true });
+/** Narrow tablets offer contact details in the More menu alone. */
+async function openContact(page: Page) {
+  if (await contactTrigger(page).isVisible())
+    return contactTrigger(page).click();
+  await page.getByRole("button", { name: "More conversation actions" }).click();
+  await page.getByRole("menuitem", { name: "Contact details" }).click();
+}
+/** Left, top, width and height in whole pixels. */
+async function bounds(element: Locator) {
+  const box = await element.boundingBox();
+  return box && [box.x, box.y, box.width, box.height].map(Math.round);
+}
+
+test("a tablet shows list and chat together", async ({ page }) => {
+  await setup(page);
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await openChat(page);
+  const list = page.locator(".thread-list");
+  const heading = page.locator(".thread-header").getByRole("heading");
+  for (const width of [768, 820, 1000]) {
+    await page.setViewportSize({ width, height: 1180 });
+    expect(await bounds(rail(page))).toEqual([0, 64, 64, 1116]);
+    expect(await bounds(list)).toEqual([64, 64, 270, 1116]);
+    // One row, as short windows have no height to spare for two.
+    expect((await bounds(page.locator(".thread-header")))![3]).toBeLessThan(70);
+    await expect(
+      page.getByRole("button", { name: "Back to conversations" }),
+    ).toHaveCount(0);
+    for (const name of ["Another Customer", "Test Customer"]) {
+      await row(page, name).click();
+      await expect(heading).toHaveText(name);
+      await expect(replyBox(page)).toBeVisible();
+      await expect(row(page, name)).toBeVisible();
+    }
+    expect(await depth(page)).toBe(0);
+  }
+
+  // The rail shows icons alone, still named and with a tooltip.
+  const contacts = rail(page).getByRole("button", { name: "Contacts" });
+  await expect(contacts.getByText("Contacts")).toBeHidden();
+  await contacts.hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Contacts");
+  await contacts.click();
+  await expect(
+    page.getByRole("heading", { name: "Contacts", level: 1 }),
+  ).toBeVisible();
+  expect(await bounds(rail(page))).toEqual([0, 64, 64, 1116]);
+});
+
+test("a tablet header names the customer and the action", async ({ page }) => {
+  const { api, base } = await setup(page, {
+    names: ["Maya Patel", "Another Customer"],
+  });
+  await page.setViewportSize({ width: 820, height: 900 });
+  await openChat(page, "Maya Patel");
+  const chats: { id: string; name: string }[] = await api(
+    `${base}/conversations`,
+  );
+  const chat = chats.find((c) => c.name === "Maya Patel")!;
+  await api(`${base}/conversations/${chat.id}`, "PATCH", { assigned_to: "" });
+  const header = page.locator(".thread-header");
+  await expect(
+    header.getByRole("button", { name: "Manage assignment" }),
+  ).toHaveText("Unassigned");
+  await expect(header.getByLabel(/^Reply window: \d/)).toBeVisible();
+  const name = header.getByRole("heading", { name: "Maya Patel" });
+  const more = header.getByRole("button", {
+    name: "More conversation actions",
+  });
+  const tooltip = page.getByRole("tooltip");
+  for (const action of ["Resolve", "Reopen"]) {
+    const button = header.getByRole("button", { name: action, exact: true });
+    for (const width of [721, 744, 768, 820, 1000]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(
+        await name.evaluate((h) => h.scrollWidth <= h.clientWidth),
+        `name beside ${action} at ${width}px`,
+      ).toBe(true);
+      const labelled = width >= 820;
+      await expect(button.getByText(action)).toBeVisible({ visible: labelled });
+      await button.hover();
+      if (labelled) {
+        // Longer than the tooltip delay.
+        await page.waitForTimeout(500);
+        await expect(tooltip).toHaveCount(0);
+      } else await expect(tooltip).toHaveText(action);
+      await page.mouse.move(300, 880);
+      await expect(tooltip).toHaveCount(0);
+      if (width < 768) {
+        await openContact(page);
+        await expect(contactDialog(page)).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(contactDialog(page)).toHaveCount(0);
+        await expect(more).toBeFocused();
+      }
+    }
+    if (action === "Resolve") await button.click();
+  }
+
+  // The button that opened the panel can be gone when it closes.
+  await contactTrigger(page).click();
+  await expect(contactDialog(page)).toBeVisible();
+  await page.setViewportSize({ width: 744, height: 900 });
+  await page.keyboard.press("Escape");
+  await expect(contactDialog(page)).toHaveCount(0);
+  await expect(more).toBeFocused();
+});
+
+test("contact details slide in from the right", async ({ page }) => {
+  await setup(page);
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await openChat(page);
+  const dialog = contactDialog(page);
+  for (const [width, height] of [
+    [820, 1180],
+    [1180, 820],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await contactTrigger(page).click();
+    await expect
+      .poll(() => bounds(dialog))
+      .toEqual([width - 340, 0, 340, height]);
+    await expect(dialog.getByText("Test Customer")).toBeVisible();
+    // Focus stays inside, going round in both directions.
+    for (const key of ["Tab", "Shift+Tab"])
+      for (let press = 0; press < 8; press++) {
+        await page.keyboard.press(key);
+        await expect(dialog.locator(":focus")).toHaveCount(1);
+      }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(contactTrigger(page)).toBeFocused();
+
+    await contactTrigger(page).click();
+    await expect(dialog).toBeVisible();
+    await page.mouse.click(100, height / 2);
+    await expect(dialog).toHaveCount(0);
+    await expect(contactTrigger(page)).toBeFocused();
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await contactTrigger(page).click();
+  await expect(dialog).toHaveCSS("transition-duration", "0s");
+});
+
+test("resizing with contact details open leaves one copy", async ({ page }) => {
+  await setup(page);
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await openChat(page);
+  const dialog = contactDialog(page);
+  const phone = page
+    .getByRole("button", { name: /^Copy phone number/ })
+    .filter({ visible: true });
+  await contactTrigger(page).click();
+  await expect(dialog).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => bounds(dialog)).toEqual([0, 0, 390, 844]);
+  await expect(phone).toHaveCount(1);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await expect.poll(() => bounds(dialog)).toEqual([840, 0, 340, 820]);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('[data-slot="dialog-overlay"]')).toHaveCount(0);
+  await expect(phone).toHaveCount(1);
+  await expect(contactTrigger(page)).toBeFocused();
+  await row(page, "Another Customer").click();
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await expect(dialog).toHaveCount(0);
+  expect(await depth(page)).toBe(0);
+
+  // With the desktop column hidden, nothing takes over, so the dialog stays.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await contactTrigger(page).click();
+  await expect(phone).toHaveCount(0);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await contactTrigger(page).click();
+  await expect(dialog).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect.poll(async () => (await bounds(dialog))?.[0]).toBe(384);
+  await expect(phone).toHaveCount(1);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await expect.poll(() => bounds(dialog)).toEqual([840, 0, 340, 820]);
+});
+
+test("resizing keeps the chat, draft and focus", async ({ page }) => {
+  await setup(page);
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await openChat(page);
+  await replyBox(page).fill("Half written");
+  const box = await replyBox(page).elementHandle();
+  for (const width of [390, 1280, 820]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(page.locator("[data-screen]")).toHaveAttribute(
+      "data-screen",
+      { 390: "phone", 1280: "desktop", 820: "tablet" }[width]!,
+    );
+    await expect(replyBox(page)).toBeFocused();
+    // The same element: a new one would close the phone's keyboard.
+    expect(
+      await box!.evaluate((element) => element === document.activeElement),
+    ).toBe(true);
+  }
+  await page.keyboard.type(" reply");
+  await expect(replyBox(page)).toHaveValue("Half written reply");
+  await expect(page.locator(".thread-header").getByRole("heading")).toHaveText(
+    "Test Customer",
+  );
+});
+
+test("no sideways scrolling", async ({ page }) => {
+  const longName = "Venkatanarasimharajuvaripeta Traders";
+  await setup(page, { names: [longName, "Another Customer"] });
+  /** Parts of the page whose content is wider than they are. */
+  const tooWide = () =>
+    page.evaluate(() =>
+      [
+        document.documentElement,
+        ...document.querySelectorAll(
+          ".app-topbar, .list-toolbar, .conversation-row, .thread-header, .message-composer, .conversation-scroll, [role=dialog]",
+        ),
+      ]
+        .filter((part) => part.scrollWidth > part.clientWidth)
+        .map((part) => part.className || part.tagName),
+    );
+  await page.goto("/");
+  for (const [width, height] of [
+    ...[320, 390, 721, 768, 820, 1024, 1180, 1280, 1440].map((w) => [w, 900]),
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(row(page, longName)).toBeVisible();
+    expect(await tooWide(), `list at ${width}px`).toEqual([]);
+    await row(page, longName).click();
+    await expect(replyBox(page)).toBeVisible();
+    for (const name of ["Resolve", "More conversation actions"])
+      await expect(
+        page.getByRole("button", { name, exact: true }),
+      ).toBeInViewport({ ratio: 1 });
+    expect(await tooWide(), `chat at ${width}px`).toEqual([]);
+    if (width < 1280) {
+      await openContact(page);
+      await expect(contactDialog(page)).toBeVisible();
+      expect(await tooWide(), `contact at ${width}px`).toEqual([]);
+      await page.keyboard.press("Escape");
+      await expect(contactDialog(page)).toHaveCount(0);
+    }
+    if (width <= 720)
+      await page.getByRole("button", { name: "Back to conversations" }).click();
+  }
+});
+
 const depth = (page: Page) =>
   page.evaluate(() => history.state?.relayDepth ?? 0);
 
@@ -567,36 +840,94 @@ test.describe("device Back", () => {
     await expect.poll(() => depth(page)).toBe(0);
   });
 
-  test("closing a chat does not stop the reload after a sign-out elsewhere", async ({
-    page,
-    context,
-  }) => {
+  /**
+   * Opens a chat with a draft, then signs the account out in another tab. The
+   * page's document takes a second to arrive, and `act` runs in the page while
+   * its reload waits, because Playwright cannot act on a page that is reloading.
+   */
+  async function signOutElsewhere(page: Page, act: "close chat" | "Back") {
+    // Registered before the app's own listener, so it marks the moment the page
+    // could know. The server may end the event stream earlier, which is normal.
+    const marker = "session changed elsewhere";
+    await page.addInitScript((marker) => {
+      new BroadcastChannel("relay-session").onmessage = () =>
+        console.log(marker);
+    }, marker);
     await setup(page, { ownAccount: true });
     await openChat(page);
+    await replyBox(page).fill("Private draft");
     await expect.poll(() => depth(page)).toBe(1);
-    const other = await context.newPage();
+    const other = await page.context().newPage();
     await other.goto("/");
-    // The server answers slowly, and the chat closes while the reload waits.
+    let requests: string[] = [];
+    page.on("console", (message) => {
+      if (message.text() === marker) requests = [];
+    });
+    let sent: string[] | undefined;
     await page.route("/", async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 1000));
+      sent ??= [...requests];
       await route.continue().catch(() => {}); // Cancelled by a newer reload.
     });
-    // Playwright cannot act on a page that is reloading, so it does this itself.
-    await page.evaluate(() => {
-      new BroadcastChannel("relay-session").onmessage = () =>
-        setTimeout(
-          () =>
+    await page.evaluate((act) => {
+      new BroadcastChannel("relay-session").onmessage = () => {
+        setTimeout(() => {
+          const fields = [...document.querySelectorAll("textarea, input")];
+          sessionStorage.setItem(
+            "waiting",
+            JSON.stringify({
+              text: document.body.innerText,
+              fields: fields.length,
+              dialogs: document.querySelectorAll('[role="dialog"]').length,
+            }),
+          );
+          if (act === "Back") history.back();
+          else
             document
               .querySelector<HTMLButtonElement>(
                 '[aria-label="Back to conversations"]',
-              )!
-              .click(),
-          200,
-        );
-    });
+              )
+              ?.click();
+        }, 200);
+      };
+    }, act);
     await other.getByRole("button", { name: "Account menu" }).click();
+    page.on("request", (request) => {
+      if (request.url().includes("/api/")) requests.push(request.url());
+    });
     await other.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page.getByLabel("Work email")).toBeVisible();
+    return {
+      sent,
+      waiting: await page.evaluate(() =>
+        JSON.parse(sessionStorage.getItem("waiting")!),
+      ),
+    };
+  }
+
+  test("closing a chat does not stop the reload after a sign-out elsewhere", async ({
+    page,
+  }) => {
+    await signOutElsewhere(page, "close chat");
+  });
+
+  test("a sign-out elsewhere clears the screen before the reload ends", async ({
+    page,
+  }) => {
+    const { sent, waiting } = await signOutElsewhere(page, "close chat");
+    expect(waiting).toEqual({
+      text: expect.stringMatching(/^Reloading…\s+Reload$/),
+      fields: 0,
+      dialogs: 0,
+    });
+    expect(sent).toEqual([]);
+  });
+
+  test("Back during the reload after a sign-out elsewhere still signs out", async ({
+    page,
+  }) => {
+    await signOutElsewhere(page, "Back");
+    await expect(row(page)).toHaveCount(0);
   });
 
   test("Back closes a dialog on another page and keeps its scroll position", async ({
@@ -604,11 +935,7 @@ test.describe("device Back", () => {
   }) => {
     await setup(page);
     await page.goto("/");
-    await page
-      .getByRole("banner")
-      .getByRole("button", { name: "Expand navigation" })
-      .click();
-    await page.getByRole("button", { name: "Workspace settings" }).click();
+    await openPage(page, "Workspace settings");
     const opener = page.getByRole("button", { name: "New workspace" });
     await expect(opener).toBeVisible();
     // Short enough for the page itself to scroll.
@@ -629,9 +956,9 @@ test.describe("device Back", () => {
     }
   });
 
-  test("crossing 1000 px switches device Back on and off", async ({ page }) => {
+  test("crossing 720 px switches device Back on and off", async ({ page }) => {
     await setup(page);
-    await page.setViewportSize({ width: 1001, height: 800 });
+    await page.setViewportSize({ width: 721, height: 800 });
     await openChat(page);
     await replyBox(page).fill("Keep me");
     await page.getByRole("button", { name: "Account menu" }).click();
@@ -641,13 +968,13 @@ test.describe("device Back", () => {
     expect(await depth(page)).toBe(0);
     const entries = await page.evaluate(() => history.length);
 
-    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.setViewportSize({ width: 720, height: 800 });
     await expect.poll(() => depth(page)).toBe(2);
-    await page.setViewportSize({ width: 1001, height: 800 });
+    await page.setViewportSize({ width: 721, height: 800 });
     await expect.poll(() => depth(page)).toBe(0);
     await expect(dialog).toBeVisible();
 
-    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.setViewportSize({ width: 720, height: 800 });
     await expect.poll(() => depth(page)).toBe(2);
     expect(await page.evaluate(() => history.length)).toBe(entries + 2);
     // The dialog is on top, although it comes before the chat in the page.
@@ -657,5 +984,490 @@ test.describe("device Back", () => {
     await page.goBack();
     await expect(replyBox(page)).toHaveCount(0);
     await expect(row(page)).toContainText("Draft: Keep me");
+  });
+});
+
+const bar = (page: Page) =>
+  page.getByRole("navigation", { name: "Main navigation" });
+const barButton = (page: Page, name: string) =>
+  bar(page).getByRole("button", { name, exact: true });
+const moreSheet = (page: Page) =>
+  page.getByRole("dialog", { name: "More", exact: true });
+const pageTitle = (page: Page, name: string) =>
+  page.getByRole("heading", { name, exact: true, level: 1 });
+
+test.describe("phone navigation", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("phone navigation reaches every page", async ({ page }) => {
+    await setup(page);
+    await page.goto("/");
+    await expect(bar(page).getByRole("button")).toHaveText([
+      /Inbox$/,
+      "Contacts",
+      "Automations",
+      "More",
+    ]);
+    await expect(rail(page)).toHaveCount(0);
+    // Both customers are waiting, and the count is not only a picture.
+    await expect(barButton(page, "Team Inbox")).toHaveAccessibleDescription(
+      "2 unread messages",
+    );
+    for (const button of await bar(page).getByRole("button").all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    const current = bar(page).locator('[aria-current="page"]');
+    for (const [name, title] of [
+      ["Contacts", "Contacts"],
+      ["Automations", "WhatsApp templates"],
+      ["Team Inbox", "Team Inbox"],
+    ]) {
+      await barButton(page, name).click();
+      await expect(pageTitle(page, title)).toBeVisible();
+      await expect(barButton(page, name)).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      await expect(current).toHaveCount(1);
+    }
+    for (const [name, title] of [
+      ["Campaigns", "Campaigns"],
+      ["Reports", "Team performance"],
+      ["Workspace settings", "Settings"],
+    ]) {
+      await barButton(page, "More").click();
+      await expect(moreSheet(page).getByRole("button")).toHaveText([
+        "Campaigns",
+        "Reports",
+        "Settings",
+        "Close",
+      ]);
+      const button = moreSheet(page).getByRole("button", { name, exact: true });
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await button.click();
+      await expect(moreSheet(page)).toHaveCount(0);
+      await expect(pageTitle(page, title)).toBeVisible();
+      await expect(barButton(page, "More")).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      await expect(current).toHaveCount(1);
+      await barButton(page, "More").click();
+      await expect(
+        moreSheet(page).getByRole("button", { name, exact: true }),
+      ).toHaveAttribute("aria-current", "page");
+      await page.keyboard.press("Escape");
+      await expect(moreSheet(page)).toHaveCount(0);
+    }
+  });
+
+  test("agents do not see Reports", async ({ page }) => {
+    await setup(page);
+    // A real agent needs another account, and this is about the menu alone.
+    await page.route("**/api/v1/workspaces", async (route) => {
+      const response = await route.fetch();
+      const workspaces: object[] = await response.json();
+      await route.fulfill({
+        response,
+        json: workspaces.map((w) => ({ ...w, role: "agent" })),
+      });
+    });
+    await page.goto("/");
+    await openPage(page, "Automations");
+    await expect(pageTitle(page, "Automations")).toBeVisible();
+    await expect(barButton(page, "Automations")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await barButton(page, "More").click();
+    await expect(moreSheet(page).getByRole("button")).toHaveText([
+      "Campaigns",
+      "Settings",
+      "Close",
+    ]);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("the More sheet leaves no extra Back step", async ({ page }) => {
+    await setup(page);
+    await page.goto("about:blank");
+    await page.goto("/");
+    const more = barButton(page, "More");
+    for (const close of ["Back", "Escape", "outside", "Close"]) {
+      await more.click();
+      await expect(moreSheet(page)).toBeVisible();
+      await expect.poll(() => depth(page)).toBe(1);
+      if (close === "Back") await page.goBack();
+      else if (close === "Escape") await page.keyboard.press("Escape");
+      else if (close === "outside") await page.mouse.click(195, 100);
+      else await moreSheet(page).getByRole("button", { name: close }).click();
+      await expect(moreSheet(page)).toHaveCount(0);
+      await expect.poll(() => depth(page)).toBe(0);
+      await expect(more).toBeFocused();
+    }
+    await openPage(page, "Campaigns");
+    await expect(moreSheet(page)).toHaveCount(0);
+    await expect(pageTitle(page, "Campaigns")).toBeVisible();
+    await expect.poll(() => depth(page)).toBe(0);
+    await page.goBack();
+    await expect(page).toHaveURL("about:blank");
+  });
+
+  test("the bars hide while a chat is open", async ({ page }) => {
+    const { api, base } = await setup(page);
+    await openChat(page);
+    const topBar = page.getByRole("banner");
+    const back = page.getByRole("button", { name: "Back to conversations" });
+    for (const leave of [() => back.click(), () => page.goBack()]) {
+      await expect(topBar).toBeHidden();
+      await expect(bar(page)).toBeHidden();
+      // The chat takes the whole screen.
+      expect(await bounds(page.locator(".thread-detail"))).toEqual([
+        0, 0, 390, 844,
+      ]);
+      await expect.poll(() => depth(page)).toBe(1);
+      await leave();
+      await expect(topBar).toBeVisible();
+      await expect(bar(page)).toBeInViewport({ ratio: 1 });
+      await row(page).click();
+    }
+    // The bars also return when the inbox closes the chat itself.
+    await expect(bar(page)).toBeHidden();
+    await page.route("**/conversations/*", (route) =>
+      route.fulfill({ status: 404, json: { detail: "Not found" } }),
+    );
+    await api(`${base}/fake/inbound`, "POST", {
+      id: crypto.randomUUID(),
+      name: "Test Customer",
+      phone: "919876541234",
+      body: "Anyone there?",
+    });
+    await expect(page.getByText("no longer available")).toBeVisible();
+    await expect(bar(page)).toBeVisible();
+  });
+
+  test("the last control on a page clears the bottom bar", async ({ page }) => {
+    await setup(page);
+    await page.goto("/");
+    await openPage(page, "Workspace settings");
+    await expect(pageTitle(page, "Settings")).toBeVisible();
+    for (const [width, height] of [
+      [390, 500],
+      [320, 500],
+    ]) {
+      await page.setViewportSize({ width, height });
+      const last = page.locator("main button:visible").last();
+      await page.evaluate(() =>
+        window.scrollTo(0, document.documentElement.scrollHeight),
+      );
+      expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+      const clear = async () => {
+        const box = (await last.boundingBox())!;
+        return box.y + box.height <= (await bar(page).boundingBox())!.y;
+      };
+      expect(await clear()).toBe(true);
+      await expect(bar(page)).toBeInViewport({ ratio: 1 });
+      // Focus on the bar itself leaves the page where it is.
+      await page.evaluate(() => window.scrollTo(0, 20));
+      await barButton(page, "Contacts").focus();
+      expect(await page.evaluate(() => window.scrollY)).toBe(20);
+      // Focus must not rest on a control that the bar covers either.
+      await last.evaluate((control) => {
+        control.blur();
+        window.scrollBy(
+          0,
+          control.getBoundingClientRect().bottom - innerHeight,
+        );
+      });
+      expect(await clear()).toBe(false);
+      await last.focus();
+      await expect.poll(clear).toBe(true);
+    }
+  });
+
+  test("a page opens at its top", async ({ page }) => {
+    await setup(page);
+    await page.setViewportSize({ width: 390, height: 500 });
+    await page.goto("/");
+    const scrollTop = () => page.evaluate(() => window.scrollY);
+    for (const [name, title] of [
+      ["Contacts", "Contacts"],
+      ["Campaigns", "Campaigns"],
+    ]) {
+      await openPage(page, "Workspace settings");
+      await expect(pageTitle(page, "Settings")).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, 200));
+      expect(await scrollTop()).toBe(200);
+      await openPage(page, name);
+      await expect(pageTitle(page, title)).toBeVisible();
+      await expect.poll(() => depth(page)).toBe(0);
+      // The page can scroll, so only the reset explains the top.
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollHeight - innerHeight,
+        ),
+      ).toBeGreaterThan(50);
+      expect(await scrollTop()).toBe(0);
+    }
+    // Looking at More and going back leaves the page where it was.
+    await page.evaluate(() => window.scrollTo(0, 50));
+    await barButton(page, "More").click();
+    await expect.poll(() => depth(page)).toBe(1);
+    await page.goBack();
+    await expect(moreSheet(page)).toHaveCount(0);
+    expect(await scrollTop()).toBe(50);
+  });
+
+  test("choosing a starting point opens at its top", async ({ page }) => {
+    await setup(page);
+    await page.setViewportSize({ width: 390, height: 440 });
+    await page.goto("/");
+    await openPage(page, "Automations");
+    const add = page.getByRole("button", { name: "New template" });
+    await expect(add).toBeVisible();
+    const scrollTop = () => page.evaluate(() => window.scrollY);
+    await page.evaluate(() => window.scrollTo(0, 40));
+    expect(await scrollTop()).toBe(40);
+    // A mouse click could scroll the button into view first.
+    await add.evaluate((button: HTMLElement) => button.click());
+    await expect(pageTitle(page, "Choose a starting point")).toBeVisible();
+    expect(await scrollTop()).toBe(0);
+    await page.evaluate(() => window.scrollTo(0, 40));
+    await page
+      .getByRole("button", { name: "Back to templates" })
+      .evaluate((button: HTMLElement) => button.click());
+    await expect(add).toBeVisible();
+    expect(await scrollTop()).toBe(0);
+  });
+
+  test("the bar's labels fit above a keyboard", async ({ page }) => {
+    await setup(page);
+    await page.goto("/");
+    await expect(barButton(page, "Team Inbox")).toHaveAccessibleDescription(
+      "2 unread messages",
+    );
+    for (const [width, height] of [
+      [320, 400],
+      [360, 400],
+      [499, 400],
+      [500, 400],
+      [700, 400],
+    ]) {
+      await page.setViewportSize({ width, height });
+      const buttons = await bar(page)
+        .getByRole("button")
+        .evaluateAll((elements) =>
+          elements.map((element) => {
+            const button = element.getBoundingClientRect();
+            const text = document.createRange();
+            text.selectNodeContents(element);
+            const parts = [
+              text.getBoundingClientRect(),
+              ...[...element.querySelectorAll("*")].map((part) =>
+                part.getBoundingClientRect(),
+              ),
+            ];
+            return {
+              name: element.textContent,
+              width: button.width,
+              height: button.height,
+              // How far the furthest part crosses an edge of its button.
+              over: Math.max(
+                ...parts.flatMap((part) => [
+                  button.left - part.left,
+                  part.right - button.right,
+                  button.top - part.top,
+                  part.bottom - button.bottom,
+                ]),
+              ),
+            };
+          }),
+        );
+      expect(buttons).toHaveLength(4);
+      for (const button of buttons) {
+        const label = `${button.name} at ${width}px`;
+        expect.soft(button.over, label).toBeLessThanOrEqual(0);
+        expect.soft(button.width, label).toBeGreaterThanOrEqual(44);
+        expect.soft(button.height, label).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
+
+  test("the first chat after setup opens once", async ({ page }) => {
+    const { api, base } = await setup(page, { names: ["Test Customer"] });
+    await api(base, "PATCH", {
+      business: "Support",
+      timezone: "UTC",
+      team_done: false,
+    });
+    await page.goto("/");
+    await openPage(page, "Workspace settings");
+    await page.getByRole("button", { name: "Continue setup" }).click();
+    await page.getByRole("button", { name: "Open first conversation" }).click();
+    const banner = page.getByRole("complementary", {
+      name: "First conversation setup",
+    });
+    await expect(replyBox(page)).toBeVisible();
+    await expect(banner).toBeVisible();
+    await page.getByRole("button", { name: "Back to conversations" }).click();
+    await openPage(page, "Contacts");
+    await expect(pageTitle(page, "Contacts")).toBeVisible();
+    await openPage(page, "Team Inbox");
+    await expect(row(page)).toBeVisible();
+    await expect(bar(page)).toBeVisible();
+    await expect(replyBox(page)).toBeHidden();
+    // The chat keeps its banner when it is opened from the list.
+    await row(page).click();
+    await expect(replyBox(page)).toBeVisible();
+    await expect(banner).toBeVisible();
+  });
+
+  test("closing a chat returns to the same place in the list", async ({
+    page,
+  }) => {
+    const names = Array.from({ length: 10 }, (_, i) => `Customer ${i}`);
+    await setup(page, { names });
+    await page.setViewportSize({ width: 390, height: 600 });
+    await page.goto("/");
+    await expect(page.locator(".conversation-row").nth(9)).toBeAttached();
+    const list = page.locator(".thread-list .conversation-scroll");
+    const back = page.getByRole("button", { name: "Back to conversations" });
+    for (const leave of [() => back.click(), () => page.goBack()]) {
+      await list.evaluate((element) => (element.scrollTop = 300));
+      await page.locator(".conversation-row").nth(5).click();
+      await expect.poll(() => depth(page)).toBe(1);
+      await leave();
+      await expect(list).toBeVisible();
+      await expect.poll(() => depth(page)).toBe(0);
+      expect(await list.evaluate((element) => element.scrollTop)).toBe(300);
+    }
+  });
+
+  test("setup can be left on a phone", async ({ page }) => {
+    const { api, base } = await setup(page, { names: [] });
+    await api(base, "PATCH", { team_done: false });
+    await page.goto("/");
+    await openPage(page, "Workspace settings");
+    await page.getByRole("button", { name: "Continue setup" }).click();
+    const setupPage = page.getByRole("region", { name: "Inbox setup" });
+    await expect(setupPage).toBeVisible();
+    await openPage(page, "Team Inbox");
+    await expect(setupPage).toHaveCount(0);
+    await expect(pageTitle(page, "Team Inbox")).toBeVisible();
+  });
+});
+
+test.describe("on a touch tablet", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("the keyboard does not hide the chat list", async ({
+    page,
+    context,
+  }) => {
+    await setup(page);
+    // setViewportSize would shrink the screen too, unlike a keyboard.
+    const device = await context.newCDPSession(page);
+    const windowHeight = (height: number) =>
+      device.send("Emulation.setDeviceMetricsOverride", {
+        width: 960,
+        height,
+        screenWidth: 960,
+        screenHeight: 600,
+        deviceScaleFactor: 1,
+        mobile: true,
+      });
+    await windowHeight(600);
+    await openChat(page);
+    const search = page.getByLabel("Search conversations", { exact: true });
+    await search.tap();
+    await windowHeight(320);
+    await expect.poll(() => page.evaluate(() => innerHeight)).toBe(320);
+    await expect(page.locator(".workspace-shell")).toHaveAttribute(
+      "data-screen",
+      "tablet",
+    );
+    await expect(search).toBeVisible();
+    await expect(search).toBeFocused();
+    await expect(replyBox(page)).toBeVisible();
+  });
+});
+
+for (const [width, height] of [
+  [390, 844],
+  [820, 1180],
+  [1180, 820],
+])
+  test.describe(`touch at ${width}px`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+
+    test("the account button takes a 44 px touch", async ({ page }) => {
+      await setup(page);
+      await page.goto("/");
+      const button = page.getByRole("button", { name: "Account menu" });
+      const avatar = page.getByRole("img", { name: /^Signed in as/ });
+      const box = (await avatar.boundingBox())!;
+      expect([box.width, box.height]).toEqual([34, 34]);
+      // Chromium moves a near miss to the closest button, so ask the page itself.
+      const hits = await button.evaluate((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return [
+          [-21, 0],
+          [21, 0],
+          [0, -21],
+          [0, 21],
+        ].map(([dx, dy]) =>
+          element.contains(
+            document.elementFromPoint(x + width / 2 + dx, y + height / 2 + dy),
+          ),
+        );
+      });
+      expect(hits).toEqual([true, true, true, true]);
+    });
+  });
+
+test.describe("around a notch", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("controls stay out of the notch and home indicator", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await setup(page);
+    await page.goto("/");
+    const insets = { left: 59, right: 59, bottom: 21 };
+    const device = await context.newCDPSession(page);
+    await device.send("Emulation.setSafeAreaInsetsOverride", { insets });
+    /** Visible controls that reach into the unsafe edges of the screen. */
+    const unsafe = () =>
+      page.evaluate(
+        ({ left, right, bottom }) =>
+          [...document.querySelectorAll("button, input, textarea, a")]
+            .filter((control) => {
+              const box = control.getBoundingClientRect();
+              return (
+                control.checkVisibility() &&
+                box.width > 1 &&
+                !control.closest(".conversation-scroll") &&
+                (box.left < left ||
+                  box.right > innerWidth - right ||
+                  (box.top < innerHeight && box.bottom > innerHeight - bottom))
+              );
+            })
+            .map((c) => c.getAttribute("aria-label") || c.textContent),
+        insets,
+      );
+    await expect(barButton(page, "More")).toBeVisible();
+    await expect.poll(unsafe).toEqual([]);
+    await barButton(page, "More").tap();
+    await expect(moreSheet(page)).toBeInViewport({ ratio: 1 });
+    await expect.poll(unsafe).toEqual([]);
+    await page.goBack();
+    await expect(moreSheet(page)).toHaveCount(0);
+    await row(page).tap();
+    await expect(replyBox(page)).toBeVisible();
+    await expect.poll(unsafe).toEqual([]);
   });
 });

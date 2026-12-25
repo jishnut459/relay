@@ -7,9 +7,9 @@ The left sidebar contains Team Inbox, Campaigns, Contacts and Automations. Autom
 Campaigns and Contacts currently show availability pages for planned features;
 customer details remain available inside Team Inbox. Workspace settings and
 connection setup are accessible at the bottom of the sidebar. On desktop the
-sidebar is a fixed rail with a label under each icon. On phones it shows icons
-only; **Expand navigation** overlays the page with labels and closes after
-choosing a destination.
+sidebar is a fixed rail with a label under each icon. On upright tablets it shows
+icons only. Phones have a bar at the bottom instead, with Inbox, Contacts,
+Automations and **More**, which holds the remaining pages.
 The top-right controls show WhatsApp connection status, workspace updates, inbox
 help, settings and your avatar. Open the avatar menu to **Sign out**.
 The top bar spans the page with the Relay logo on the left. Workspace switching
@@ -31,8 +31,8 @@ and delivery receipts do not move it. Row previews and timestamps use the same
 latest message. Pagination follows that message order and stays tenant scoped.
 Choose **Reply** or **Private note** above the editor. Each mode keeps its own
 text and attachment draft. Open **Message templates** from the composer toolbar.
-On phones, Team Inbox uses the full page width. **Expand navigation** in the
-header opens the business sidebar as an overlay; choosing a destination closes it.
+On phones, Team Inbox uses the full page width. Opening a chat hides the top bar
+and the bottom bar until you go back to the list.
 Inbox dialogs keep their heading, close button and primary actions visible on
 short screens. Their fields and history scroll independently, with room for focus
 outlines. Quick-response close controls align with the modal title; sort, search

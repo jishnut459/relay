@@ -39,6 +39,7 @@ import { useScreen } from "@/components/use-screen";
 import { useInboxScroll } from "@/components/use-inbox-scroll";
 import { replyWindow } from "@/lib/reply-window";
 import { canSend } from "@/lib/composer";
+import { sessionSignal } from "@/lib/session";
 import {
   clearSent,
   edit,
@@ -93,9 +94,11 @@ export function Inbox({
   busy,
   toolbarAction,
   initialConversation = "",
+  firstConversation,
   firstConversationBanner,
   draftStore,
   request: inboxRequest = api,
+  onChatOpenChange,
 }: {
   base: string;
   user: User;
@@ -108,9 +111,13 @@ export function Inbox({
   busy: boolean;
   toolbarAction?: ReactNode;
   initialConversation?: string;
+  /** The chat that shows `firstConversationBanner`. */
+  firstConversation?: string;
   firstConversationBanner?: ReactNode;
   draftStore: ReturnType<typeof useDrafts>;
   request?: typeof api;
+  /** Also reports false when the inbox leaves the page. */
+  onChatOpenChange?: (open: boolean) => void;
 }) {
   const [conversations, setConversations] = useState<Conversation[]>([]),
     [selected, setSelected] = useState(initialConversation),
@@ -144,8 +151,16 @@ export function Inbox({
   const searchInput = useRef<HTMLInputElement>(null);
   const replyInput = useRef<HTMLTextAreaElement>(null);
   const screen = useScreen();
-  const onePane = screen === "phone" || screen === "tablet";
-  useBackLayer(!!selected && onePane, () => setSelected(""), !!selected);
+  // Only a phone shows one pane, so only there does Back close the chat.
+  useBackLayer(
+    !!selected && screen === "phone",
+    () => setSelected(""),
+    !!selected,
+  );
+  useLayoutEffect(() => {
+    onChatOpenChange?.(!!selected);
+    return () => onChatOpenChange?.(false);
+  }, [selected, onChatOpenChange]);
   const chat = draftStore.drafts[selected] ?? emptyDraft;
   const note = chat.mode === "note";
   const { body, media } = chat[chat.mode];
@@ -795,7 +810,7 @@ export function Inbox({
                 />
               }
             />
-            {selected === initialConversation && firstConversationBanner}
+            {selected === firstConversation && firstConversationBanner}
             {inboxRequest !== api && (
               <p className="px-4 py-1 text-xs text-muted-foreground">
                 Preview messages are simulated.
@@ -1281,6 +1296,7 @@ export function Inbox({
                                       "X-CSRF": "1",
                                     },
                                     body: f,
+                                    signal: sessionSignal,
                                   },
                                 );
                                 if (!res.ok)

@@ -23,6 +23,7 @@ export function createBackStack(
   /** The layer Back asked to close, until we know whether it did. */
   let asked: Layer | undefined;
   let scheduled = false;
+  let stopped = false;
 
   /** Closes one layer at a time, and stops at one that stays open. */
   function closeNext() {
@@ -37,6 +38,7 @@ export function createBackStack(
 
   function reconcile() {
     scheduled = false;
+    if (stopped) return;
     if (trip && !trip.late) return;
     closeNext();
     if (asked) return reconcileSoon();
@@ -84,8 +86,13 @@ export function createBackStack(
         reconcileSoon();
       };
     },
+    /** Leaves history alone from now on, so that a reload is not cancelled. */
+    stop() {
+      stopped = true;
+    },
     /** Call on every `popstate`. */
     popped() {
+      if (stopped) return;
       const current = depth();
       // Zero when our own `go` landed, and less on Forward.
       const steps = current === trip?.to ? 0 : expected - current;

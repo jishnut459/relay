@@ -1,21 +1,9 @@
 import { signUpThroughEmail } from "./account";
+import { openPage } from "./navigate";
 import { test, expect, type Page } from "@playwright/test";
 
 async function openSetup(page: Page) {
-  const headerExpand = page
-    .getByRole("banner")
-    .getByRole("button", { name: "Expand navigation", exact: true });
-  const sidebarExpand = page
-    .getByRole("complementary", {
-      name: "Business sidebar",
-      includeHidden: true,
-    })
-    .getByRole("button", { name: "Expand navigation", exact: true });
-  if (await headerExpand.isVisible()) await headerExpand.click();
-  else if (await sidebarExpand.isVisible()) await sidebarExpand.click();
-  await page
-    .getByRole("button", { name: "Workspace settings", exact: true })
-    .click();
+  await openPage(page, "Workspace settings");
   await page
     .getByRole("button", { name: "Continue setup", exact: true })
     .click();
@@ -221,14 +209,6 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
   await expect(setup.getByRole("alert")).toHaveCount(0);
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    if (
-      await page
-        .getByRole("button", { name: "Collapse navigation", exact: true })
-        .isVisible()
-    )
-      await page
-        .getByRole("button", { name: "Collapse navigation", exact: true })
-        .click();
     await expect
       .poll(() =>
         page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),

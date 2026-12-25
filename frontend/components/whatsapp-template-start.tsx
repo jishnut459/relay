@@ -42,7 +42,7 @@ export function TemplateStart({
   return (
     <section aria-labelledby="starting-point" className="space-y-4">
       {/* Stays in place while the cards scroll. */}
-      <div className="z-15 -mx-2 space-y-4 bg-background px-2 py-3 sm:sticky sm:top-16">
+      <div className="z-15 -mx-2 space-y-4 bg-background px-2 py-3 sm:sticky sm:top-16 in-data-[screen=phone]:static!">
         <Button variant="outline" size="sm" onClick={onCancel}>
           Back to templates
         </Button>

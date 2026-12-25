@@ -1,7 +1,8 @@
 import { createAccount } from "./account";
+import { openPage } from "./navigate";
 import { test, expect } from "@playwright/test";
 
-test("business navigation stays on the left on desktop and mobile", async ({
+test("business navigation is a rail on desktop and a bottom bar on phones", async ({
   page,
 }) => {
   const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
@@ -22,10 +23,7 @@ test("business navigation stays on the left on desktop and mobile", async ({
   );
   expect(connection.ok()).toBeTruthy();
   await page.goto("/");
-  const nav = page.getByRole("navigation", {
-    name: "Main navigation",
-    includeHidden: true,
-  });
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
   const sidebar = page.getByRole("complementary", { name: "Business sidebar" });
   const topbar = page.locator(".app-topbar");
   await expect(topbar.getByLabel("Switch workspace")).toHaveCount(0);
@@ -35,21 +33,15 @@ test("business navigation stays on the left on desktop and mobile", async ({
   await expect(
     topbar.getByText("Navigation checks", { exact: true }),
   ).toHaveCount(0);
-  const expand = page.getByRole("button", {
-    name: "Expand navigation",
-    exact: true,
-  });
   for (const width of [1440, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
-    // Desktop has one labelled rail; only phones expand and collapse.
+    // Desktop has one labelled rail, tablets show its icons alone, and phones
+    // have a bar at the bottom.
     const phone = width <= 720;
-    if (phone) {
-      await expect(expand).toHaveAttribute("aria-expanded", "false");
-      await expect(nav.getByText("Team Inbox", { exact: true })).toBeHidden();
-    } else {
-      await expect(expand).toBeHidden();
-      await expect(nav.getByText("Team Inbox", { exact: true })).toBeVisible();
-    }
+    await expect(sidebar).toHaveCount(phone ? 0 : 1);
+    await expect(
+      nav.getByText(phone ? "Inbox" : "Team Inbox", { exact: true }),
+    ).toBeVisible({ visible: phone || width > 1000 });
     const topbarBox = await topbar.boundingBox();
     expect(topbarBox!.x).toBe(0);
     expect(topbarBox!.width).toBe(width);
@@ -92,51 +84,27 @@ test("business navigation stays on the left on desktop and mobile", async ({
       page.getByRole("menuitem", { name: "Inbox help" }),
     ).toHaveCount(0);
     await page.keyboard.press("Escape");
-    if (phone) {
-      await expand.click();
-      await expect(
-        page.getByRole("button", { name: "Collapse navigation", exact: true }),
-      ).toHaveAttribute("aria-expanded", "true");
-      await expect(nav.getByText("Team Inbox", { exact: true })).toBeVisible();
-    }
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBeTruthy();
     await page.screenshot({
-      path: `test-results/navigation-expanded-${width}.png`,
+      path: `test-results/navigation-inbox-${width}.png`,
       fullPage: true,
     });
-    if (phone) {
-      await page
-        .getByRole("button", { name: "Close navigation", exact: true })
-        .click({ position: { x: width - 10, y: 100 } });
-      await expect(expand).toBeVisible();
-      await expand.click();
-      await nav
-        .getByRole("button", { name: "Team Inbox", exact: true })
-        .click();
-      await expect(expand).toHaveAttribute("aria-expanded", "false");
-    }
     for (const label of [
       "Team Inbox",
       "Campaigns",
       "Contacts",
       "Automations",
     ]) {
-      const button = nav.getByRole("button", { name: label, exact: true });
-      if (!(await button.isVisible()))
-        await page
-          .getByRole("button", { name: "Expand navigation", exact: true })
-          .click();
-      await expect(button).toBeVisible();
-      await button.click();
+      await openPage(page, label);
       await expect(
         nav.getByRole("button", {
-          name: label,
+          // Phones keep Campaigns under More.
+          name: phone && label === "Campaigns" ? "More" : label,
           exact: true,
-          includeHidden: true,
         }),
       ).toHaveAttribute("aria-current", "page");
       await expect(
@@ -193,11 +161,15 @@ test("business navigation stays on the left on desktop and mobile", async ({
       ).toBeTruthy();
       const navigationBox = await nav.boundingBox();
       const contentBox = await page.locator("main").boundingBox();
-      if (width <= 720 && label === "Team Inbox") expect(contentBox!.x).toBe(0);
-      else
+      if (phone) {
+        expect(contentBox!.x).toBe(0);
+        expect(navigationBox!.width).toBe(width);
+        expect(navigationBox!.y + navigationBox!.height).toBe(900);
+      } else
         expect(navigationBox!.x + navigationBox!.width).toBeLessThanOrEqual(
           contentBox!.x,
         );
+      if (width === 768) expect(contentBox!.x).toBe(64);
       if (width === 1440 || width === 390) {
         await page.screenshot({
           path: `test-results/${label.toLowerCase().replaceAll(" ", "-")}-${width}.png`,
@@ -214,9 +186,7 @@ test("business navigation stays on the left on desktop and mobile", async ({
         ).toBeVisible();
       }
     }
-    await page
-      .getByRole("button", { name: "Workspace settings", exact: true })
-      .click();
+    await openPage(page, "Workspace settings");
     await expect(
       page.getByRole("heading", { name: "Settings", exact: true }),
     ).toBeVisible();

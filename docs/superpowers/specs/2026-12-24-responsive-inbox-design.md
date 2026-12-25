@@ -28,7 +28,7 @@ Relay is comfortable only at laptop width and above. Teams should be able to ans
 | Small laptop: 1001–1279 px | Labelled rail, as today | 280 px list beside chat, as today | 340 px panel sliding in from the right |
 | Desktop: 1280 px and up | As today | As today | Column, as today |
 
-The height rule keeps a phone held sideways on the phone layout. It applies only to touch screens, so a short desktop window is unaffected. The width cap stops a sideways tablet from switching layout when its keyboard opens. The icon rail applies to every page at tablet width, so navigation does not change size between pages.
+The height rule keeps a phone held sideways on the phone layout. It applies only to touch screens, so a short desktop window is unaffected. The width cap stops a sideways tablet from switching layout when its keyboard opens. The device's shorter side must also be at most 500 px, so a small tablet's keyboard does not switch it either. The icon rail applies to every page at tablet width, so navigation does not change size between pages.
 
 ## Phone navigation
 

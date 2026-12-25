@@ -8,6 +8,8 @@ let stack: ReturnType<typeof createBackStack> | undefined;
 /** One stack for the page's lifetime, created in the browser on first use. */
 function backStack() {
   if (!stack) {
+    // Our own steps back must not bring back the scroll position of another page.
+    window.history.scrollRestoration = "manual";
     stack = createBackStack(window.history, (run, delay = 0) =>
       setTimeout(run, delay),
     );
@@ -15,6 +17,9 @@ function backStack() {
   }
   return stack;
 }
+
+/** Stops our own history steps for good, before the page reloads. */
+export const stopBackLayers = () => backStack().stop();
 
 let opened = 0;
 
