@@ -1129,6 +1129,63 @@ test.describe("phone navigation", () => {
     }
   });
 
+  test("a page opens at its top", async ({ page }) => {
+    await setup(page);
+    await page.setViewportSize({ width: 390, height: 500 });
+    await page.goto("/");
+    const scrollTop = () => page.evaluate(() => window.scrollY);
+    for (const [name, title] of [
+      ["Contacts", "Contacts"],
+      ["Campaigns", "Campaigns"],
+    ]) {
+      await openPage(page, "Workspace settings");
+      await expect(pageTitle(page, "Settings")).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, 200));
+      expect(await scrollTop()).toBe(200);
+      await openPage(page, name);
+      await expect(pageTitle(page, title)).toBeVisible();
+      await expect.poll(() => depth(page)).toBe(0);
+      // The page can scroll, so only the reset explains the top.
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollHeight - innerHeight,
+        ),
+      ).toBeGreaterThan(50);
+      expect(await scrollTop()).toBe(0);
+    }
+    // Looking at More and going back leaves the page where it was.
+    await page.evaluate(() => window.scrollTo(0, 50));
+    await barButton(page, "More").click();
+    await expect.poll(() => depth(page)).toBe(1);
+    await page.goBack();
+    await expect(moreSheet(page)).toHaveCount(0);
+    expect(await scrollTop()).toBe(50);
+    await page.reload();
+    await expect(pageTitle(page, "Team Inbox")).toBeVisible();
+    expect(await scrollTop()).toBe(0);
+  });
+
+  test("closing a chat returns to the same place in the list", async ({
+    page,
+  }) => {
+    const names = Array.from({ length: 10 }, (_, i) => `Customer ${i}`);
+    await setup(page, { names });
+    await page.setViewportSize({ width: 390, height: 600 });
+    await page.goto("/");
+    await expect(page.locator(".conversation-row").nth(9)).toBeAttached();
+    const list = page.locator(".thread-list .conversation-scroll");
+    const back = page.getByRole("button", { name: "Back to conversations" });
+    for (const leave of [() => back.click(), () => page.goBack()]) {
+      await list.evaluate((element) => (element.scrollTop = 300));
+      await page.locator(".conversation-row").nth(5).click();
+      await expect.poll(() => depth(page)).toBe(1);
+      await leave();
+      await expect(list).toBeVisible();
+      await expect.poll(() => depth(page)).toBe(0);
+      expect(await list.evaluate((element) => element.scrollTop)).toBe(300);
+    }
+  });
+
   test("setup can be left on a phone", async ({ page }) => {
     const { api, base } = await setup(page, { names: [] });
     await api(base, "PATCH", { team_done: false });
@@ -1142,6 +1199,74 @@ test.describe("phone navigation", () => {
     await expect(pageTitle(page, "Team Inbox")).toBeVisible();
   });
 });
+
+test.describe("on a touch tablet", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("the keyboard does not hide the chat list", async ({
+    page,
+    context,
+  }) => {
+    await setup(page);
+    // setViewportSize would shrink the screen too, unlike a keyboard.
+    const device = await context.newCDPSession(page);
+    const windowHeight = (height: number) =>
+      device.send("Emulation.setDeviceMetricsOverride", {
+        width: 960,
+        height,
+        screenWidth: 960,
+        screenHeight: 600,
+        deviceScaleFactor: 1,
+        mobile: true,
+      });
+    await windowHeight(600);
+    await openChat(page);
+    const search = page.getByLabel("Search conversations", { exact: true });
+    await search.tap();
+    await windowHeight(320);
+    await expect.poll(() => page.evaluate(() => innerHeight)).toBe(320);
+    await expect(page.locator(".workspace-shell")).toHaveAttribute(
+      "data-screen",
+      "tablet",
+    );
+    await expect(search).toBeVisible();
+    await expect(search).toBeFocused();
+    await expect(replyBox(page)).toBeVisible();
+  });
+});
+
+for (const [width, height] of [
+  [390, 844],
+  [820, 1180],
+  [1180, 820],
+])
+  test.describe(`touch at ${width}px`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+
+    test("the account button takes a 44 px touch", async ({ page }) => {
+      await setup(page);
+      await page.goto("/");
+      const button = page.getByRole("button", { name: "Account menu" });
+      const avatar = page.getByRole("img", { name: /^Signed in as/ });
+      const box = (await avatar.boundingBox())!;
+      expect([box.width, box.height]).toEqual([34, 34]);
+      // Chromium moves a near miss to the closest button, so ask the page itself.
+      const hits = await button.evaluate((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return [
+          [-21, 0],
+          [21, 0],
+          [0, -21],
+          [0, 21],
+        ].map(([dx, dy]) =>
+          element.contains(
+            document.elementFromPoint(x + width / 2 + dx, y + height / 2 + dy),
+          ),
+        );
+      });
+      expect(hits).toEqual([true, true, true, true]);
+    });
+  });
 
 test.describe("around a notch", () => {
   test.use({ hasTouch: true, isMobile: true });

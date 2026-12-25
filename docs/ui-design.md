@@ -121,12 +121,13 @@ Layouts own gaps between components. Components own their internal padding.
   composer and customer details. The layout follows four ranges, defined in
   `frontend/lib/screen.ts` and set on the workspace shell as `data-screen`:
   - **Phone** (up to 720 px, or a touch screen up to 500 px tall and 1000 px
-    wide): show either the queue or the selected thread with a clear back
-    action. Open customer details as a full-screen sheet. Navigate with a
-    bottom bar on every page: Inbox with its unread count, Contacts, Automations
-    and More, which opens a sheet with the remaining pages. Hide the bar and the
-    top bar while a chat is open. Keep controls clear of the notch and the home
-    indicator with the safe-area values.
+    wide whose device is at most 500 px on its shorter side): show either the
+    queue or the selected thread with a clear back action. Open customer
+    details as a full-screen sheet. Navigate with a bottom bar on every page:
+    Inbox with its unread count, Contacts, Automations and More, which opens a
+    sheet with the remaining pages. Hide the bar and the top bar while a chat
+    is open. Keep controls clear of the notch and the home indicator with the
+    safe-area values.
   - **Tablet** (721–1000 px): show a 64 px icon rail with tooltips on every
     page, and a 270 px queue beside the thread.
   - **Laptop** (1001–1279 px): show the labelled rail, and a 280 px queue beside

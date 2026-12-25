@@ -253,6 +253,14 @@
   border-radius: 50%;
   margin-left: 8px;
 }
+/* A 44 px touch area around the 34 px avatar. */
+@media (pointer: coarse) {
+  .account-menu-trigger::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+  }
+}
 .account-menu-trigger .account-avatar {
   width: 34px;
   height: 34px;

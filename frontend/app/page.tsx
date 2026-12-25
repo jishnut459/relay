@@ -1,5 +1,11 @@
 "use client";
-import { useCallback, useEffect, useState, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useRef,
+} from "react";
 import {
   Workflow,
   Plus,
@@ -227,6 +233,10 @@ export default function Home() {
   };
   const [settingsSection, setSettingsSection] =
     useState<SettingsSection>("business");
+  useLayoutEffect(() => {
+    // Braces matter: newer browsers return a promise here, not a clean-up.
+    window.scrollTo(0, 0);
+  }, [view]);
   const navigate = (nextView: string) => {
     if (nextView === "settings") setSettingsSection("business");
     setView(nextView);

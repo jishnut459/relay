@@ -17,7 +17,10 @@ function subscribeScreen(onChange: () => void) {
 
 // Media queries, unlike window.innerWidth, ignore pinch zoom and match the CSS.
 const currentScreen = () =>
-  screenFor((query) => window.matchMedia(query).matches);
+  screenFor(
+    (query) => window.matchMedia(query).matches,
+    Math.min(window.screen.width, window.screen.height),
+  );
 
 /** Which layout the window gets. Server rendering assumes a desktop. */
 export function useScreen(): Screen {

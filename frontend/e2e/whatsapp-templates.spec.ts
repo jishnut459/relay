@@ -478,6 +478,10 @@ test("template cards show the whole message and open in full", async ({
   await page.getByRole("button", { name: "flow_from_manager" }).click();
   await expect(page.getByRole("dialog")).toContainText("Fill in");
   await page.keyboard.press("Escape");
+  // On a phone, closing also steps back in history, which would stop a reload.
+  await expect
+    .poll(() => page.evaluate(() => history.state?.relayDepth ?? 0))
+    .toBe(0);
   await page.unroute("**/template-library");
 
   await page.route("**/template-library", (route) =>
