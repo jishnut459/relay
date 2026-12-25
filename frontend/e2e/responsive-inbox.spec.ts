@@ -336,6 +336,117 @@ test("text typed while a message sends is not sent with it", async ({
   await expect(replyBox(page)).toHaveValue(" Welcome to our shop");
 });
 
+/**
+ * Lets the server accept one reply but drops its answer. The chat cannot reload
+ * until `reconnect`, so the page does not learn that the reply arrived.
+ */
+async function loseAnswer(page: Page) {
+  const reload = /\/messages\?/;
+  await page.route(reload, (route) => route.abort());
+  let lost = false;
+  await page.route("**/messages", async (route) => {
+    if (route.request().method() !== "POST" || lost) return route.continue();
+    lost = true;
+    await route.fetch();
+    await route.abort();
+  });
+  return { reconnect: () => page.unroute(reload) };
+}
+
+test("a reply whose answer was lost is not sent twice", async ({ page }) => {
+  const { api, base } = await setup(page);
+  await openChat(page);
+  const chat = (await api(`${base}/conversations`)).find(
+    (c: { name: string }) => c.name === "Test Customer",
+  );
+  const sent = async () =>
+    (await api(`${base}/conversations/${chat.id}/messages`))
+      .filter((m: { direction: string }) => m.direction === "outbound")
+      .map((m: { body: string }) => m.body)
+      .reverse();
+  const noAnswer = page.getByText("Relay did not answer.");
+
+  let { reconnect } = await loseAnswer(page);
+  await replyBox(page).fill("Your order is ready");
+  await sendReply(page).click();
+  await expect(noAnswer).toBeVisible();
+  await expect(replyBox(page)).toHaveValue("Your order is ready");
+  expect(await sent()).toEqual(["Your order is ready"]);
+  await sendReply(page).click();
+  await expect(replyBox(page)).toHaveValue("");
+  expect(await sent()).toEqual(["Your order is ready"]);
+  await reconnect();
+  await page.unroute("**/messages");
+
+  // With more text added, sending waits until the page knows what arrived.
+  ({ reconnect } = await loseAnswer(page));
+  await replyBox(page).fill("Thanks");
+  await sendReply(page).click();
+  await expect(noAnswer).toBeVisible();
+  await expect(sendReply(page)).toBeEnabled();
+  await replyBox(page).press("End");
+  await page.keyboard.type(" See you soon");
+  await sendReply(page).click();
+  await expect(sendReply(page)).toBeEnabled();
+  await expect(replyBox(page)).toHaveValue("Thanks See you soon");
+  expect(await sent()).toEqual(["Your order is ready", "Thanks"]);
+  await reconnect();
+  await sendReply(page).click();
+  await expect(
+    page.getByText("Your earlier message was sent after all."),
+  ).toBeVisible();
+  await expect(replyBox(page)).toHaveValue(" See you soon");
+  expect(await sent()).toEqual(["Your order is ready", "Thanks"]);
+  await sendReply(page).click();
+  await expect(replyBox(page)).toHaveValue("");
+  // The server keeps the space that was typed.
+  expect(await sent()).toEqual([
+    "Your order is ready",
+    "Thanks",
+    " See you soon",
+  ]);
+});
+
+test("a reply that arrived leaves the box when the chat reloads", async ({
+  page,
+}) => {
+  const { api, base } = await setup(page);
+  await openChat(page);
+  const { reconnect } = await loseAnswer(page);
+  await replyBox(page).fill("On its way");
+  await sendReply(page).click();
+  await expect(page.getByText("Relay did not answer.")).toBeVisible();
+  await expect(replyBox(page)).toHaveValue("On its way");
+  await reconnect();
+  await api(`${base}/fake/inbound`, "POST", {
+    id: crypto.randomUUID(),
+    name: "Test Customer",
+    phone: "919876541234",
+    body: "Any news?",
+  });
+  await expect(replyBox(page)).toHaveValue("");
+  await expect(page.locator(".bubble-outbound")).toHaveCount(1);
+});
+
+test("a stalled send gives up and frees the buttons", async ({ page }) => {
+  await setup(page);
+  await page.clock.install();
+  await openChat(page);
+  // Never answered.
+  await page.route("**/messages", () => {});
+  await replyBox(page).fill("Still there?");
+  await sendReply(page).click();
+  await expect(noteMode(page)).toBeDisabled();
+  await page.clock.fastForward(31_000);
+  await expect(page.getByText("Relay did not answer.")).toBeVisible();
+  await expect(noteMode(page)).toBeEnabled();
+  await expect(replyBox(page)).toHaveValue("Still there?");
+  await page.unroute("**/messages");
+  await sendReply(page).click();
+  await expect(replyBox(page)).toHaveValue("");
+  await expect(page.locator(".bubble-outbound")).toHaveCount(1);
+});
+
 test("retyping a message while it sends keeps what was typed", async ({
   page,
 }) => {

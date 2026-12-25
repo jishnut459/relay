@@ -133,7 +133,7 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, a actor) {
 		problem(w, 400, "Invalid cursor")
 		return
 	}
-	s.list(w, r, `SELECT jsonb_build_object('id',id,'position',position,'body',body,'direction',direction,'state',state,'failure',failure,'media_id',media_id,'media_type',(SELECT content_type FROM media WHERE media.workspace_id=messages.workspace_id AND media.id=messages.media_id),'media_state',media_state,'media_failure',media_failure,'created_at',created_at,'simulated_template',connection_mode='fake' AND template_name<>'') FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND ($3='' OR position<(SELECT position FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND id=nullif($3,'')::uuid)) ORDER BY position DESC LIMIT $4`, a.Workspace, r.PathValue("conversation"), b, n)
+	s.list(w, r, `SELECT jsonb_build_object('id',id,'position',position,'body',body,'direction',direction,'state',state,'failure',failure,'media_id',media_id,'media_type',(SELECT content_type FROM media WHERE media.workspace_id=messages.workspace_id AND media.id=messages.media_id),'media_state',media_state,'media_failure',media_failure,'client_key',client_key,'created_at',created_at,'simulated_template',connection_mode='fake' AND template_name<>'') FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND ($3='' OR position<(SELECT position FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND id=nullif($3,'')::uuid)) ORDER BY position DESC LIMIT $4`, a.Workspace, r.PathValue("conversation"), b, n)
 }
 func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a actor) {
 	if !s.conversationExists(w, r, a) {
