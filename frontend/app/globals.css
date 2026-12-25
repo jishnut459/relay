@@ -86,6 +86,16 @@
 .workspace-shell[data-screen="tablet"] {
   grid-template-columns: 64px minmax(0, 1fr);
 }
+/*
+ * An open chat fills the part of the page above an on-screen keyboard. Touch
+ * screens get the variables from useVisualViewport().
+ */
+.workspace-shell.inbox-active.chat-open {
+  position: fixed;
+  inset: var(--viewport-top, 0px) 0 auto;
+  height: var(--viewport-height, 100dvh);
+  min-height: 0;
+}
 .sidebar {
   background: #fff;
   border-right: 1px solid var(--color-border);
@@ -93,7 +103,7 @@
   position: sticky;
   grid-row: 2;
   top: 64px;
-  height: calc(100dvh - 64px);
+  height: calc(var(--viewport-height, 100dvh) - 64px);
   overflow-y: auto;
 }
 .brand {
@@ -327,7 +337,7 @@
 }
 .workspace-content.inbox-page {
   padding: 0;
-  height: calc(100dvh - 64px);
+  height: calc(var(--viewport-height, 100dvh) - 64px);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -824,7 +834,7 @@
   place-items: center;
   cursor: pointer;
 }
-.composer-attach:focus-within {
+#composer-file:focus + .composer-attach {
   outline: 2px solid var(--primary);
   border-radius: 4px;
 }
@@ -851,7 +861,7 @@
   left: 0;
   right: 0;
   z-index: 20;
-  max-height: min(240px, 40dvh);
+  max-height: min(240px, var(--viewport-height, 100dvh) * 0.4);
   overflow-y: auto;
   overscroll-behavior: contain;
   background: #fff;
@@ -927,7 +937,7 @@
   transition: none;
   width: min(850px, calc(100vw - 32px - 2 * env(safe-area-inset-left)));
   max-width: none;
-  max-height: calc(100dvh - 32px);
+  max-height: calc(var(--viewport-height, 100dvh) - 32px);
   padding: 20px 18px;
   display: flex;
   flex-direction: column;
@@ -1531,32 +1541,155 @@
   .thread-back {
     display: inline-flex;
   }
+  /* So that the composer can also follow the height above a keyboard. */
+  .thread-detail {
+    container-type: size;
+  }
   .message-composer {
-    padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+    /* A keyboard covers the home indicator, so the space for it can go. */
+    padding: 6px 8px
+      calc(
+        8px +
+          max(
+            0px,
+            env(safe-area-inset-bottom) - 100dvh +
+              var(--viewport-height, 100dvh)
+          )
+      );
+  }
+  .composer-policy {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+    button {
+      margin-top: 0;
+    }
+  }
+  /* The message type above one row: "+", the text box and Send. */
+  .composer-box {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 6px 4px;
+    border: 0;
+    background: none;
+    > .quick-response-error {
+      grid-area: 2 / 1 / auto / -1;
+      margin: 0;
+    }
+  }
+  .composer-mode {
+    grid-area: 1 / 1 / auto / -1;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    background: none;
+    [data-slot="button"] {
+      padding-inline: 14px;
+    }
+    [aria-pressed="true"] {
+      background: var(--quiet);
+      box-shadow: none;
+    }
   }
   .composer-footer {
-    gap: 8px;
-    flex-wrap: wrap;
+    display: contents;
+    > button {
+      grid-area: 3 / 3;
+      width: 44px;
+      height: 44px;
+      margin-left: 4px;
+      padding: 0;
+      border-radius: 50%;
+      svg {
+        width: 20px;
+        height: 20px;
+      }
+    }
+  }
+  .composer-send-label {
+    display: none;
   }
   .composer-actions {
-    gap: 8px;
-    flex: 1 1 auto;
-    flex-wrap: wrap;
+    grid-area: 3 / 1;
+    button {
+      border-radius: 50%;
+    }
+    svg {
+      width: 24px;
+      height: 24px;
+    }
   }
-  .composer-actions button,
-  .composer-attach,
-  .composer-actions .composer-template-trigger {
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
-    padding: 8px;
-    margin-right: 0;
-    border-radius: 5px;
+  /* Static, so that suggestions take the width of the whole composer. */
+  .quick-reply-editor {
+    grid-area: 3 / 2;
+    position: static;
   }
-  .composer-footer > button {
+  .message-composer .composer-box textarea {
+    display: block;
     min-height: 44px;
-    padding-inline: 8px;
-    gap: 8px;
+    /* Leaves room for the header and Send above a keyboard. */
+    max-height: clamp(44px, var(--viewport-height, 100dvh) - 200px, 160px);
+    padding: 9px 14px;
+    border: 1px solid var(--color-input);
+    border-radius: 22px;
+    background: white;
+    line-height: 24px;
+    &:focus {
+      border-color: var(--foreground);
+    }
+  }
+  .message-composer.note-mode {
+    background: #fff8e1;
+    border-top-color: #e7b93e;
+    .composer-mode [aria-pressed="true"] {
+      background: #ffe7a3;
+    }
+    .composer-box textarea {
+      border-color: #c8961e;
+      &:focus {
+        border-color: #8a6100;
+      }
+    }
+  }
+  .composer-team-only {
+    min-width: 0;
+    margin-left: auto;
+    font-size: 12px;
+    line-height: 14px;
+    text-align: right;
+    text-wrap: balance;
+    color: #76551c;
+  }
+}
+/* Held sideways with a keyboard, one row leaves space for the messages. */
+@container (max-height: 260px) and (min-width: 500px) {
+  [data-screen="phone"] .composer-policy {
+    padding-block: 0;
+  }
+  [data-screen="phone"] .composer-box {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    row-gap: 0;
+    > .composer-mode {
+      grid-area: 3 / 1;
+    }
+    .composer-actions {
+      grid-column: 2;
+    }
+    > .quick-reply-editor {
+      grid-column: 3;
+    }
+    .composer-footer > button {
+      grid-column: 4;
+    }
+    .composer-team-only {
+      max-width: 100px;
+    }
   }
 }
 @media (max-width: 720px) {
@@ -1610,7 +1743,7 @@
 .inbox-dialog {
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - 24px);
+  max-height: calc(var(--viewport-height, 100dvh) - 24px);
   overflow: hidden;
   background: white;
 }
@@ -1621,10 +1754,79 @@
     padding: 0;
   }
 }
-/* Held sideways, a phone is too wide for the controls' own touch sizes. */
-.assign-sheet :is([data-slot="button"], [data-slot="select-trigger"]),
-:root:has([data-screen="phone"]) [data-slot="select-content"] [role="option"] {
-  min-height: 44px;
+/* Dialogs over an open chat keep clear of its on-screen keyboard as well. */
+[data-slot="dialog-content"] {
+  &[data-side="center"] {
+    top: calc(var(--viewport-top, 0px) + var(--viewport-height, 100%) / 2);
+  }
+  &:not([data-side="center"]) {
+    bottom: calc(
+      100% - var(--viewport-top, 0px) - var(--viewport-height, 100%)
+    );
+  }
+  &:is([data-side="right"], [data-side="full"]) {
+    top: var(--viewport-top, 0px);
+  }
+}
+/* Touch sizes, wherever useTouchSizes() sets data-touch on the shell. */
+:root:has(.inbox-active[data-touch]) {
+  :is(.inbox-grid, .inbox-dialog, .quick-response-dialog, .thread-dropdown) {
+    :is(button, .composer-attach, .quick-response-upload):not(
+      .EmojiPickerReact *
+    ) {
+      min-width: 44px;
+      min-height: 44px;
+    }
+    /* Tabs share the row, but none may be narrower than its label. */
+    [role="tab"]:not(.EmojiPickerReact *) {
+      min-width: auto;
+    }
+    :is([data-slot="input"], [data-slot="textarea"]) {
+      min-height: 44px;
+      font-size: 16px;
+    }
+    label:has(> input[type="checkbox"]) {
+      min-height: 44px;
+      align-items: center;
+    }
+  }
+  :is(
+    [data-slot="select-content"] [role="option"],
+    .quick-reply-suggestions [role="option"],
+    .thread-menu-item
+  ) {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .EmojiPickerReact {
+    --epr-emoji-padding: 7px;
+  }
+  .thread-list
+    :is(
+      .customer-avatar,
+      .tab-count,
+      .conversation-agent,
+      .conversation-row-footer,
+      .conversation-status,
+      .conversation-time,
+      .conversation-unread
+    ),
+  .composer-hint {
+    font-size: 12px;
+  }
+  .contact-overview button {
+    font-size: 13px;
+    &.rounded-full {
+      padding-inline: 14px;
+    }
+  }
+  .composer-attachment {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 0;
+  }
 }
 .assign-sheet [data-slot="select-trigger"] {
   width: 100%;
@@ -1830,16 +2032,6 @@
   [data-slot="select-content"] {
     animation: none;
     transition: none;
-  }
-}
-
-/* Narrowest phones: keep one toolbar row; Send keeps its accessible name. */
-@media (max-width: 360px) {
-  [data-screen="phone"] .composer-footer {
-    flex-wrap: nowrap;
-  }
-  .composer-footer .composer-send-label {
-    display: none;
   }
 }
 

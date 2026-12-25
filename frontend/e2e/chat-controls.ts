@@ -18,6 +18,16 @@ export async function chooseMore(
     .click();
 }
 
+type Tool = "Attach file" | "Message templates" | "Quick replies" | "Add emoji";
+
+/** Opens one of the composer's tools, which phones keep behind "+". */
+export async function openTool(page: Page, name: Tool) {
+  await page.getByRole("group", { name: "Message type" }).waitFor();
+  const add = page.getByRole("button", { name: "Add to message", exact: true });
+  if (await add.isVisible()) await add.click();
+  await page.getByRole("button", { name, exact: true }).click();
+}
+
 /** Phones have no room for the assignment button, so More offers it there. */
 export async function openAssignment(page: Page) {
   await page

@@ -1,5 +1,10 @@
 import { createAccount } from "./account";
-import { assignAgent, chooseMore } from "./chat-controls";
+import {
+  assignAgent,
+  chooseMore,
+  openAssignment,
+  openTool,
+} from "./chat-controls";
 import { openPage } from "./navigate";
 import {
   test,
@@ -129,7 +134,7 @@ test.describe("on a touch phone", () => {
     expect(posts).toBe(1);
   });
 
-  test("a phone held sideways shows one pane", async ({ page }) => {
+  test("a chat opened sideways closes with its arrow", async ({ page }) => {
     await setup(page);
     await page.setViewportSize({ width: 844, height: 390 });
     await openChat(page);
@@ -1222,6 +1227,600 @@ for (const width of [320, 390])
     });
   });
 
+const addButton = (page: Page) =>
+  page.getByRole("button", { name: "Add to message", exact: true });
+const composer = (page: Page) => page.locator(".message-composer");
+const sendReply = (page: Page) =>
+  page.getByRole("button", { name: "Send reply", exact: true });
+const noteMode = (page: Page) =>
+  page.getByRole("button", { name: "Private note", exact: true });
+const lines = (count: number) =>
+  Array.from({ length: count }, (_, i) => `Line ${i + 1}`).join("\n");
+const bubbles = (page: Page) =>
+  page.getByLabel("Message history").locator(".bubble");
+/** Fills the chat until it scrolls, and opens it. */
+async function openLongChat(page: Page) {
+  const { api, base } = await setup(page, { names: ["Test Customer"] });
+  const phone = "919876541234";
+  for (let i = 0; i < 20; i++)
+    await api(`${base}/fake/inbound`, "POST", {
+      id: crypto.randomUUID(),
+      name: "Test Customer",
+      phone,
+      body: `Message ${i}\nIs my order ready?`,
+    });
+  await openChat(page);
+  await expect(bubbles(page)).toHaveCount(21);
+}
+/** Everything that has to stay in reach above a keyboard. */
+async function expectReady(page: Page) {
+  await expect(sendReply(page)).toBeInViewport({ ratio: 1 });
+  await expect(replyBox(page)).toBeInViewport({ ratio: 1 });
+  await expect(bubbles(page).last()).toBeInViewport({ ratio: 1 });
+  const latest = (await bubbles(page).last().boundingBox())!;
+  const bar = (await composer(page).boundingBox())!;
+  expect(latest.y + latest.height).toBeLessThanOrEqual(bar.y);
+}
+
+for (const [width, height] of [
+  [320, 568],
+  [390, 844],
+])
+  test.describe(`the phone composer at ${width}px`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+
+    for (const sizing of ["content", "fixed"])
+      test(`the phone composer is compact with ${sizing} sizing`, async ({
+        page,
+      }) => {
+        // Browsers without field-sizing need the height set for them.
+        if (sizing === "fixed")
+          await page.addInitScript(() => {
+            const supports = CSS.supports.bind(CSS);
+            CSS.supports = (...query: [string, string?]) =>
+              !query[0].includes("field-sizing") &&
+              supports(...(query as [string, string]));
+            addEventListener("DOMContentLoaded", () => {
+              const style = document.createElement("style");
+              style.textContent = "textarea{field-sizing:fixed!important}";
+              document.head.append(style);
+            });
+          });
+        await openLongChat(page);
+        const box = composer(page);
+        const height = async (part: Locator) =>
+          (await part.boundingBox())!.height;
+        expect(await height(box)).toBeLessThanOrEqual(120);
+        for (const button of [
+          page.getByRole("button", { name: "Reply", exact: true }),
+          noteMode(page),
+          addButton(page),
+          sendReply(page),
+        ])
+          await expect(button).toBeInViewport({ ratio: 1 });
+        await expect(box.getByRole("button")).toHaveCount(4);
+        expect(await smallControls(box)).toEqual([]);
+        expect(await height(replyBox(page))).toBe(44);
+
+        await replyBox(page).fill(lines(6));
+        await expect.poll(() => height(replyBox(page))).toBeGreaterThan(120);
+        expect(await height(replyBox(page))).toBeLessThanOrEqual(168);
+        await expectReady(page);
+        await replyBox(page).fill(lines(30));
+        await expect.poll(() => height(replyBox(page))).toBe(160);
+        expect(
+          await replyBox(page).evaluate((e) => e.scrollHeight > e.clientHeight),
+        ).toBe(true);
+        await expectReady(page);
+        await replyBox(page).fill("");
+        await expect.poll(() => height(replyBox(page))).toBe(44);
+        await expectReady(page);
+
+        // A long line wraps differently after the screen turns.
+        await replyBox(page).fill("word ".repeat(22).trim());
+        const upright = await height(replyBox(page));
+        await page.setViewportSize({ width: 844, height: 390 });
+        await expect.poll(() => height(replyBox(page))).toBeLessThan(upright);
+      });
+
+    test("a private note does not look like a reply", async ({ page }) => {
+      await setup(page);
+      await openChat(page);
+      const look = () =>
+        composer(page).evaluate((bar) => [
+          getComputedStyle(bar).backgroundColor,
+          getComputedStyle(bar.querySelector('[type="submit"]')!)
+            .backgroundColor,
+        ]);
+      const reply = await look();
+      await noteMode(page).tap();
+      // The colours fade in.
+      await expect.poll(async () => (await look())[1]).toBe("rgb(138, 97, 0)");
+      const note = await look();
+      expect(note[0]).not.toBe(reply[0]);
+      expect(note[1]).not.toBe(reply[1]);
+      await expect(sendReply(page)).toHaveCount(0);
+      await noteBox(page).fill("For the team");
+      await expect(
+        composer(page).getByText("Only your team can see this"),
+      ).toBeInViewport({ ratio: 1 });
+      const send = page.getByRole("button", { name: "Add note", exact: true });
+      await expect(send).toBeInViewport({ ratio: 1 });
+      expect(await smallControls(composer(page))).toEqual([]);
+      expect((await composer(page).boundingBox())!.height).toBeLessThanOrEqual(
+        120,
+      );
+      await send.tap();
+      await expect(bubbles(page).last()).toContainText("For the team");
+      await expect(bubbles(page).last()).toHaveClass(/bubble-note/);
+    });
+
+    test("the add sheet reaches every tool", async ({ page }) => {
+      const { api, base } = await setup(page);
+      await api(`${base}/quick-replies`, "POST", {
+        name: "welcome",
+        body: "Welcome to our shop",
+        media_id: "",
+      });
+      await page.goto("about:blank");
+      await openChat(page);
+      await expect.poll(() => depth(page)).toBe(1);
+      const entries = await page.evaluate(() => history.length);
+      const sheet = chatSheet(page, "Add to message");
+      const onlyDialog = async (dialog: Locator) => {
+        await expect(dialog).toBeVisible();
+        await expect(page.getByRole("dialog")).toHaveCount(1);
+        await expect.poll(() => depth(page)).toBe(2);
+        expect(await page.evaluate(() => history.length)).toBe(entries + 1);
+      };
+      const back = async () => {
+        await page.goBack();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect.poll(() => depth(page)).toBe(1);
+      };
+
+      await addButton(page).tap();
+      await expect(sheet.getByRole("button")).toHaveText([
+        "Attach file",
+        "Message templates",
+        "Quick replies",
+        "Add emoji",
+        "Close",
+      ]);
+      await expect(sheet).toBeInViewport({ ratio: 1 });
+      expect(await smallControls(sheet)).toEqual([]);
+      await onlyDialog(sheet);
+      await back();
+      await expect(addButton(page)).toBeFocused();
+
+      // Attaching and emoji stay in the note. The other two are for customers.
+      await noteMode(page).tap();
+      const chooser = page.waitForEvent("filechooser");
+      await openTool(page, "Attach file");
+      await (await chooser).setFiles(png);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(addButton(page)).toBeFocused();
+      await expect(composer(page).getByText("Attachment ready")).toBeVisible();
+      await expect(noteBox(page)).toBeVisible();
+      expect(await smallControls(composer(page))).toEqual([]);
+
+      const picker = chatSheet(page, "Add emoji");
+      await noteBox(page).fill("Hello team");
+      await noteBox(page).evaluate((box: HTMLTextAreaElement) =>
+        box.setSelectionRange(5, 5),
+      );
+      await openTool(page, "Add emoji");
+      await onlyDialog(picker);
+      await expect(picker.getByPlaceholder("Search emoji")).toBeVisible();
+      // Focus on the search field would open the keyboard over the emoji.
+      await expect(picker.getByPlaceholder("Search emoji")).not.toBeFocused();
+      await expect(picker).toBeInViewport({ ratio: 1 });
+      await back();
+      await expect(addButton(page)).toBeFocused();
+      await openTool(page, "Add emoji");
+      await picker.getByPlaceholder("Search emoji").fill("thumbs up");
+      await picker.locator('[data-epr-category="search"] button').first().tap();
+      await expect(picker).toHaveCount(0);
+      await expect(noteBox(page)).toHaveValue("Hello👍 team");
+      await expect(noteBox(page)).toBeFocused();
+      await page.keyboard.type("!");
+      await expect(noteBox(page)).toHaveValue("Hello👍! team");
+
+      await openTool(page, "Message templates");
+      await onlyDialog(chatSheet(page, "Choose a template"));
+      await expect(replyBox(page)).toHaveCount(1);
+      await back();
+      await expect(addButton(page)).toBeFocused();
+
+      await noteMode(page).tap();
+      await openTool(page, "Quick replies");
+      const library = page.getByRole("dialog", {
+        name: "Use a Quick Response",
+      });
+      await onlyDialog(library);
+      await library.getByRole("button", { name: "Use welcome" }).tap();
+      await expect(library).toHaveCount(0);
+      await expect(replyBox(page)).toHaveValue("Welcome to our shop");
+      await expect.poll(() => depth(page)).toBe(1);
+
+      await page.goBack();
+      await expect(replyBox(page)).toHaveCount(0);
+      await page.goBack();
+      await expect(page).toHaveURL("about:blank");
+    });
+
+    test("warnings stay visible", async ({ page }) => {
+      const { api, base } = await setup(page);
+      const above = async (warning: Locator) => {
+        await expect(warning).toBeInViewport({ ratio: 1 });
+        const box = (await warning.boundingBox())!;
+        expect(box.y + box.height).toBeLessThanOrEqual(
+          (await replyBox(page).boundingBox())!.y,
+        );
+        expect(
+          await warning.evaluate((e) =>
+            parseFloat(getComputedStyle(e).fontSize),
+          ),
+        ).toBeGreaterThanOrEqual(12);
+        await expect(sendReply(page)).toBeInViewport({ ratio: 1 });
+        await expect(sendReply(page)).toBeDisabled();
+        expect(await smallControls(composer(page))).toEqual([]);
+      };
+      await openChat(page);
+      await replyBox(page).fill("Please check [uncertain]");
+      await sendReply(page).tap();
+      await expect(page.getByText("Delivery uncertain")).toBeVisible();
+      await replyBox(page).fill("One more thing");
+      const uncertain = composer(page).getByText(/^Resolve the earlier/);
+      await above(uncertain);
+      // Above a small phone's keyboard too.
+      await page.setViewportSize({ width, height: 320 });
+      await above(uncertain);
+      await page.setViewportSize({ width, height });
+
+      await page.route(/\/conversations(\?|\/[\w-]{36}$)/, async (route) => {
+        if (route.request().method() !== "GET") return route.continue();
+        const response = await route.fetch();
+        const json = await response.json();
+        const expire = (chat: object) => ({
+          ...chat,
+          last_inbound: "2020-01-01T00:00:00Z",
+        });
+        await route.fulfill({
+          response,
+          json: Array.isArray(json) ? json.map(expire) : expire(json),
+        });
+      });
+      await openChat(page);
+      await replyBox(page).fill("Too late");
+      await above(composer(page).getByText("The 24-hour reply window"));
+      const choose = page.getByRole("button", { name: "Choose a template" });
+      await expect(choose).toBeInViewport({ ratio: 1 });
+      await choose.tap();
+      await expect(chatSheet(page, "Choose a template")).toBeVisible();
+      await page.goBack();
+      await expect(choose).toBeFocused();
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+
+      // The connection is unknown until this answers.
+      await page.route("**/connection", () => {});
+      await openChat(page);
+      await replyBox(page).fill("Anyone there?");
+      await above(composer(page).getByText("WhatsApp is disconnected"));
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      expect(await api(`${base}/conversations`)).toHaveLength(2);
+    });
+  });
+
+test.describe("with a keyboard on screen", () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test("a shorter page keeps Send and the latest message visible", async ({
+    page,
+  }) => {
+    await openLongChat(page);
+    await replyBox(page).tap();
+    for (const height of [480, 844, 320, 844]) {
+      await page.setViewportSize({ width: 390, height });
+      await expectReady(page);
+      await expect(replyBox(page)).toBeFocused();
+    }
+    // Someone reading earlier messages keeps their place.
+    const history = page.getByLabel("Message history");
+    await history.evaluate((e) => (e.scrollTop = 200));
+    await expect(
+      page.getByRole("button", { name: "Jump to latest" }),
+    ).toBeVisible();
+    const reading = bubbles(page).nth(6);
+    const top = (await reading.boundingBox())!.y;
+    for (const height of [480, 844]) {
+      await page.setViewportSize({ width: 390, height });
+      await expect(sendReply(page)).toBeInViewport({ ratio: 1 });
+      expect((await reading.boundingBox())!.y).toBeCloseTo(top, 0);
+    }
+  });
+
+  test("a phone held sideways uses the phone layout", async ({ page }) => {
+    await openLongChat(page);
+    await replyBox(page).fill("Half written");
+    const box = await replyBox(page).elementHandle();
+    for (const [width, height] of [
+      [844, 390],
+      [844, 200],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect(page.locator(".workspace-shell")).toHaveAttribute(
+        "data-screen",
+        "phone",
+      );
+      await expect(row(page)).toBeHidden();
+      await expect(rail(page)).toHaveCount(0);
+      await expect(addButton(page)).toBeInViewport({ ratio: 1 });
+      await expect(sendReply(page)).toBeInViewport({ ratio: 1 });
+      expect(await box!.evaluate((e) => e === document.activeElement)).toBe(
+        true,
+      );
+      await expect(replyBox(page)).toHaveValue("Half written");
+    }
+    // A long text leaves Send on screen even there.
+    await replyBox(page).fill(lines(30));
+    await page.setViewportSize({ width: 844, height: 200 });
+    await expect(sendReply(page)).toBeInViewport({ ratio: 1 });
+  });
+});
+
+/**
+ * Replaces the visual viewport with one that `show` controls, as emulation has no
+ * keyboard that covers the page.
+ */
+async function fakeKeyboard(page: Page) {
+  await page.addInitScript(() => {
+    const view = Object.assign(new EventTarget(), {
+      height: 0,
+      offsetTop: 0,
+      scale: 1,
+    });
+    Object.defineProperty(view, "height", {
+      get: () => (view as { shown?: number }).shown ?? innerHeight,
+    });
+    Object.defineProperty(window, "visualViewport", { value: view });
+  });
+  return (shown?: number, offsetTop = 0, scale = 1, event = "resize") =>
+    page.evaluate(
+      ({ event, ...change }) => {
+        Object.assign(window.visualViewport!, change);
+        window.visualViewport!.dispatchEvent(new Event(event));
+      },
+      { shown, offsetTop, scale, event },
+    );
+}
+
+for (const [width, height, keyboard] of [
+  [390, 844, 336],
+  [844, 390, 190],
+  [820, 1180, 400],
+  [1180, 820, 420],
+])
+  test.describe(`a keyboard over the page at ${width}px`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+
+    test("the chat fits the part that shows", async ({ page }) => {
+      const show = await fakeKeyboard(page);
+      await openLongChat(page);
+      const shell = page.locator(".workspace-shell");
+      const screen = await shell.getAttribute("data-screen");
+      const rest = height - keyboard;
+      await replyBox(page).tap();
+      const box = await replyBox(page).elementHandle();
+      const variables = () =>
+        page.evaluate(() =>
+          ["--viewport-height", "--viewport-top"].map((name) =>
+            document.documentElement.style.getPropertyValue(name),
+          ),
+        );
+      const bottom = async (part: Locator) => {
+        const { y, height } = (await part.boundingBox())!;
+        return Math.round(y + height);
+      };
+      expect(await bounds(shell)).toEqual([0, 0, width, height]);
+
+      await show(rest);
+      await expect.poll(() => bounds(shell)).toEqual([0, 0, width, rest]);
+      expect(await bottom(composer(page))).toBe(rest);
+      await expectReady(page);
+      // The browser may also move the page to show the text box.
+      await show(rest, 40, 1, "scroll");
+      await expect.poll(() => bounds(shell)).toEqual([0, 40, width, rest]);
+      expect(await bottom(composer(page))).toBe(rest + 40);
+      expect(await box!.evaluate((e) => e === document.activeElement)).toBe(
+        true,
+      );
+      await expect(shell).toHaveAttribute("data-screen", screen!);
+
+      // Zooming in shows less of the page without a keyboard.
+      await show(rest / 2, 90, 2);
+      expect(await variables()).toEqual([`${rest}px`, "40px"]);
+
+      // Dialogs with a text field keep clear of the keyboard as well.
+      await show(rest);
+      await openTool(page, "Message templates");
+      const picker = chatSheet(page, "Choose a template");
+      await expect(picker).toBeVisible();
+      await expect.poll(() => bottom(picker)).toBeLessThanOrEqual(rest);
+      expect((await picker.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+      await page.keyboard.press("Escape");
+      await expect(picker).toHaveCount(0);
+      if (screen === "phone") {
+        await addButton(page).tap();
+        await expect
+          .poll(() => bottom(chatSheet(page, "Add to message")))
+          .toBe(rest);
+        await page.goBack();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+      }
+
+      await show();
+      await expect.poll(() => bounds(shell)).toEqual([0, 0, width, height]);
+      await expectReady(page);
+      if (screen !== "phone") return;
+      await page.getByRole("button", { name: "Back to conversations" }).tap();
+      await expect(row(page)).toBeVisible();
+      expect(await variables()).toEqual(["", ""]);
+      await show(rest);
+      expect(await variables()).toEqual(["", ""]);
+    });
+  });
+
+for (const [width, height] of [
+  [390, 844],
+  [768, 1024],
+  [820, 1180],
+  [1180, 820],
+])
+  test.describe(`touch sizes at ${width}px`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+
+    test("text fields and list text are readable", async ({ page }) => {
+      const { api, base } = await setup(page);
+      await api(`${base}/quick-replies`, "POST", {
+        name: "welcome",
+        body: "Welcome to our shop",
+        media_id: "",
+      });
+      for (const chat of await api(`${base}/conversations`))
+        await api(`${base}/conversations/${chat.id}`, "PATCH", {
+          tags: ["vip"],
+        });
+      /** Text in an element, or its fields, that is smaller than `least`. */
+      const smallText = (part: Locator, least: number, fields = false) =>
+        part.evaluate(
+          (root, { least, fields }) =>
+            [
+              // Hidden ones only carry the value of a menu.
+              ...root.querySelectorAll(
+                fields ? "input:not([aria-hidden]), textarea" : "*",
+              ),
+            ]
+              .filter(
+                (e) =>
+                  e.checkVisibility() &&
+                  (fields
+                    ? !["checkbox", "file", "hidden"].includes(
+                        (e as HTMLInputElement).type,
+                      )
+                    : [...e.childNodes].some(
+                        (n) => n.nodeType === 3 && n.textContent!.trim(),
+                      )) &&
+                  parseFloat(getComputedStyle(e).fontSize) < least,
+              )
+              .map((e) => e.className || e.tagName),
+          { least, fields },
+        );
+      const check = async (part: Locator) => {
+        await expect(part).toBeVisible();
+        // While a sheet slides in, sizes come out a fraction too small.
+        await part.evaluate((e) =>
+          Promise.allSettled(e.getAnimations().map((a) => a.finished)),
+        );
+        expect.soft(await smallControls(part)).toEqual([]);
+        expect.soft(await smallText(part, 16, true)).toEqual([]);
+      };
+      await page.goto("/");
+      const list = page.locator(".thread-list");
+      await expect(row(page)).toBeVisible();
+      await check(list);
+      expect(await smallText(list, 12)).toEqual([]);
+      // A tab's label and count must not run into the next tab. The selected
+      // tab's count is a badge that hangs over its corner.
+      for (const tab of await list.getByRole("tab", { selected: false }).all())
+        expect(
+          await tab.evaluate((e) => {
+            const text = document.createRange();
+            text.selectNodeContents(e);
+            const [inner, outer] = [text, e].map((part) =>
+              part.getBoundingClientRect(),
+            );
+            return Math.min(inner.left - outer.left, outer.right - inner.right);
+          }),
+        ).toBeGreaterThanOrEqual(4);
+
+      await row(page).tap();
+      await expect(bubbles(page)).toHaveCount(1);
+      await check(page.locator(".thread-detail"));
+      const dialog = page.getByRole("dialog");
+      const close = async () => {
+        await page.keyboard.press("Escape");
+        await expect(dialog).toHaveCount(0);
+      };
+      await openContact(page);
+      await dialog.getByRole("button", { name: "+ Add tag" }).tap();
+      await expect(dialog.getByLabel("Add tag", { exact: true })).toBeVisible();
+      await check(dialog);
+      await close();
+      await openAssignment(page);
+      await check(dialog);
+      await close();
+      await chooseMore(page, "Conversation history");
+      await check(dialog);
+      await close();
+      await openTool(page, "Message templates");
+      await expect(dialog.getByRole("listitem").first()).toBeVisible();
+      await check(dialog);
+      await dialog
+        .getByRole("button", { name: /order_update/ })
+        .first()
+        .tap();
+      await check(dialog);
+      await close();
+      await openTool(page, "Quick replies");
+      await expect(
+        dialog.getByRole("button", { name: "Use welcome" }),
+      ).toBeVisible();
+      await check(dialog);
+      await dialog.getByRole("button", { name: "Create" }).tap();
+      await check(dialog);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      if (width > 720) {
+        await moreButton(page).tap();
+        const items = page.getByRole("menuitem");
+        await expect(items).toHaveCount(2);
+        for (const item of await items.all())
+          expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await page.keyboard.press("Escape");
+        await expect(items).toHaveCount(0);
+      }
+      await openTool(page, "Add emoji");
+      const search = page.getByPlaceholder("Search emoji");
+      await expect(search).toBeVisible();
+      expect(
+        await search.evaluate((e) => parseFloat(getComputedStyle(e).fontSize)),
+      ).toBeGreaterThanOrEqual(16);
+      const emoji = (await page
+        .locator("[data-epr-category] button")
+        .first()
+        .boundingBox())!;
+      expect(emoji.width).toBeGreaterThanOrEqual(44);
+      expect(emoji.height).toBeGreaterThanOrEqual(44);
+    });
+  });
+
+test("a mouse keeps the compact sizes on a wide screen", async ({ page }) => {
+  await setup(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openChat(page);
+  for (const name of ["Quick replies", "Message templates", "Add emoji"])
+    expect(
+      (await bounds(page.getByRole("button", { name, exact: true })))!.slice(2),
+    ).toEqual([32, 32]);
+  expect((await bounds(noteMode(page)))![3]).toBe(28);
+});
+
 test.describe("inside a phone sheet", () => {
   test.use({
     viewport: { width: 320, height: 568 },
@@ -1369,6 +1968,20 @@ test("turning the screen swaps the header and keeps contact details", async ({
     await expect(moreButton(page)).toBeFocused();
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(manage).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  // So do the composer's tools.
+  for (const emoji of [false, true]) {
+    if (emoji) await openTool(page, "Add emoji");
+    else await addButton(page).click();
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Add emoji", exact: true }),
+    ).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(addButton(page)).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
   await chooseMore(page, "Contact details");
@@ -1730,7 +2343,7 @@ test.describe("phone navigation", () => {
     const back = page.getByRole("button", { name: "Back to conversations" });
     for (const leave of [() => back.click(), () => page.goBack()]) {
       await list.evaluate((element) => (element.scrollTop = 300));
-      await page.locator(".conversation-row").nth(5).click();
+      await page.locator(".conversation-row").nth(4).click();
       await expect.poll(() => depth(page)).toBe(1);
       await leave();
       await expect(list).toBeVisible();

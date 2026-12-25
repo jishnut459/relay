@@ -10,8 +10,11 @@ import Picker, {
 /** Every emoji, drawn with the device's own font so nothing loads from outside. */
 export default function EmojiPicker({
   onPick,
+  sheet = false,
 }: {
   onPick: (emoji: string) => void;
+  /** In a phone's sheet it fills the width, and leaves the keyboard closed. */
+  sheet?: boolean;
 }) {
   return (
     <Picker
@@ -21,8 +24,13 @@ export default function EmojiPicker({
       suggestedEmojisMode={SuggestionMode.RECENT}
       previewConfig={{ showPreview: false }}
       searchPlaceholder="Search emoji"
-      width="min(340px, calc(100vw - 2rem))"
-      height="min(380px, 50vh)"
+      autoFocusSearch={!sheet}
+      width={sheet ? "100%" : "min(340px, calc(100vw - 2rem))"}
+      height={
+        sheet
+          ? "min(380px, calc(var(--viewport-height, 100dvh) * 0.6))"
+          : "min(380px, 50vh)"
+      }
       categories={[
         { category: Categories.SUGGESTED, name: "Recently used" },
         { category: Categories.SMILEYS_PEOPLE, name: "Smileys & people" },

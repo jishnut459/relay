@@ -65,7 +65,7 @@ import {
 } from "@/components/onboarding";
 import { Inbox } from "@/components/inbox";
 import { useDrafts } from "@/components/use-drafts";
-import { useScreen } from "@/components/use-screen";
+import { useScreen, useTouchSizes } from "@/components/use-screen";
 import { AgentPerformance } from "@/components/agent-performance";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { WorkspaceSidebar } from "@/components/workspace-sidebar";
@@ -184,6 +184,7 @@ function Relay() {
   // Held here so drafts survive visits to other pages.
   const draftStore = useDrafts(base);
   const screen = useScreen();
+  const touch = useTouchSizes();
   const run: Run = async (fn) => {
     setError("");
     setBusy(true);
@@ -302,6 +303,7 @@ function Relay() {
   return (
     <div
       data-screen={screen}
+      data-touch={touch || undefined}
       className={`workspace-shell ${view === "inbox" && workspace ? "inbox-active" : ""} ${chatOpen ? "chat-open" : ""}`}
     >
       <WorkspaceHeader

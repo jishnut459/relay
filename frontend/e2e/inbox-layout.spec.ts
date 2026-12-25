@@ -329,7 +329,11 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
     expect(composer!.height).toBeGreaterThan(90);
     expect(composer!.height).toBeLessThanOrEqual(200);
     if (width <= 720) {
-      await expect(page.locator(".composer-actions")).toHaveCSS("gap", "8px");
+      // Phones keep the other tools in the sheet that this opens.
+      await expect(page.locator(".composer-actions button")).toHaveCount(1);
+      await expect(
+        page.getByRole("button", { name: "Add to message", exact: true }),
+      ).toBeVisible();
       // Phones keep assignment in the More sheet.
       await expect(
         page.getByRole("button", { name: "Manage assignment", exact: true }),
