@@ -1,6 +1,6 @@
 # Template experience: showing, creating and using templates
 
-Date: 2026-12-24. Status: waiting for approval. No code has been written.
+Date: 2026-12-24. Status: approved on 2026-12-25.
 
 Replaces the list, starting screen, form layout and inbox picker described in `2026-12-23-template-builder-design.md`. Its limits, failure cases, deletion rules and delivery to Meta still apply.
 
@@ -16,7 +16,7 @@ The owner is not happy with how templates look today and wants creating and usin
 
 ## Non-goals
 
-AI writing, editing a template after it was sent to Meta, campaigns, carousels, saving order numbers or dates against a customer, and a bottom menu bar on mobile.
+AI writing, editing a template after it was sent to Meta, campaigns, carousels, and saving order numbers or dates against a customer.
 
 ## Would make this a failure
 
@@ -48,7 +48,7 @@ Editing on the message was turned down on 2026-12-23 because it is the most work
 | Desktop | Phone, names in 3 columns |
 | Laptop, tablet sideways | Phone, names in 2 columns |
 | Tablet upright | Phone, names in 1 column |
-| Mobile | Rows of names. The message slides up over the list, with See it as, language, Duplicate, Delete and Fix or Edit. |
+| Mobile | Rows of names above the bottom bar added in #173. The message slides up over the list, with See it as, language, Duplicate, Delete and Fix or Edit. The device's Back closes it. |
 
 **Fix** shows Meta's reason and opens a copy with the wording filled in. The rejected one stays listed until someone deletes it.
 
@@ -128,5 +128,4 @@ Tests for purpose, suggestions and workspace separation; every limit in the earl
 - Fix makes a copy, because editing after submission is a non-goal.
 - Ready-made wording is in English at first. People can write in any supported language themselves.
 - `/` shows quick replies and templates together.
-- The side menu stays as it is on mobile.
 - Delivery order puts the biggest risk last.
