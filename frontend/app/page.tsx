@@ -103,14 +103,19 @@ export default function Home() {
       endSession();
       stopBackLayers();
       flushSync(() => setReloading(true));
-      // The person's own Back cancels a reload, so start it again. The browser
-      // sometimes drops a reload that starts while a history step is finishing,
-      // so each Back also gets a later try.
-      window.addEventListener("popstate", () => {
+      // The browser sometimes drops a reload that starts while a history step
+      // is finishing, so each one gets a single later try.
+      const reloadWithRetry = () => {
         reload();
         setTimeout(reload, 2000);
+      };
+      // The person's own Back cancels a reload, so start it again.
+      window.addEventListener("popstate", reloadWithRetry);
+      // Back or Forward can also bring this page back as it was.
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) reloadWithRetry();
       });
-      reload();
+      reloadWithRetry();
     };
     const notifyPeers = () => channel.postMessage("changed");
     window.addEventListener("relay-session-change", notifyPeers);

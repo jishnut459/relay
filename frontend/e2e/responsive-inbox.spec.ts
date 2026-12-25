@@ -844,7 +844,11 @@ test.describe("device Back", () => {
    * page's document takes a second to arrive, and `act` runs in the page while
    * its reload waits, because Playwright cannot act on a page that is reloading.
    */
-  async function signOutElsewhere(page: Page, act: "close chat" | "Back") {
+  async function signOutElsewhere(
+    page: Page,
+    act: "close chat" | "Back",
+    dialogOpen = false,
+  ) {
     // Registered before the app's own listener, so it marks the moment the page
     // could know. The server may end the event stream earlier, which is normal.
     const marker = "session changed elsewhere";
@@ -856,6 +860,10 @@ test.describe("device Back", () => {
     await openChat(page);
     await replyBox(page).fill("Private draft");
     await expect.poll(() => depth(page)).toBe(1);
+    if (dialogOpen) {
+      await openHistory(page);
+      await expect.poll(() => depth(page)).toBe(2);
+    }
     const other = await page.context().newPage();
     await other.goto("/");
     let requests: string[] = [];
@@ -913,7 +921,7 @@ test.describe("device Back", () => {
   test("a sign-out elsewhere clears the screen before the reload ends", async ({
     page,
   }) => {
-    const { sent, waiting } = await signOutElsewhere(page, "close chat");
+    const { sent, waiting } = await signOutElsewhere(page, "close chat", true);
     expect(waiting).toEqual({
       text: expect.stringMatching(/^Reloading…\s+Reload$/),
       fields: 0,
@@ -927,6 +935,55 @@ test.describe("device Back", () => {
   }) => {
     await signOutElsewhere(page, "Back");
     await expect(row(page)).toHaveCount(0);
+  });
+
+  /**
+   * Tells the page that the session changed, and drops the first `drops` of the
+   * reloads that follow. Returns how many reloads the page has started.
+   */
+  async function changeSession(page: Page, drops: number) {
+    let reloads = 0;
+    await page.route("/", (route) =>
+      ++reloads > drops ? route.continue() : route.abort("aborted"),
+    );
+    await page.evaluate(() =>
+      new BroadcastChannel("relay-session").postMessage("changed"),
+    );
+    await expect(page.getByText("Reloading…")).toBeVisible();
+    return () => reloads;
+  }
+
+  test("a dropped reload after a session change gets one more try", async ({
+    page,
+  }) => {
+    await setup(page);
+    await openChat(page);
+    const reloads = await changeSession(page, 1);
+    await expect(row(page)).toBeVisible();
+    expect(reloads()).toBe(2);
+  });
+
+  test("a restored Reloading page reloads", async ({ page }) => {
+    await setup(page);
+    await openChat(page);
+    const reloads = await changeSession(page, 2);
+    await expect.poll(reloads).toBe(2);
+    // Longer than the wait between two tries, so a loop would show here.
+    await page.waitForTimeout(3000);
+    expect(reloads()).toBe(2);
+    // Playwright turns the back/forward cache off, so only the event is real.
+    const show = (persisted: boolean) =>
+      page.evaluate((persisted) => {
+        window.dispatchEvent(
+          new PageTransitionEvent("pageshow", { persisted }),
+        );
+      }, persisted);
+    await show(false);
+    await page.waitForTimeout(500);
+    expect(reloads()).toBe(2);
+    await show(true);
+    await expect(row(page)).toBeVisible();
+    expect(reloads()).toBe(3);
   });
 
   test("Back closes a dialog on another page and keeps its scroll position", async ({
