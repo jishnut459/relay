@@ -1358,8 +1358,19 @@
   .composer-mode [aria-pressed="true"],
   .inbox-status-tabs [data-slot="tabs-trigger"][data-active],
   .bottom-bar [aria-current] .bottom-bar-icon,
-  .more-sheet [aria-current] {
+  .more-sheet [aria-current],
+  .nav-item.active {
     outline: 1px solid Highlight;
+  }
+  .conversation-row.active {
+    border-left: 4px solid Highlight;
+    padding-left: 12px;
+  }
+  .message-composer button[type="submit"] {
+    border: 1px solid;
+  }
+  .EmojiPickerReact :is(.epr-tone, .epr-cat-btn) {
+    forced-color-adjust: none;
   }
 }
 .contact-panel {

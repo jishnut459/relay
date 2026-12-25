@@ -39,6 +39,7 @@ import { WhatsAppTemplatePicker } from "@/components/whatsapp-template-picker";
 import { useBackLayer } from "@/components/use-back-layer";
 import { useScreen, useTouchSizes } from "@/components/use-screen";
 import { useVisualViewport } from "@/components/use-visual-viewport";
+import { useInboxFocus } from "@/components/use-inbox-focus";
 import { useInboxScroll } from "@/components/use-inbox-scroll";
 import { replyWindow } from "@/lib/reply-window";
 import { canSend } from "@/lib/composer";
@@ -172,6 +173,7 @@ export function Inbox({
   }
   const touch = useTouchSizes();
   useVisualViewport(!!selected && touch);
+  const chatList = useInboxFocus(busy, selected, phone);
   // Only a phone shows one pane, so only there does Back close the chat.
   useBackLayer(!!selected && phone, () => setSelected(""), !!selected);
   useLayoutEffect(() => {
@@ -716,7 +718,7 @@ export function Inbox({
         </p>
         {/* Shown only where the thread pane, with its own copy, is hidden. */}
         <div className="list-load-error">{loadAlert}</div>
-        <div className="conversation-scroll flex-1">
+        <div ref={chatList} className="conversation-scroll flex-1">
           {loading ? (
             <p className="p-6 text-sm text-muted-foreground">
               Loading conversations…
@@ -729,6 +731,7 @@ export function Inbox({
               return (
                 <button
                   key={c.id}
+                  data-chat={c.id}
                   onClick={() => {
                     setActiveSnapshot(c);
                     setSelected(c.id);
@@ -1325,6 +1328,10 @@ export function Inbox({
                     sent = chat[mode];
                   // Held with the drafts, so it outlives a visit to another page.
                   if (!draftStore.startSend(id, mode)) return;
+                  // Send is disabled next. A tap must not reopen a phone's keyboard.
+                  const { submitter } = e.nativeEvent as SubmitEvent;
+                  if (submitter?.matches(":focus-visible"))
+                    replyInput.current?.focus();
                   run(async () => {
                     try {
                       await inboxRequest(`${path}/messages`, "POST", {

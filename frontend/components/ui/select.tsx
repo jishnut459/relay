@@ -11,6 +11,8 @@ type SelectProps = {
   onValueChange?: (value: string) => void;
   name?: string;
   disabled?: boolean;
+  /** Cannot be changed for now. Unlike `disabled`, it keeps the focus. */
+  readOnly?: boolean;
   id?: string;
   "aria-label"?: string;
   "aria-labelledby"?: string;
@@ -26,6 +28,7 @@ function Select({
   onValueChange,
   name,
   disabled,
+  readOnly,
   className,
   children,
   placeholder,
@@ -51,6 +54,7 @@ function Select({
         items={items}
         modal={false}
         disabled={disabled}
+        readOnly={readOnly}
         onValueChange={(next) => {
           if (next !== null) {
             setLocalValue(next);

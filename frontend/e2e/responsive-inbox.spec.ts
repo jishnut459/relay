@@ -1961,6 +1961,111 @@ test("a mouse keeps the compact sizes on a wide screen", async ({ page }) => {
   expect((await bounds(noteMode(page)))![3]).toBe(28);
 });
 
+for (const [width, height] of [
+  [390, 844],
+  [820, 1180],
+  [1280, 800],
+])
+  test.describe(`keyboard alone at ${width}px`, () => {
+    test.use({ viewport: { width, height } });
+
+    test("a reply, a note and an assignment keep the focus", async ({
+      page,
+    }) => {
+      await setup(page);
+      await page.goto("/");
+      const phone = width <= 720;
+      const back = page.getByRole("button", { name: "Back to conversations" });
+      const press = async (button: Locator, key = "Enter") => {
+        // An action that is still running disables most buttons.
+        await expect(button).toBeEnabled();
+        await button.focus();
+        await page.keyboard.press(key);
+      };
+      await press(row(page));
+      await expect(phone ? back : row(page)).toBeFocused();
+
+      await replyBox(page).focus();
+      await page.keyboard.type("Typed reply");
+      await press(sendReply(page));
+      await expect(bubbles(page).last()).toContainText("Typed reply");
+      await expect(replyBox(page)).toHaveValue("");
+      await expect(replyBox(page)).toBeFocused();
+
+      await press(noteMode(page), "Space");
+      await expect(noteMode(page)).toBeFocused();
+      await page.keyboard.press("Tab");
+      await page.keyboard.type("Typed note");
+      await press(page.locator(".message-composer button[type=submit]"));
+      await expect(page.locator(".bubble-note")).toContainText("Typed note");
+      await expect(noteBox(page)).toBeFocused();
+
+      const opener = phone
+        ? moreButton(page)
+        : page.getByRole("button", { name: "Manage assignment" });
+      await press(opener);
+      if (phone)
+        await press(
+          page.getByRole("dialog").getByRole("button", { name: /^Assigned/ }),
+        );
+      const agent = page.getByRole("combobox", { name: "Assign agent" });
+      await press(agent);
+      await expect(page.getByRole("option", { name: "You" })).toBeFocused();
+      await page.keyboard.press("Home");
+      await page.keyboard.press("Enter");
+      await expect(agent).toHaveText("Unassigned");
+      await expect(agent).toBeFocused();
+      const auto = page.getByRole("button", { name: "Auto assign" });
+      await press(auto);
+      await expect(agent).toHaveText("You");
+      await expect(auto).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(opener).toBeFocused();
+
+      await press(page.getByRole("button", { name: "Resolve", exact: true }));
+      await expect(
+        page.getByRole("button", { name: "Reopen", exact: true }),
+      ).toBeFocused();
+      if (!phone) return;
+      // Resolving took the chat out of the open ones.
+      await page.keyboard.press("Enter");
+      await expect(
+        page.getByRole("button", { name: "Resolve", exact: true }),
+      ).toBeFocused();
+      await press(back);
+      await expect(row(page)).toBeFocused();
+    });
+  });
+
+test("forced colours show what is selected and where Send is", async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await setup(page);
+  await openChat(page);
+  const style = (part: Locator, name: string) =>
+    part.evaluate(
+      (e, name) => getComputedStyle(e).getPropertyValue(name),
+      name,
+    );
+  for (const part of [
+    page.locator(".composer-mode [aria-pressed=true]"),
+    page.locator(".nav-item.active"),
+  ])
+    expect(await style(part, "outline-style")).toBe("solid");
+  expect(await style(row(page), "border-left-width")).toBe("4px");
+  expect(await style(sendReply(page), "border-top-width")).toBe("1px");
+  // Transparent borders, which widen the emoji buttons, would be painted.
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await openTool(page, "Add emoji");
+  for (const part of [
+    page.locator(".epr-tone:visible"),
+    page.locator(".epr-cat-btn").first(),
+  ])
+    expect(await style(part, "border-top-color")).toBe("rgba(0, 0, 0, 0)");
+});
+
 test.describe("inside a phone sheet", () => {
   test.use({
     viewport: { width: 320, height: 568 },

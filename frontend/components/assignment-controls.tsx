@@ -33,7 +33,7 @@ export function AssignmentControls({
           value={
             conversation?.team_id || teams.find((t) => t.is_default)?.id || ""
           }
-          disabled={busy}
+          readOnly={busy}
           onValueChange={(team_id) => onUpdate({ team_id })}
         >
           {teams.map((t) => (
@@ -47,7 +47,7 @@ export function AssignmentControls({
       <Select
         aria-label="Assign agent"
         value={conversation?.assigned_to || ""}
-        disabled={busy}
+        readOnly={busy}
         onValueChange={(value) => onUpdate({ assigned_to: value })}
         className="w-full text-xs"
       >
