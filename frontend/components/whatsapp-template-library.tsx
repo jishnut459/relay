@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { InboxDialogContent } from "@/components/inbox-dialog";
 import {
@@ -91,6 +91,10 @@ export function WhatsAppTemplateLibrary({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [retrying, setRetrying] = useState("");
   const [choosing, setChoosing] = useState(false);
+  // The starting points replace the library, so each opens at its top.
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [choosing]);
   const [viewing, setViewing] = useState("");
   const [doomed, setDoomed] = useState<LibraryEntry | null>(null);
   const [deleting, setDeleting] = useState(false);

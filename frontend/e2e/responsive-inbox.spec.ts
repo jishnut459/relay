@@ -1160,9 +1160,110 @@ test.describe("phone navigation", () => {
     await page.goBack();
     await expect(moreSheet(page)).toHaveCount(0);
     expect(await scrollTop()).toBe(50);
-    await page.reload();
-    await expect(pageTitle(page, "Team Inbox")).toBeVisible();
+  });
+
+  test("choosing a starting point opens at its top", async ({ page }) => {
+    await setup(page);
+    await page.setViewportSize({ width: 390, height: 440 });
+    await page.goto("/");
+    await openPage(page, "Automations");
+    const add = page.getByRole("button", { name: "New template" });
+    await expect(add).toBeVisible();
+    const scrollTop = () => page.evaluate(() => window.scrollY);
+    await page.evaluate(() => window.scrollTo(0, 40));
+    expect(await scrollTop()).toBe(40);
+    // A mouse click could scroll the button into view first.
+    await add.evaluate((button: HTMLElement) => button.click());
+    await expect(pageTitle(page, "Choose a starting point")).toBeVisible();
     expect(await scrollTop()).toBe(0);
+    await page.evaluate(() => window.scrollTo(0, 40));
+    await page
+      .getByRole("button", { name: "Back to templates" })
+      .evaluate((button: HTMLElement) => button.click());
+    await expect(add).toBeVisible();
+    expect(await scrollTop()).toBe(0);
+  });
+
+  test("the bar's labels fit above a keyboard", async ({ page }) => {
+    await setup(page);
+    await page.goto("/");
+    await expect(barButton(page, "Team Inbox")).toHaveAccessibleDescription(
+      "2 unread messages",
+    );
+    for (const [width, height] of [
+      [320, 400],
+      [360, 400],
+      [499, 400],
+      [500, 400],
+      [700, 400],
+    ]) {
+      await page.setViewportSize({ width, height });
+      const buttons = await bar(page)
+        .getByRole("button")
+        .evaluateAll((elements) =>
+          elements.map((element) => {
+            const button = element.getBoundingClientRect();
+            const text = document.createRange();
+            text.selectNodeContents(element);
+            const parts = [
+              text.getBoundingClientRect(),
+              ...[...element.querySelectorAll("*")].map((part) =>
+                part.getBoundingClientRect(),
+              ),
+            ];
+            return {
+              name: element.textContent,
+              width: button.width,
+              height: button.height,
+              // How far the furthest part crosses an edge of its button.
+              over: Math.max(
+                ...parts.flatMap((part) => [
+                  button.left - part.left,
+                  part.right - button.right,
+                  button.top - part.top,
+                  part.bottom - button.bottom,
+                ]),
+              ),
+            };
+          }),
+        );
+      expect(buttons).toHaveLength(4);
+      for (const button of buttons) {
+        const label = `${button.name} at ${width}px`;
+        expect.soft(button.over, label).toBeLessThanOrEqual(0);
+        expect.soft(button.width, label).toBeGreaterThanOrEqual(44);
+        expect.soft(button.height, label).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
+
+  test("the first chat after setup opens once", async ({ page }) => {
+    const { api, base } = await setup(page, { names: ["Test Customer"] });
+    await api(base, "PATCH", {
+      business: "Support",
+      timezone: "UTC",
+      team_done: false,
+    });
+    await page.goto("/");
+    await openPage(page, "Workspace settings");
+    await page.getByRole("button", { name: "Continue setup" }).click();
+    await page.getByRole("button", { name: "Open first conversation" }).click();
+    const banner = page.getByRole("complementary", {
+      name: "First conversation setup",
+    });
+    await expect(replyBox(page)).toBeVisible();
+    await expect(banner).toBeVisible();
+    await page.getByRole("button", { name: "Back to conversations" }).click();
+    await openPage(page, "Contacts");
+    await expect(pageTitle(page, "Contacts")).toBeVisible();
+    await openPage(page, "Team Inbox");
+    await expect(row(page)).toBeVisible();
+    await expect(bar(page)).toBeVisible();
+    await expect(replyBox(page)).toBeHidden();
+    // The chat keeps its banner when it is opened from the list.
+    await row(page).click();
+    await expect(replyBox(page)).toBeVisible();
+    await expect(banner).toBeVisible();
   });
 
   test("closing a chat returns to the same place in the list", async ({

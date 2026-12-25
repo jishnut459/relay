@@ -93,6 +93,7 @@ export function Inbox({
   busy,
   toolbarAction,
   initialConversation = "",
+  firstConversation,
   firstConversationBanner,
   draftStore,
   request: inboxRequest = api,
@@ -109,6 +110,8 @@ export function Inbox({
   busy: boolean;
   toolbarAction?: ReactNode;
   initialConversation?: string;
+  /** The chat that shows `firstConversationBanner`. */
+  firstConversation?: string;
   firstConversationBanner?: ReactNode;
   draftStore: ReturnType<typeof useDrafts>;
   request?: typeof api;
@@ -806,7 +809,7 @@ export function Inbox({
                 />
               }
             />
-            {selected === initialConversation && firstConversationBanner}
+            {selected === firstConversation && firstConversationBanner}
             {inboxRequest !== api && (
               <p className="px-4 py-1 text-xs text-muted-foreground">
                 Preview messages are simulated.

@@ -200,8 +200,16 @@
 /* A phone held sideways, or with its keyboard open, has little height to give. */
 @media (max-height: 500px) {
   .bottom-bar > button {
-    flex-direction: row;
     height: 48px;
+  }
+  .bottom-bar-icon {
+    padding-block: 1px;
+  }
+}
+/* An upright phone is too narrow for a label beside its icon. */
+@media (max-height: 500px) and (min-width: 500px) {
+  .bottom-bar > button {
+    flex-direction: row;
   }
 }
 .more-sheet button:not([data-slot]) {

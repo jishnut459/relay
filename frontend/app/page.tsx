@@ -94,6 +94,8 @@ export default function Home() {
     [wid, setWid] = useState(""),
     [view, setView] = useState("inbox"),
     [onboardingConversation, setOnboardingConversation] = useState(""),
+    // The chat that setup opens, until the person goes to another page.
+    [openingConversation, setOpeningConversation] = useState(""),
     [chatOpen, setChatOpen] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -203,6 +205,7 @@ export default function Home() {
     setMembers([]);
     setBadge(0);
     setOnboardingConversation("");
+    setOpeningConversation("");
     if (wid) {
       localStorage.setItem("workspace", wid);
       refresh().catch((e) => setError(e.message));
@@ -239,6 +242,7 @@ export default function Home() {
   }, [view]);
   const navigate = (nextView: string) => {
     if (nextView === "settings") setSettingsSection("business");
+    setOpeningConversation("");
     setView(nextView);
   };
   if (loading)
@@ -477,6 +481,7 @@ export default function Home() {
               onConversation={(id) => {
                 setOnboardingConversation(id);
                 navigate("inbox");
+                setOpeningConversation(id);
               }}
             />
           ) : view === "reports" && workspace.role !== "agent" ? (
@@ -563,7 +568,8 @@ export default function Home() {
             <>
               <Inbox
                 key={`${wid}:${onboardingConversation}`}
-                initialConversation={onboardingConversation}
+                initialConversation={openingConversation}
+                firstConversation={onboardingConversation}
                 firstConversationBanner={
                   onboardingConversation && workspace.role !== "agent" ? (
                     <OnboardingThread
