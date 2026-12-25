@@ -6,6 +6,7 @@ import {
   useState,
   useRef,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   Workflow,
   Plus,
@@ -50,6 +51,8 @@ import {
   type InvitationPreview,
   type InboxCounts,
 } from "@/lib/api";
+import { endSession, sessionSignal } from "@/lib/session";
+import { stopBackLayers } from "@/components/use-back-layer";
 import { UserManagement } from "@/components/user-management";
 import { BusinessProfile } from "@/components/business-profile";
 import { SettingsRow } from "@/components/settings-row";
@@ -87,7 +90,47 @@ function forgetInvite(token: string) {
   window.addEventListener("popstate", clean);
 }
 
+/**
+ * Tabs share the session cookie. After another tab signs in or out, this one
+ * drops everything it holds for the old account at once and reloads.
+ */
 export default function Home() {
+  const [reloading, setReloading] = useState(false);
+  useEffect(() => {
+    const reload = () => location.reload();
+    const channel = new BroadcastChannel("relay-session");
+    channel.onmessage = () => {
+      endSession();
+      stopBackLayers();
+      flushSync(() => setReloading(true));
+      // The person's own Back cancels a reload, so start it again. The browser
+      // sometimes drops a reload that starts while a history step is finishing,
+      // so each Back also gets a later try.
+      window.addEventListener("popstate", () => {
+        reload();
+        setTimeout(reload, 2000);
+      });
+      reload();
+    };
+    const notifyPeers = () => channel.postMessage("changed");
+    window.addEventListener("relay-session-change", notifyPeers);
+    return () => {
+      window.removeEventListener("relay-session-change", notifyPeers);
+      channel.close();
+    };
+  }, []);
+  if (!reloading) return <Relay />;
+  return (
+    <main className="grid min-h-screen place-content-center justify-items-center gap-4 text-sm text-muted-foreground">
+      <p role="status">Reloading…</p>
+      <Button variant="outline" onClick={() => location.reload()}>
+        Reload
+      </Button>
+    </main>
+  );
+}
+
+function Relay() {
   const [user, setUser] = useState<User | null>(null),
     [loading, setLoading] = useState(true),
     [workspaces, setWorkspaces] = useState<Workspace[]>([]),
@@ -155,22 +198,6 @@ export default function Home() {
           ws[0]?.id ||
           "",
     );
-  }, []);
-  useEffect(() => {
-    // Tabs share the session cookie. Reload peers after login/logout so an old
-    // owner screen cannot keep offering actions under a new agent session.
-    const channel = new BroadcastChannel("relay-session");
-    channel.onmessage = () => {
-      // A Back step landing now would cancel the reload, so start it again.
-      window.addEventListener("popstate", () => location.reload());
-      location.reload();
-    };
-    const notifyPeers = () => channel.postMessage("changed");
-    window.addEventListener("relay-session-change", notifyPeers);
-    return () => {
-      window.removeEventListener("relay-session-change", notifyPeers);
-      channel.close();
-    };
   }, []);
   useEffect(() => {
     setInvite(new URLSearchParams(location.search).get("invite") || "");
@@ -761,6 +788,7 @@ function FakeMessage({
                     method: "POST",
                     headers: { "Content-Type": file.type, "X-CSRF": "1" },
                     body: file,
+                    signal: sessionSignal,
                   });
                   if (!uploaded.ok)
                     throw new Error((await uploaded.json()).detail);

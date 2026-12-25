@@ -840,36 +840,94 @@ test.describe("device Back", () => {
     await expect.poll(() => depth(page)).toBe(0);
   });
 
-  test("closing a chat does not stop the reload after a sign-out elsewhere", async ({
-    page,
-    context,
-  }) => {
+  /**
+   * Opens a chat with a draft, then signs the account out in another tab. The
+   * page's document takes a second to arrive, and `act` runs in the page while
+   * its reload waits, because Playwright cannot act on a page that is reloading.
+   */
+  async function signOutElsewhere(page: Page, act: "close chat" | "Back") {
+    // Registered before the app's own listener, so it marks the moment the page
+    // could know. The server may end the event stream earlier, which is normal.
+    const marker = "session changed elsewhere";
+    await page.addInitScript((marker) => {
+      new BroadcastChannel("relay-session").onmessage = () =>
+        console.log(marker);
+    }, marker);
     await setup(page, { ownAccount: true });
     await openChat(page);
+    await replyBox(page).fill("Private draft");
     await expect.poll(() => depth(page)).toBe(1);
-    const other = await context.newPage();
+    const other = await page.context().newPage();
     await other.goto("/");
-    // The server answers slowly, and the chat closes while the reload waits.
+    let requests: string[] = [];
+    page.on("console", (message) => {
+      if (message.text() === marker) requests = [];
+    });
+    let sent: string[] | undefined;
     await page.route("/", async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 1000));
+      sent ??= [...requests];
       await route.continue().catch(() => {}); // Cancelled by a newer reload.
     });
-    // Playwright cannot act on a page that is reloading, so it does this itself.
-    await page.evaluate(() => {
-      new BroadcastChannel("relay-session").onmessage = () =>
-        setTimeout(
-          () =>
+    await page.evaluate((act) => {
+      new BroadcastChannel("relay-session").onmessage = () => {
+        setTimeout(() => {
+          const fields = [...document.querySelectorAll("textarea, input")];
+          sessionStorage.setItem(
+            "waiting",
+            JSON.stringify({
+              text: document.body.innerText,
+              fields: fields.length,
+              dialogs: document.querySelectorAll('[role="dialog"]').length,
+            }),
+          );
+          if (act === "Back") history.back();
+          else
             document
               .querySelector<HTMLButtonElement>(
                 '[aria-label="Back to conversations"]',
-              )!
-              .click(),
-          200,
-        );
-    });
+              )
+              ?.click();
+        }, 200);
+      };
+    }, act);
     await other.getByRole("button", { name: "Account menu" }).click();
+    page.on("request", (request) => {
+      if (request.url().includes("/api/")) requests.push(request.url());
+    });
     await other.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page.getByLabel("Work email")).toBeVisible();
+    return {
+      sent,
+      waiting: await page.evaluate(() =>
+        JSON.parse(sessionStorage.getItem("waiting")!),
+      ),
+    };
+  }
+
+  test("closing a chat does not stop the reload after a sign-out elsewhere", async ({
+    page,
+  }) => {
+    await signOutElsewhere(page, "close chat");
+  });
+
+  test("a sign-out elsewhere clears the screen before the reload ends", async ({
+    page,
+  }) => {
+    const { sent, waiting } = await signOutElsewhere(page, "close chat");
+    expect(waiting).toEqual({
+      text: expect.stringMatching(/^Reloading…\s+Reload$/),
+      fields: 0,
+      dialogs: 0,
+    });
+    expect(sent).toEqual([]);
+  });
+
+  test("Back during the reload after a sign-out elsewhere still signs out", async ({
+    page,
+  }) => {
+    await signOutElsewhere(page, "Back");
+    await expect(row(page)).toHaveCount(0);
   });
 
   test("Back closes a dialog on another page and keeps its scroll position", async ({

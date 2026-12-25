@@ -18,6 +18,9 @@ function backStack() {
   return stack;
 }
 
+/** Stops our own history steps for good, before the page reloads. */
+export const stopBackLayers = () => backStack().stop();
+
 let opened = 0;
 
 /**

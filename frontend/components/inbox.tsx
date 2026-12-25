@@ -39,6 +39,7 @@ import { useScreen } from "@/components/use-screen";
 import { useInboxScroll } from "@/components/use-inbox-scroll";
 import { replyWindow } from "@/lib/reply-window";
 import { canSend } from "@/lib/composer";
+import { sessionSignal } from "@/lib/session";
 import {
   clearSent,
   edit,
@@ -1295,6 +1296,7 @@ export function Inbox({
                                       "X-CSRF": "1",
                                     },
                                     body: f,
+                                    signal: sessionSignal,
                                   },
                                 );
                                 if (!res.ok)
