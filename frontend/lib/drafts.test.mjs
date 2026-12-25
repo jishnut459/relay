@@ -1,18 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  accept,
   edit,
   editedAt,
-  endSend,
+  keyFor,
   setMode,
   startSend,
+  undoStart,
+  unsettled,
   unsentReply,
 } from "./drafts.ts";
 
 const typed = (body, media = "") => edit({}, "a", "reply", { body, media });
-const sending = (body, media) => startSend(typed(body, media), "a", "reply");
-const sent = (d) => endSend(d, "a", "reply", true);
-const left = (d) => d.a?.reply ?? { body: "", media: "" };
+const sending = (body, media) =>
+  startSend(typed(body, media), "a", "reply", "key-1");
+const sent = (d, key = "key-1") => accept(d, "a", [key]);
+const left = (d) => {
+  const { body, media } = d.a?.reply ?? { body: "", media: "" };
+  return { body, media };
+};
 
 test("drafts stay with their chat and mode", () => {
   let d = edit({}, "a", "reply", { body: "Hi" });
@@ -36,13 +43,9 @@ test("a finished send clears only its own chat and mode", () => {
     edit(typed("Hi"), "a", "note", { body: "Ask" }),
     "a",
     "note",
+    "key-2",
   );
-  const done = endSend(
-    edit(note, "a", "note", { body: "Ask Meera" }),
-    "a",
-    "note",
-    true,
-  );
+  const done = sent(edit(note, "a", "note", { body: "Ask Meera" }), "key-2");
   assert.equal(done.a.note.body, " Meera");
   assert.equal(done.a.reply.body, "Hi");
 });
@@ -89,10 +92,52 @@ test("only the attachment that was sent is cleared", () => {
 
 test("a failed send removes nothing", () => {
   const d = edit(sending("Hello", "m1"), "a", "reply", { body: "Hello you" });
-  const failed = endSend(d, "a", "reply", false);
-  assert.deepEqual(failed.a.reply, { body: "Hello you", media: "m1" });
-  // A later success belongs to another send.
-  assert.equal(left(sent(failed)).body, "Hello you");
+  assert.deepEqual(left(d), { body: "Hello you", media: "m1" });
+  // Neither does the success of another message.
+  assert.equal(sent(d, "key-2"), d);
+  assert.equal(accept(d, "b", ["key-1"]), d);
+  assert.equal(accept(d, "a", [null, undefined]), d);
+});
+
+test("only an unchanged message is sent again with its key", () => {
+  const failed = sending("Hello", "m1");
+  assert.equal(keyFor(failed.a.reply), "key-1");
+  assert.equal(unsettled(failed.a.reply), undefined);
+  for (const change of [
+    { body: "Hello you" },
+    { media: "" },
+    { media: "m2" },
+  ]) {
+    const { reply } = edit(failed, "a", "reply", change).a;
+    assert.notEqual(keyFor(reply), "key-1");
+    assert.equal(unsettled(reply).key, "key-1");
+  }
+  // Emptied, then typed again.
+  let d = edit(failed, "a", "reply", { body: "", media: "" });
+  assert.equal(unsentReply(d, "a"), "");
+  d = edit(d, "a", "reply", { body: "Hello", media: "m1" });
+  assert.equal(keyFor(d.a.reply), "key-1");
+  // Once accepted, the same words are a new message.
+  d = edit(sent(failed), "a", "reply", { body: "Hello", media: "m1" });
+  assert.notEqual(keyFor(d.a.reply), "key-1");
+  assert.notEqual(keyFor(typed("Hi").a.reply), keyFor(typed("Hi").a.reply));
+});
+
+test("a send that never left puts the earlier attempt back", () => {
+  const failed = edit(sending("Hello"), "a", "reply", { body: "Hello you" });
+  const earlier = unsettled(failed.a.reply);
+  let d = startSend(failed, "a", "reply", "key-2");
+  d = edit(d, "a", "reply", { body: "Hello you there" });
+  assert.equal(
+    left(sent(undoStart(d, "a", "reply", earlier))).body,
+    " you there",
+  );
+  // Edited meanwhile, so nothing can be told apart.
+  d = edit(d, "a", "reply", { body: "Hallo you" });
+  assert.equal(
+    left(sent(undoStart(d, "a", "reply", earlier))).body,
+    "Hallo you",
+  );
 });
 
 test("a chat keeps its selected mode, and empty chats are forgotten", () => {

@@ -12,12 +12,33 @@ export async function api<T = void>(
   path: string,
   method = "GET",
   body?: unknown,
+  /** Gives up after this many milliseconds. The server may still have acted. */
+  timeout?: number,
+): Promise<T> {
+  if (timeout === undefined) return call(path, method, body, sessionSignal);
+  const limit = new AbortController();
+  const stop = () => limit.abort();
+  if (sessionSignal.aborted) stop();
+  sessionSignal.addEventListener("abort", stop);
+  const timer = setTimeout(stop, timeout);
+  try {
+    return await call(path, method, body, limit.signal);
+  } finally {
+    clearTimeout(timer);
+    sessionSignal.removeEventListener("abort", stop);
+  }
+}
+async function call<T>(
+  path: string,
+  method: string,
+  body: unknown,
+  signal: AbortSignal,
 ): Promise<T> {
   const response = await fetch(`/api/v1${path}`, {
     method,
     headers: { "Content-Type": "application/json", "X-CSRF": "1" },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: sessionSignal,
+    signal,
   });
   if (!response.ok) {
     const problem = await response
@@ -120,6 +141,7 @@ export type Message = {
   media_type?: string | null;
   media_state: "" | "pending" | "ready" | "failed" | "unsupported";
   media_failure: string;
+  client_key?: string | null;
   simulated_template?: boolean;
   created_at: string;
 };
