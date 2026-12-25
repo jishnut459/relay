@@ -100,6 +100,8 @@ export default function Home() {
     const reload = () => location.reload();
     const channel = new BroadcastChannel("relay-session");
     channel.onmessage = () => {
+      // One reload is enough, however many messages follow.
+      channel.onmessage = null;
       endSession();
       stopBackLayers();
       flushSync(() => setReloading(true));

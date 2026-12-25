@@ -139,6 +139,8 @@ export function Inbox({
     [loadError, setLoadError] = useState(""),
     [unavailable, setUnavailable] = useState(false),
     [audit, setAudit] = useState<AuditEvent[]>([]),
+    [auditLoading, setAuditLoading] = useState(false),
+    [actionError, setActionError] = useState(""),
     [activity, setActivity] = useState<AuditEvent[]>([]),
     [tag, setTag] = useState("");
   // Agents only ever see their own chats.
@@ -247,6 +249,8 @@ export function Inbox({
     setQuickRepliesOpen(false);
     setEmojiOpen(false);
     setAudit([]);
+    setAuditLoading(false);
+    setActionError("");
     setActivity([]);
     setLoadError("");
     if (selected) setUnavailable(false);
@@ -394,6 +398,19 @@ export function Inbox({
     loadMessages();
     loadSelected();
   }, [loadMessages, loadSelected, revision]);
+  /** `run` for actions that a sheet offers, as it hides the page's alert. */
+  const runInSheet: Run = (action) => {
+    setActionError("");
+    return run(async () => {
+      try {
+        await action();
+      } catch (e) {
+        if (currentSelection(base, selected))
+          setActionError((e as Error).message);
+        throw e;
+      }
+    });
+  };
   const update = (data: {
     status?: string;
     assigned_to?: string;
@@ -401,7 +418,7 @@ export function Inbox({
     tags?: string[];
     auto?: boolean;
   }) =>
-    run(async () => {
+    runInSheet(async () => {
       listRequest.current++;
       detailRequest.current++;
       await inboxRequest(path, "PATCH", data);
@@ -459,7 +476,7 @@ export function Inbox({
       onSubmit={(e) => {
         e.preventDefault();
         if (tag.trim())
-          run(async () => {
+          runInSheet(async () => {
             await inboxRequest(path, "PATCH", {
               tags: [...new Set([...(active?.tags || []), tag.trim()])],
             });
@@ -786,14 +803,23 @@ export function Inbox({
               detailsVisible={detailsVisible}
               onToggleDetails={() => setDetailsVisible((visible) => !visible)}
               onLoadHistory={() =>
-                run(async () => {
-                  const history = await inboxRequest<AuditEvent[]>(
-                    `${path}/audit`,
-                  );
-                  if (currentSelection(base, selected)) setAudit(history);
+                runInSheet(async () => {
+                  setAuditLoading(true);
+                  try {
+                    const history = await inboxRequest<AuditEvent[]>(
+                      `${path}/audit`,
+                    );
+                    if (currentSelection(base, selected)) setAudit(history);
+                  } finally {
+                    if (currentSelection(base, selected))
+                      setAuditLoading(false);
+                  }
                 })
               }
               history={audit}
+              historyLoading={auditLoading}
+              actionError={actionError}
+              onClearError={() => setActionError("")}
               contactDetails={
                 <ContactDetails
                   key={active?.id}

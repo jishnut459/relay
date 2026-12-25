@@ -963,6 +963,23 @@ test.describe("device Back", () => {
     expect(reloads()).toBe(2);
   });
 
+  test("further session messages start no further reloads", async ({
+    page,
+  }) => {
+    await setup(page);
+    await openChat(page);
+    const reloads = await changeSession(page, 9);
+    for (let message = 0; message < 3; message++) {
+      await page.waitForTimeout(200);
+      await page.evaluate(() =>
+        new BroadcastChannel("relay-session").postMessage("changed"),
+      );
+    }
+    // Longer than the wait between two tries.
+    await page.waitForTimeout(3000);
+    expect(reloads()).toBe(2);
+  });
+
   test("a restored Reloading page reloads", async ({ page }) => {
     await setup(page);
     await openChat(page);
@@ -1205,6 +1222,135 @@ for (const width of [320, 390])
     });
   });
 
+test.describe("inside a phone sheet", () => {
+  test.use({
+    viewport: { width: 320, height: 568 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test("a long teammate email leaves its label on one line", async ({
+    page,
+  }) => {
+    await setup(page);
+    const id = crypto.randomUUID();
+    const email = `${"venkatanarasimharajuvaripeta".repeat(2)}@example.test`;
+    await page.route(/\/members$/, async (route) => {
+      const response = await route.fetch();
+      const members: object[] = await response.json();
+      const teammate = { ...members[0], id, email, name: "", role: "agent" };
+      await route.fulfill({ response, json: [...members, teammate] });
+    });
+    await page.route(/\/conversations\/[\w-]{36}$/, async (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      const response = await route.fetch();
+      const chat = await response.json();
+      await route.fulfill({ response, json: { ...chat, assigned_to: id } });
+    });
+    await openChat(page);
+    await moreButton(page).tap();
+    const item = chatSheet(page, "Chat actions").getByRole("button", {
+      name: `Assigned to ${email}`,
+    });
+    await expect(item).toBeVisible();
+    const { lines, value, over } = await item.evaluate((button) => {
+      const label = document.createRange();
+      label.selectNode(
+        [...button.childNodes].find((node) => node.nodeType === 3)!,
+      );
+      const value = button.querySelector(".more-sheet-value")!;
+      return {
+        lines: label.getClientRects().length,
+        value: value.scrollWidth > value.clientWidth,
+        over: button.scrollWidth > button.clientWidth,
+      };
+    });
+    expect({ lines, value, over }).toEqual({
+      lines: 1,
+      value: true,
+      over: false,
+    });
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("history shows that it is loading or has failed", async ({ page }) => {
+    await setup(page);
+    await openChat(page);
+    let answer = () => {};
+    const waiting = new Promise<void>((resolve) => (answer = resolve));
+    let fail = true;
+    await page.route(/\/audit$/, async (route) => {
+      if (!fail) return route.continue();
+      await waiting;
+      await route.fulfill({ status: 503, json: { detail: "History is down" } });
+    });
+    await chooseMore(page, "Conversation history");
+    const sheet = chatSheet(page, "Conversation history");
+    await expect(sheet.getByRole("status")).toHaveText("Loading history…");
+    answer();
+    await expect(sheet.getByRole("alert")).toHaveText("History is down");
+    await expect(sheet.getByRole("status")).toHaveCount(0);
+    fail = false;
+    await sheet.getByRole("button", { name: "Retry" }).tap();
+    await expect(sheet.locator("time").first()).toBeVisible();
+    await expect(sheet.getByRole("alert")).toHaveCount(0);
+  });
+
+  test("contact details say why a tag stayed", async ({ page }) => {
+    const { api, base } = await setup(page);
+    for (const chat of await api(`${base}/conversations`))
+      await api(`${base}/conversations/${chat.id}`, "PATCH", {
+        tags: ["wholesale"],
+      });
+    await openChat(page);
+    await page.route(/\/conversations\/[\w-]{36}$/, (route) =>
+      route.request().postDataJSON()?.tags
+        ? route.fulfill({ status: 503, json: { detail: "Tags are down" } })
+        : route.continue(),
+    );
+    await contactTrigger(page).tap();
+    const tag = contactDialog(page).getByRole("button", {
+      name: "Remove tag wholesale",
+    });
+    await tag.tap();
+    await expect(contactDialog(page).getByRole("alert")).toHaveText(
+      "Tags are down",
+    );
+    await expect(tag).toBeVisible();
+    // It belongs to that attempt, not to the next visit.
+    await page.goBack();
+    await expect(contactDialog(page)).toHaveCount(0);
+    await contactTrigger(page).tap();
+    await expect(tag).toBeVisible();
+    await expect(contactDialog(page).getByRole("alert")).toHaveCount(0);
+  });
+
+  test("losing access closes the Assign sheet too", async ({ page }) => {
+    const { api, base } = await setup(page);
+    await page.goto("about:blank");
+    await openChat(page);
+    await chooseMore(page, "Assigned to");
+    await expect(chatSheet(page, "Assign chat")).toBeVisible();
+    await expect.poll(() => depth(page)).toBe(2);
+    await page.route(/\/conversations\/[\w-]{36}$/, (route) =>
+      route.fulfill({ status: 404, json: { detail: "Not found" } }),
+    );
+    await api(`${base}/fake/inbound`, "POST", {
+      id: crypto.randomUUID(),
+      name: "Test Customer",
+      phone: "919876541234",
+      body: "Still there?",
+    });
+    await expect(page.getByText("no longer available to you")).toBeVisible();
+    await expect(row(page)).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator('[data-slot="dialog-overlay"]')).toHaveCount(0);
+    await expect.poll(() => depth(page)).toBe(0);
+    await page.goBack();
+    await expect(page).toHaveURL("about:blank");
+  });
+});
+
 test("turning the screen swaps the header and keeps contact details", async ({
   page,
 }) => {
@@ -1220,6 +1366,7 @@ test("turning the screen swaps the header and keeps contact details", async ({
     await page.setViewportSize({ width: 820, height: 1180 });
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(manage).toBeVisible();
+    await expect(moreButton(page)).toBeFocused();
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(manage).toHaveCount(0);
     await expect(page.getByRole("dialog")).toHaveCount(0);

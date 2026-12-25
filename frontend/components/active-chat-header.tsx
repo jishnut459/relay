@@ -49,6 +49,9 @@ export function ActiveChatHeader({
   onBack,
   onLoadHistory,
   history,
+  historyLoading,
+  actionError,
+  onClearError,
   contactDetails,
   detailsVisible,
   onToggleDetails,
@@ -62,6 +65,10 @@ export function ActiveChatHeader({
   onBack: () => void;
   onLoadHistory: () => Promise<void>;
   history: AuditEvent[];
+  historyLoading: boolean;
+  /** Why the last change to this chat failed. The page's own alert is behind the sheet. */
+  actionError: string;
+  onClearError: () => void;
   contactDetails: ReactNode;
   detailsVisible: boolean;
   onToggleDetails: () => void;
@@ -117,6 +124,7 @@ export function ActiveChatHeader({
   const contactSide = phone ? "full" : contactCentered ? "center" : "right";
   const showContact = (from: typeof moreButton) => {
     opener.current = from;
+    onClearError();
     setContactCentered(wide);
     setSheet("contact");
   };
@@ -143,6 +151,12 @@ export function ActiveChatHeader({
     const from = opener.current.current;
     return from?.getClientRects().length ? from : moreButton.current;
   };
+  // On desktop the page's alert stays in view.
+  const sheetError = !wide && actionError && (
+    <p role="alert" className="text-sm text-red-700">
+      {actionError}
+    </p>
+  );
   const assignment = (
     <AssignmentControls
       conversation={conversation}
@@ -371,7 +385,13 @@ export function ActiveChatHeader({
             <DialogTitle>Chat actions</DialogTitle>
           </DialogHeader>
           <div className="inbox-dialog-body">
-            <button type="button" onClick={() => setSheet("assign")}>
+            <button
+              type="button"
+              onClick={() => {
+                onClearError();
+                setSheet("assign");
+              }}
+            >
               <UserRound aria-hidden="true" />
               Assigned to{" "}
               <span className="more-sheet-value">
@@ -398,6 +418,7 @@ export function ActiveChatHeader({
           <DialogHeader>
             <DialogTitle>Assign chat</DialogTitle>
           </DialogHeader>
+          {sheetError}
           <div className="inbox-dialog-body space-y-3">{assignment}</div>
         </InboxDialogContent>
       </Dialog>
@@ -411,6 +432,7 @@ export function ActiveChatHeader({
               Customer and conversation overview.
             </DialogDescription>
           </DialogHeader>
+          {sheetError}
           <div className="inbox-dialog-body">{contactDetails}</div>
         </InboxDialogContent>
       </Dialog>
@@ -425,7 +447,24 @@ export function ActiveChatHeader({
               Assignment, status and message activity.
             </DialogDescription>
           </DialogHeader>
+          {sheetError && (
+            <div className="space-y-2">
+              {sheetError}
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void onLoadHistory()}
+              >
+                Retry
+              </Button>
+            </div>
+          )}
           <div className="inbox-dialog-body space-y-3">
+            {!wide && historyLoading && !history.length && (
+              <p role="status" className="text-sm text-muted-foreground">
+                Loading history…
+              </p>
+            )}
             {history.map((event) => (
               <div key={event.id} className="text-xs border-b pb-3">
                 <p className="break-all">
