@@ -35,6 +35,7 @@ import {
   filterRows,
   firstEntry,
   rejectionText,
+  selectionFor,
   shownEntry,
   statusCounts,
   templateRows,
@@ -307,7 +308,10 @@ export function WhatsAppTemplateLibrary({
             phone={phone}
             counts={statusCounts(allRows)}
             filter={status}
-            onFilter={setStatus}
+            onFilter={(next) => {
+              setStatus(next);
+              setSelected(selectionFor(allRows, selected, next));
+            }}
           />
           {library?.simulated && (
             <Badge variant="secondary">Simulated review and delivery</Badge>

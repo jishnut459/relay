@@ -157,6 +157,23 @@ export const firstEntry = (row: Row, filter: StatusFilter) =>
     ? row.lead
     : row.entries.find((entry) => passes(entry, filter));
 
+/** The selection after choosing a filter: the language the filter found. */
+export function selectionFor(
+  rows: Row[],
+  selected: string,
+  filter: StatusFilter,
+) {
+  const row = rows.find(({ entries }) =>
+    entries.some((entry) => entryKey(entry) === selected),
+  );
+  const current = row?.entries.find((entry) => entryKey(entry) === selected);
+  const entry =
+    current && passes(current, filter)
+      ? current
+      : row && firstEntry(row, filter);
+  return entry ? entryKey(entry) : selected;
+}
+
 /** What the phone shows: the selected entry, or the first one on screen. */
 export function shownEntry(
   rows: Row[],
@@ -165,7 +182,7 @@ export function shownEntry(
 ): LibraryEntry | undefined {
   for (const row of rows) {
     const entry = row.entries.find((item) => entryKey(item) === selected);
-    if (entry) return passes(entry, filter) ? entry : firstEntry(row, filter);
+    if (entry) return entry;
   }
   const first = groupRows(rows)[0]?.rows[0];
   return first && firstEntry(first, filter);

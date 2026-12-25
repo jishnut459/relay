@@ -549,6 +549,21 @@ test("each language keeps its own status and actions", async ({ page }) => {
       notice: "Meta did not return a matching template.",
       can_retry: true,
     }),
+    ...[
+      ["en_US", "Welcome."],
+      ["hi", "स्वागत है।"],
+    ].map(([language, body]) =>
+      providerEntry({
+        id: `welcome-${language}`,
+        draft_id: `welcome-${language}`,
+        revision: 1,
+        name: "welcome",
+        language,
+        body,
+        status: "DRAFT",
+        editable: true,
+      }),
+    ),
     // A button the inbox cannot send must not break the page.
     providerEntry({
       id: "flow",
@@ -565,6 +580,14 @@ test("each language keeps its own status and actions", async ({ page }) => {
   await expect(row(page, "Sale").getByText("Rejected · Hindi")).toBeVisible();
   await phone.getByRole("button", { name: "English (US)" }).click();
   await expect(phone).toContainText("Approved.");
+
+  // A filter shows the language it found, and the others stay one tap away.
+  const status = page.getByRole("group", { name: "Status" });
+  await status.getByRole("button", { name: /^Rejected/ }).click();
+  await expect(phone).toContainText("सेल।");
+  await phone.getByRole("button", { name: "English (US)" }).click();
+  await expect(phone).toContainText("Approved.");
+  await status.getByRole("button", { name: /^All/ }).click();
 
   // Both act on Hindi although the phone shows English.
   await row(page, "Sale").getByRole("button", { name: /^Fix/ }).click();
@@ -583,6 +606,16 @@ test("each language keeps its own status and actions", async ({ page }) => {
   await expect(
     row(page, "Waiting").getByRole("button", { name: /^Check and retry/ }),
   ).toBeVisible();
+
+  // Every language can be opened, not only the one the row's button is for.
+  await row(page, "Welcome")
+    .getByRole("button", { name: "Edit Welcome English (US)" })
+    .click();
+  await expect(editor.getByLabel("Message body")).toHaveValue("Welcome.");
+  await editor.getByRole("button", { name: "Back" }).click();
+  await choose(page, "Welcome", "Edit Hindi");
+  await expect(editor.getByLabel("Message body")).toHaveValue("स्वागत है।");
+  await editor.getByRole("button", { name: "Back" }).click();
   await named(page, "Flow from manager").click();
   await expect(phone).toContainText("Fill in");
   await expect(phone).toContainText("the inbox cannot send yet");
@@ -637,6 +670,8 @@ test("a template slides up over the list on a phone", async ({ page }) => {
       status: "DRAFT",
       editable: true,
       draft_id: "long",
+      // Check and retry is the widest first action.
+      can_retry: true,
     }),
   ]);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -719,7 +754,10 @@ test("a template slides up over the list on a phone", async ({ page }) => {
   }
   await named(page, "X" + long.slice(1)).click();
   const longSheet = page.getByRole("dialog");
-  await expect(longSheet.getByRole("button", { name: "Edit" })).toBeVisible();
+  for (const name of ["Check and retry", "Duplicate", "Delete"])
+    await expect(longSheet.getByRole("button", { name })).toBeInViewport({
+      ratio: 1,
+    });
   await longSheet.getByRole("button", { name: "Delete" }).click();
   const confirm = page.getByRole("dialog", { name: "Delete template?" });
   await expect(confirm).toBeVisible();

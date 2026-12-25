@@ -142,9 +142,14 @@ function TemplateName({
   // With several languages, everything says which one it is about.
   const suffix = (entry: LibraryEntry) =>
     entries.length > 1 ? ` ${languageName(entry.language)}` : "";
-  const menu = entries.flatMap((entry) =>
-    menuActions(entry).map((action) => ({ action, entry })),
-  );
+  // The button serves the lead, so the menu has the other languages' next step.
+  const menu = entries.flatMap((entry) => {
+    const own = entry === lead ? undefined : primaryAction(entry);
+    return [...(own ? [own] : []), ...menuActions(entry)].map((action) => ({
+      action,
+      entry,
+    }));
+  });
   return (
     <li className="template-name" data-shown={(shown && !phone) || undefined}>
       <div className="template-name-text">
@@ -199,6 +204,7 @@ function TemplateName({
                   key={`${action}:${entry.id}:${entry.language}`}
                   className="thread-menu-item"
                   data-action={action}
+                  disabled={busy && action === "retry"}
                   onClick={() => onAction(action, entry)}
                 >
                   {actionLabels[action]}

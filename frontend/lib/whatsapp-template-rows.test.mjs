@@ -9,6 +9,7 @@ import {
   primaryAction,
   purposes,
   rejectionText,
+  selectionFor,
   shownEntry,
   statusCounts,
   statusKind,
@@ -132,11 +133,23 @@ test("the phone never shows a hidden template", () => {
   const sale = entry({ name: "sale" });
   const rows = templateRows([english, hindi, sale]);
   assert.equal(shownEntry(rows, english.id, ""), english);
-  assert.equal(shownEntry(rows, english.id, "rejected"), hindi);
+  // A language chosen by hand stays, although the filter found another one.
+  assert.equal(shownEntry(rows, english.id, "rejected"), english);
   assert.equal(shownEntry(rows, "gone", ""), hindi);
   assert.equal(shownEntry(rows, "gone", "approved"), english);
   assert.equal(shownEntry([rows[1]], english.id, ""), sale);
   assert.equal(shownEntry([], english.id, ""), undefined);
+});
+
+test("a new filter moves to the language it found", () => {
+  const english = entry();
+  const hindi = entry({ language: "hi", status: "REJECTED" });
+  const rows = templateRows([english, hindi]);
+  assert.equal(selectionFor(rows, english.id, "rejected"), hindi.id);
+  assert.equal(selectionFor(rows, english.id, "approved"), english.id);
+  // Kept for when the filter is cleared.
+  assert.equal(selectionFor(rows, english.id, "draft"), english.id);
+  assert.equal(selectionFor(rows, "gone", "draft"), "gone");
 });
 
 test("the phone starts with the first name on screen", () => {
