@@ -4,6 +4,16 @@
 
 Owners and administrators build templates in **Automations → Templates**, starting blank or from a starter. A template is Utility or Marketing, with a text body, optional text header (one variable), footer and up to 10 buttons: quick reply, website, call and copy code (Marketing only). Incomplete drafts can be saved; submission needs fictional examples for every variable. The library shows Meta’s assigned category, review status and available rejection reason. Existing approved templates from WhatsApp Manager are available in the inbox when their parts are among these, including the previously supported positional definitions. A header can instead be an image (PNG or JPEG), document (PDF, both up to 5 MiB) or video (MP4, up to 16 MiB). The builder uploads a sample, which Relay sends to Meta through the Resumable Upload API (needs `META_APP_ID`; without it these header types are disabled for live connections). Each send attaches a file as `media_id`, either a new upload or the sample. Video cannot be sent as a normal reply. The library explains which other formats the inbox cannot send.
 
+## Templates screen
+
+Names are grouped by purpose, with one phone beside them that shows the chosen message. On phones the message slides up over the list, and the device's Back closes it. Templates with the same name share one entry, with a language switch. When languages differ in status, the label names the one that needs attention, such as "Rejected · Hindi", and the "⋯" menu lists each action per language.
+
+- **See it as** changes the customer's name in the preview only. Nothing is saved or sent.
+- **Fix** opens a copy of a rejected template and shows Meta's reason. The rejected one stays listed.
+- **Status filters** count names. A template Meta paused or disabled appears under All.
+
+`purpose` is an optional part of a draft: `orders`, `appointments`, `payments`, `offers`, `festivals` or `feedback`. Starters set it, and the form has a **Purpose** field. Relay never sends it to Meta. Templates without one appear under **Other**: those made in WhatsApp Manager, and those submitted before this field existed, because a submitted template cannot be edited.
+
 ## API
 
 All routes below are scoped to `/api/v1/workspaces/{workspace}`. The full contract is in [OpenAPI](openapi.yaml).
@@ -30,6 +40,8 @@ No new environment variables are required. The connected token needs `whatsapp_b
 **Delete** (`DELETE …/template-library/{entry}`) removes one language only: Meta is called with both `hsm_id` and `name`, because a name alone deletes every language. Meta blocks an approved name for 30 days. A draft that was never submitted is removed locally. If Meta cannot confirm the deletion, the template stays listed and the delete can be retried. Disabled templates and the simulator's built-in templates cannot be deleted. No migration.
 
 ## Migration and rollback
+
+The purpose needs no migration: it is stored in the existing `definition` data. To roll back, deploy the previous version. It ignores a saved purpose, and removes it when a draft is saved again.
 
 Migration `000125_media_video` raises the stored-file limit for MP4 only. Rollback keeps stored videos and restores the 5 MiB limit for new files. The Caddy request limit is 17 MB; recreate the proxy when deploying.
 
