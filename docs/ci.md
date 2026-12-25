@@ -7,6 +7,10 @@ Pull requests run the **Verify** workflow:
 - frontend tests, typecheck, lint, and production build;
 - OpenAPI linting.
 
+Pushes to main run these checks through **Deploy staging** before the
+[staging cutover](staging-deploy.md). Pushes that change only documentation are
+skipped, because their pull request already ran Verify.
+
 Backend tests create disposable PostgreSQL databases. Compose browser tests cover
 onboarding, local email invitations, two-agent assignment/reply, delivery, chatbot
 handover and mobile navigation. Desktop/mobile screenshots and failure traces are
