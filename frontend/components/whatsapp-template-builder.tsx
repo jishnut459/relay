@@ -94,7 +94,7 @@ export function TemplateBuilder({
   /** Why Meta rejected the template this one copies. */
   reason?: string;
   onClose: () => void;
-  onSaved: (notice?: string) => void;
+  onSaved: (id: string, notice?: string) => void;
 }) {
   const [draft, setDraft] = useState(initial);
   const [saved, setSaved] = useState(() => JSON.stringify(initial.definition));
@@ -216,11 +216,12 @@ export function TemplateBuilder({
             revision: result.revision,
           });
         } catch (err) {
-          onSaved();
+          onSaved(result.id);
           throw err;
         }
       }
       onSaved(
+        result.id,
         submit
           ? simulated
             ? "Submitted for simulated review."

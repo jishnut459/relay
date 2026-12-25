@@ -1,7 +1,30 @@
 import { createAccount } from "./account";
 import { openPage } from "./navigate";
 import { createHmac, randomUUID } from "node:crypto";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Page,
+} from "@playwright/test";
+
+const library = (page: Page) =>
+  page.getByRole("region", { name: "Template library" });
+const named = (page: Page, name: string) =>
+  library(page).getByRole("button", { name, exact: true });
+const row = (page: Page, name: string) =>
+  library(page)
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name, exact: true }) });
+const customerPhone = (page: Page) =>
+  page.getByRole("complementary", { name: "Customer's phone" });
+
+async function choose(page: Page, name: string, action: string) {
+  await library(page)
+    .getByRole("button", { name: `More for ${name}` })
+    .click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
 
 test("owner reviews drafts and an agent sends an approved template after expiry", async ({
   page,
@@ -47,7 +70,7 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   });
   await api(page.request, `${base}/connection`, "PUT", { mode: "fake" });
 
-  async function openLibrary() {
+  async function openPractice() {
     await page.getByRole("button", { name: "Reports", exact: true }).waitFor();
     await page
       .getByRole("button", { name: "Automations", exact: true })
@@ -56,7 +79,7 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
     await expect(page.getByText("Simulated review and delivery")).toBeVisible();
   }
   await page.goto("/");
-  await openLibrary();
+  await openPractice();
   await page.getByRole("button", { name: "New template" }).click();
   await page.getByRole("button", { name: /^Start from blank/ }).click();
   const editor = page.getByRole("dialog", { name: /WhatsApp template/ });
@@ -67,14 +90,13 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   await editor.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByText("Template draft saved.")).toBeVisible();
   await page.reload();
-  await openLibrary();
+  await openPractice();
   await page
-    .getByRole("searchbox", { name: "Search template library" })
+    .getByRole("searchbox", { name: "Search templates" })
     .fill("unfinished");
-  const unfinished = page
-    .getByRole("listitem")
-    .filter({ hasText: "unfinished_delivery_draft" });
-  await unfinished.getByRole("button", { name: "Edit draft" }).click();
+  await row(page, "Unfinished delivery draft")
+    .getByRole("button", { name: /^Edit/ })
+    .click();
   await expect(editor.getByLabel("Message body")).toHaveValue("");
   await expect(editor.getByLabel("Purpose")).toContainText("Orders");
   await editor.getByRole("button", { name: "Back" }).click();
@@ -142,13 +164,19 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   await editor
     .getByRole("button", { name: "Submit for simulated review" })
     .click();
-  const rejected = page
-    .getByRole("listitem")
-    .filter({ hasText: "simulate_rejection_appointment" });
+  const rejected = row(page, "Simulate rejection appointment");
+  await expect(rejected.getByText("Rejected", { exact: true })).toBeVisible();
+  // The template just submitted is the one on the phone.
+  await expect(customerPhone(page)).toContainText(
+    "Meta rejected this. Simulated rejection for review practice.",
+  );
+  await rejected.getByRole("button", { name: /^Fix/ }).click();
   await expect(
-    rejected.getByText("Simulated rejection for review practice."),
+    editor.getByText(
+      "Meta rejected the original: Simulated rejection for review practice.",
+    ),
   ).toBeVisible();
-  await rejected.getByRole("button", { name: "Duplicate" }).click();
+  await expect(editor.getByLabel("Purpose")).toContainText("Appointments");
   await expect(editor.getByLabel("Template name")).toHaveValue(
     "simulate_rejection_appointment_v2",
   );
@@ -165,14 +193,18 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   await editor
     .getByRole("button", { name: "Submit for simulated review" })
     .click();
-  const approved = page
-    .getByRole("listitem")
-    .filter({ hasText: "confirmed_appointment_prompt" });
-  await expect(approved.getByText("Approved", { exact: true })).toBeVisible();
-  const bubble = approved.getByLabel("Message preview");
+  await expect(named(page, "Confirmed appointment prompt")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(customerPhone(page)).toContainText(
+    "Approved. Your team can send it from any chat.",
+  );
+  await expect(rejected).toHaveCount(1);
+  const bubble = customerPhone(page).getByLabel("Message preview");
   await expect(bubble).toContainText("Relay clinic");
   await expect(bubble).toContainText("Directions");
-  await expect(bubble.locator("mark").first()).toHaveText("Sam Rivera");
+  await expect(bubble.locator("mark").nth(0)).toHaveText("Priya");
 
   await api(page.request, `${base}/invitations`, "POST", {
     email: agentEmail,
@@ -341,9 +373,7 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   }
 });
 
-test("template cards show the whole message and open in full", async ({
-  page,
-}) => {
+async function templateWorkspace(page: Page, label: string) {
   const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
   async function api(path: string, method: string, data: unknown) {
     const response = await page.request.fetch(`/api/v1${path}`, {
@@ -355,12 +385,12 @@ test("template cards show the whole message and open in full", async ({
     const text = await response.text();
     return text ? JSON.parse(text) : undefined;
   }
-  const credentials = {
-    email: `template-cards-${Date.now()}@example.test`,
-    password: "Qa7-whatsapp-template-test-password",
-  };
-  await createAccount(page.request, credentials.email, credentials.password);
-  const { id } = await api("/workspaces", "POST", { name: "Cards" });
+  await createAccount(
+    page.request,
+    `${label}-${Date.now()}@example.test`,
+    "Qa7-whatsapp-template-test-password",
+  );
+  const { id } = await api("/workspaces", "POST", { name: "Names" });
   const base = `/workspaces/${id}`;
   await api(base, "PATCH", {
     business: "Support",
@@ -368,127 +398,199 @@ test("template cards show the whole message and open in full", async ({
     team_done: true,
   });
   await api(`${base}/connection`, "PUT", { mode: "fake" });
-  const long = "x".repeat(200);
-  for (const [name, body, footer] of [
-    ["", "", ""],
-    [long, "long ".repeat(800), "Footer only in dialog"],
-  ])
-    await api(`${base}/template-drafts`, "POST", {
-      name,
-      body,
-      footer,
+  const draft = (definition: Record<string, unknown>) =>
+    api(`${base}/template-drafts`, "POST", {
       language: "en_US",
       parameter_format: "NAMED",
+      footer: "",
       examples: {},
       revision: 0,
+      ...definition,
     });
+  return { api, base, draft };
+}
 
-  async function openLibrary() {
-    await openPage(page, "Automations");
-    await page.getByRole("tab", { name: "Templates" }).click();
-  }
-  const cards = page
-    .getByRole("list", { name: "Template library" })
-    .getByRole("listitem");
-  for (const width of [1280, 320]) {
-    await page.setViewportSize({ width, height: 800 });
-    await page.goto("/");
-    await openLibrary();
-    await expect(cards.filter({ hasText: "Untitled draft" })).toHaveCount(1);
-    // Only the very long message is cut short.
-    await expect(
-      cards.filter({ hasText: long }).getByText("See full message"),
-    ).toBeVisible();
-    await expect(cards.getByText("See full message")).toHaveCount(1);
-    // Cards in one row line up.
-    const boxes = await cards.evaluateAll((els) =>
-      els.map((el) => {
-        const { top, height } = el.getBoundingClientRect();
-        return [Math.round(top), Math.round(height)];
-      }),
-    );
-    expect(new Set(boxes.map(String)).size).toBe(
-      new Set(boxes.map(([top]) => top)).size,
-    );
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth,
-      ),
-    ).toBeTruthy();
-  }
-  await cards
-    .filter({ hasText: long })
-    .getByRole("button", { name: "Edit draft" })
-    .click();
-  await expect(
-    page.getByRole("dialog", { name: "Edit WhatsApp template draft" }),
-  ).toBeVisible();
-  // The builder is still open at phone width: nothing may spill off screen.
-  const builder = page.getByRole("dialog", {
-    name: "Edit WhatsApp template draft",
-  });
-  for (const control of [
-    builder.getByRole("button", { name: "Back" }),
-    builder.getByRole("button", { name: "Save draft" }),
-    builder.getByLabel("Template name"),
-    builder.getByLabel("Message body"),
-    builder.getByLabel("Message preview"),
-  ]) {
-    await expect
-      .poll(async () => {
-        const box = (await control.boundingBox())!;
-        return box.x >= 0 && box.x + box.width <= 320;
-      })
-      .toBeTruthy();
-  }
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("button", { name: long }).click();
-  await expect(page.getByRole("dialog")).toContainText("Footer only in dialog");
-  await page.keyboard.press("Escape");
-  // On a phone a closing dialog also leaves the browser history. Reloading
-  // before that lands would cancel the reload.
-  await expect
-    .poll(() => page.evaluate(() => history.state?.relayDepth ?? 0))
-    .toBe(0);
+async function openLibrary(page: Page) {
+  await page.goto("/");
+  await openPage(page, "Automations");
+  await page.getByRole("tab", { name: "Templates" }).click();
+}
 
-  // A button the inbox cannot send must not break the page.
+const providerEntry = (overrides: Record<string, unknown>) => ({
+  header: "",
+  header_parameter: "",
+  footer: "",
+  buttons: [],
+  parameters: [],
+  parameter_format: "NAMED",
+  status: "APPROVED",
+  category: "UTILITY",
+  editable: false,
+  can_retry: false,
+  deletable: true,
+  ...overrides,
+});
+
+async function mockLibrary(page: Page, entries: unknown[]) {
   await page.route("**/template-library", (route) =>
     route.fulfill({
       contentType: "application/json",
-      body: JSON.stringify({
-        connected: true,
-        simulated: true,
-        entries: [
-          {
-            id: "1",
-            name: "flow_from_manager",
-            language: "en_US",
-            header: "",
-            body: "Open the form.",
-            footer: "",
-            buttons: [{ type: "FLOW", text: "Fill in" }],
-            status: "APPROVED",
-            category: "UTILITY",
-            unsupported: "This template has a part the inbox cannot send yet.",
-            editable: false,
-            can_retry: false,
-          },
-        ],
-      }),
+      body: JSON.stringify({ connected: true, simulated: true, entries }),
     }),
   );
-  await page.reload();
-  await openLibrary();
-  await page.getByRole("button", { name: "flow_from_manager" }).click();
-  await expect(page.getByRole("dialog")).toContainText("Fill in");
-  await page.keyboard.press("Escape");
-  // On a phone, closing also steps back in history, which would stop a reload.
-  await expect
-    .poll(() => page.evaluate(() => history.state?.relayDepth ?? 0))
-    .toBe(0);
-  await page.unroute("**/template-library");
+}
 
+test("template names sit beside one phone", async ({ page }) => {
+  const { api, base, draft } = await templateWorkspace(page, "template-names");
+  const shipped = await draft({
+    name: "order_shipped",
+    body: "Dear {{customer_name}}, order {{order_number}} is on its way.",
+    examples: { customer_name: "Sam Rivera", order_number: "ORD-1042" },
+    purpose: "orders",
+  });
+  await draft({ name: "", body: "" });
+  await openLibrary(page);
+
+  const names = library(page);
+  const phone = customerPhone(page);
+  const message = phone.getByLabel("Message preview");
+  await expect(names.getByRole("heading")).toHaveText(["Orders", "Other"]);
+  await expect(
+    names.getByRole("list", { name: "Other" }).getByRole("button", {
+      name: "Hello world",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(named(page, "Untitled draft")).toBeVisible();
+
+  // The first name on screen starts on the phone.
+  await expect(named(page, "Order shipped")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(message).toContainText("Dear Priya, order ORD-1042");
+  await phone.getByLabel("See it as").fill("Asha");
+  await expect(message).toContainText("Dear Asha,");
+  await phone.getByLabel("See it as").fill("");
+  await expect(message).toContainText("Dear Sam Rivera,");
+  await expect(
+    phone.getByRole("button", { name: /Duplicate|Delete|Send/ }),
+  ).toHaveCount(0);
+
+  // One name covers every language of a template.
+  await named(page, "Order update").click();
+  await expect(named(page, "Order update")).toHaveCount(1);
+  await expect(named(page, "Order update")).toBeFocused();
+  await expect(message).toContainText("Hi");
+  await expect(phone.getByLabel("See it as")).toHaveCount(0);
+  await phone.getByRole("button", { name: "English (UK)" }).click();
+  await expect(message).toContainText("Hello");
+
+  // Filters count names, and the phone follows what is on screen.
+  const status = page.getByRole("group", { name: "Status" });
+  await expect(status.getByRole("button")).toHaveText([
+    "All4",
+    "Approved2",
+    "Rejected0",
+    "In review0",
+    "Drafts2",
+  ]);
+  await status.getByRole("button", { name: /^Drafts/ }).click();
+  await expect(named(page, "Order update")).toHaveCount(0);
+  await expect(message).toContainText("Dear");
+  await status.getByRole("button", { name: /^All/ }).click();
+  await expect(message).toContainText("Hello");
+  const search = page.getByRole("searchbox", { name: "Search templates" });
+  await search.fill("contacting our business");
+  await expect(phone.getByRole("heading")).toHaveText("Hello world");
+  await search.fill("nothing like this");
+  await expect(
+    page.getByText("No templates match. Clear the search or choose All."),
+  ).toBeVisible();
+  await expect(phone).toHaveCount(0);
+  await search.fill("");
+
+  // A refresh keeps the template, even once a draft has become a submission.
+  await named(page, "Order shipped").click();
+  await api(`${base}/template-drafts/${shipped.id}/submit`, "POST", {
+    revision: shipped.revision,
+  });
+  await named(page, "Order update").click();
+  await named(page, "Order shipped").click();
+  await page.getByRole("button", { name: /^Refresh/ }).click();
+  await expect(phone).toContainText("Approved.");
+  await expect(phone.getByRole("heading")).toHaveText("Order shipped");
+  await expect(names.getByRole("heading").first()).toHaveText("Orders");
+});
+
+test("each language keeps its own status and actions", async ({ page }) => {
+  await templateWorkspace(page, "template-languages");
+  const deleted: string[] = [];
+  await page.route("**/template-library/*", (route) => {
+    deleted.push(new URL(route.request().url()).pathname.split("/").pop()!);
+    return route.fulfill({ status: 204 });
+  });
+  await mockLibrary(page, [
+    providerEntry({ id: "en", name: "sale", language: "en_US", body: "Sale." }),
+    providerEntry({
+      id: "hi",
+      name: "sale",
+      language: "hi",
+      body: "सेल।",
+      status: "REJECTED",
+      rejection: "INVALID_FORMAT",
+    }),
+    providerEntry({
+      id: "retry",
+      name: "waiting",
+      language: "en_US",
+      body: "Waiting.",
+      status: "SUBMISSION_UNCONFIRMED",
+      notice: "Meta did not return a matching template.",
+      can_retry: true,
+    }),
+    // A button the inbox cannot send must not break the page.
+    providerEntry({
+      id: "flow",
+      name: "flow_from_manager",
+      language: "en_US",
+      body: "Open the form.",
+      buttons: [{ type: "FLOW", text: "Fill in" }],
+      unsupported: "This template has a part the inbox cannot send yet.",
+      deletable: false,
+    }),
+  ]);
+  await openLibrary(page);
+  const phone = customerPhone(page);
+  await expect(row(page, "Sale").getByText("Rejected · Hindi")).toBeVisible();
+  await phone.getByRole("button", { name: "English (US)" }).click();
+  await expect(phone).toContainText("Approved.");
+
+  // Both act on Hindi although the phone shows English.
+  await row(page, "Sale").getByRole("button", { name: /^Fix/ }).click();
+  const editor = page.getByRole("dialog", { name: /WhatsApp template/ });
+  await expect(editor.getByLabel("Message body")).toHaveValue("सेल।");
+  await expect(editor.getByLabel("Template name")).toHaveValue("sale_v2");
+  await expect(editor).toContainText("Invalid format");
+  await editor.getByRole("button", { name: "Back" }).click();
+  await choose(page, "Sale", "Delete Hindi");
+  const confirm = page.getByRole("dialog", { name: "Delete template?" });
+  await expect(confirm).toContainText("Hindi");
+  await confirm.getByRole("button", { name: "Delete template" }).click();
+  await expect(page.getByText("Template deleted.")).toBeVisible();
+  expect(deleted).toEqual(["hi"]);
+
+  await expect(
+    row(page, "Waiting").getByRole("button", { name: /^Check and retry/ }),
+  ).toBeVisible();
+  await named(page, "Flow from manager").click();
+  await expect(phone).toContainText("Fill in");
+  await expect(phone).toContainText("the inbox cannot send yet");
+  await expect(
+    library(page).getByRole("button", { name: "More for Flow from manager" }),
+  ).toHaveCount(0);
+
+  await page.unroute("**/template-library");
   await page.route("**/template-library", (route) =>
     route.fulfill({
       status: 503,
@@ -496,8 +598,7 @@ test("template cards show the whole message and open in full", async ({
       body: JSON.stringify({ detail: "Library unavailable" }),
     }),
   );
-  await page.reload();
-  await openLibrary();
+  await openLibrary(page);
   await expect(page.getByText("Library unavailable")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "New template" }),
@@ -542,9 +643,7 @@ test("an image header template is uploaded, approved and sent with a file", asyn
     ),
   };
 
-  await page.goto("/");
-  await page.getByRole("button", { name: "Automations", exact: true }).click();
-  await page.getByRole("tab", { name: "Templates" }).click();
+  await openLibrary(page);
   await page.getByRole("button", { name: "New template" }).click();
   await page.getByRole("button", { name: /^Start from blank/ }).click();
   const editor = page.getByRole("dialog", { name: /WhatsApp template/ });
@@ -561,16 +660,10 @@ test("an image header template is uploaded, approved and sent with a file", asyn
   await expect(editor.getByText("Sample uploaded.")).toBeVisible();
   await expect(editor.getByRole("img", { name: "Header image" })).toBeVisible();
   await submit.click();
-  await expect(
-    page
-      .getByRole("listitem")
-      .filter({ hasText: "menu_card" })
-      .getByText("Approved", { exact: true }),
-  ).toBeVisible();
-  // A picture and a short message fit on the card in full.
-  const menu = page.getByRole("listitem").filter({ hasText: "menu_card" });
-  await expect(menu.getByRole("img", { name: "Header image" })).toBeVisible();
-  await expect(menu.getByText("See full message")).toHaveCount(0);
+  const phone = customerPhone(page);
+  await expect(phone.getByRole("heading", { name: "Menu card" })).toBeVisible();
+  await expect(phone).toContainText("Approved.");
+  await expect(phone.getByRole("img", { name: "Header image" })).toBeVisible();
 
   const connection = await api(`${base}/connection`);
   const data = JSON.stringify({
@@ -637,30 +730,29 @@ test("an image header template is uploaded, approved and sent with a file", asyn
   await expect(message.locator("strong")).toHaveText("menu");
 
   // The approved template is copied, then deleted.
-  await page.getByRole("button", { name: "Automations", exact: true }).click();
-  await page.getByRole("tab", { name: "Templates" }).click();
-  const card = page.getByRole("listitem").filter({ hasText: "menu_card" });
-  await card.getByRole("button", { name: "Duplicate" }).click();
+  await openLibrary(page);
+  await choose(page, "Menu card", "Duplicate");
   await expect(editor.getByLabel("Template name")).toHaveValue("menu_card_v2");
   await expect(editor.getByLabel("Message body")).toHaveValue(
     "Our *menu* is attached.",
   );
   await editor.getByRole("button", { name: "Back" }).click();
-  await expect(card.locator("strong")).toHaveText("menu");
-  await card.getByRole("button", { name: "Delete" }).click();
+  await named(page, "Menu card").click();
+  await expect(phone.locator("strong")).toHaveText("menu");
+  await choose(page, "Menu card", "Delete");
   const confirm = page.getByRole("dialog", { name: "Delete template?" });
   await expect(confirm).toContainText("menu_card");
   await expect(confirm).toContainText("English (US)");
   await expect(confirm).toContainText("30 days");
   await confirm.getByRole("button", { name: "Cancel" }).click();
-  await expect(card).toHaveCount(1);
-  await card.getByRole("button", { name: "Delete" }).click();
+  await expect(named(page, "Menu card")).toHaveCount(1);
+  await choose(page, "Menu card", "Delete");
   await confirm.getByRole("button", { name: "Delete template" }).click();
   await expect(page.getByText("Template deleted.")).toBeVisible();
-  await expect(card).toHaveCount(0);
-  const builtin = page.getByRole("listitem").filter({ hasText: "hello_world" });
-  await expect(
-    builtin.getByRole("button", { name: "Duplicate" }),
-  ).toBeVisible();
-  await expect(builtin.getByRole("button", { name: "Delete" })).toHaveCount(0);
+  await expect(named(page, "Menu card")).toHaveCount(0);
+  await expect(phone.getByLabel("Message preview")).not.toContainText("menu");
+  await library(page)
+    .getByRole("button", { name: "More for Hello world" })
+    .click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Duplicate"]);
 });
