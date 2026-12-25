@@ -68,40 +68,43 @@
     letter-spacing: -0.025em;
   }
 }
+/* Full-screen pages outside the shell. Without a notch these are all 0. */
+.safe-area {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+/*
+ * The shell and inbox follow data-screen, set by useScreen(). Width alone cannot
+ * tell a phone held sideways from a tablet. Other pages use media queries.
+ */
 .workspace-shell {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-columns: 88px minmax(0, 1fr);
   grid-template-rows: 64px minmax(0, 1fr);
   min-height: 100dvh;
 }
-.workspace-shell.sidebar-expanded {
-  grid-template-columns: 248px minmax(0, 1fr);
+.workspace-shell[data-screen="tablet"] {
+  grid-template-columns: 64px minmax(0, 1fr);
 }
-.sidebar-backdrop {
-  display: none;
+/*
+ * An open chat fills the part of the page above an on-screen keyboard. Touch
+ * screens get the variables from useVisualViewport().
+ */
+.workspace-shell.inbox-active.chat-open {
+  position: fixed;
+  inset: var(--viewport-top, 0px) 0 auto;
+  height: var(--viewport-height, 100dvh);
+  min-height: 0;
 }
 .sidebar {
   background: #fff;
   border-right: 1px solid var(--color-border);
-  padding: 24px 16px 16px;
+  padding: 12px 6px;
   position: sticky;
   grid-row: 2;
   top: 64px;
-  height: calc(100dvh - 64px);
+  height: calc(var(--viewport-height, 100dvh) - 64px);
   overflow-y: auto;
-}
-.sidebar-toggle.expanded svg {
-  transform: rotate(180deg);
-}
-.sidebar-heading {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  min-height: 36px;
-  margin-bottom: 12px;
-}
-.sidebar-collapsed .sidebar-heading {
-  justify-content: center;
 }
 .brand {
   min-width: 0;
@@ -116,21 +119,18 @@
   color: white;
   box-shadow: 0 3px 8px #17171720;
 }
-.nav-caption {
-  color: var(--secondary-text);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  padding: 0 13px;
-  margin-bottom: 12px;
-}
 .nav-item {
+  position: relative;
+  flex-direction: column;
   width: 100%;
-  justify-content: flex-start;
-  gap: 11px;
-  font-size: 14px;
+  height: auto;
+  min-height: 56px;
+  padding: 8px 2px;
+  gap: 4px;
+  font-size: 11px;
   font-weight: 500;
-  height: 48px;
+  line-height: 1.25;
+  white-space: normal;
   color: var(--secondary-text);
   border: 1px solid transparent;
 }
@@ -140,74 +140,118 @@
   border-color: var(--divider);
   font-weight: 600;
 }
-.nav-item.active::after {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-right: 1.5px solid currentColor;
-  border-top: 1.5px solid currentColor;
-  transform: rotate(45deg);
-  margin-left: auto;
-}
-.channel-card {
-  background: var(--background);
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  padding: 14px;
-}
-.sidebar-collapsed .sidebar {
-  padding: 16px 10px;
-}
-.sidebar-collapsed .sidebar-heading {
-  flex-direction: column;
-  gap: 16px;
-}
-.sidebar-collapsed .nav-item {
-  justify-content: center;
-  padding: 0;
-}
-.sidebar-collapsed .nav-item > span,
-.sidebar-collapsed .nav-caption,
-.sidebar-collapsed .channel-card,
-.sidebar-collapsed .nav-item.active::after {
-  display: none;
-}
-.sidebar-collapsed .nav-item svg {
+.nav-item svg {
   width: 20px;
   height: 20px;
 }
-/* Desktop: one labelled rail, no expand or collapse. Phones keep the drawer. */
-@media (min-width: 721px) {
-  .workspace-shell,
-  .workspace-shell.sidebar-expanded {
-    grid-template-columns: 88px minmax(0, 1fr);
+/* Tablet: icons only. Buttons keep their accessible names and tooltips. */
+.workspace-shell[data-screen="tablet"] {
+  .nav-item {
+    min-height: 48px;
   }
-  .workspace-shell .sidebar {
-    padding: 12px 6px;
-  }
-  .workspace-shell .sidebar-heading,
-  .workspace-shell .sidebar .nav-item.active::after {
+  .nav-item > span {
     display: none;
   }
-  .workspace-shell .sidebar .nav-item {
-    flex-direction: column;
-    justify-content: center;
-    gap: 4px;
-    height: auto;
-    min-height: 56px;
-    padding: 8px 2px;
-    font-size: 11px;
-    line-height: 1.25;
-    text-align: center;
-    white-space: normal;
+  .nav-item .count-badge {
+    right: 4px;
   }
-  .workspace-shell .sidebar .nav-item > span {
-    display: block;
+}
+/* Phones: the main pages, above the home indicator. */
+.bottom-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  grid-row: 3;
+  display: flex;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  background: white;
+  border-top: 1px solid var(--color-border);
+}
+.bottom-bar > button {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--secondary-text);
+}
+.bottom-bar > button:disabled {
+  opacity: 0.5;
+}
+.bottom-bar-icon {
+  position: relative;
+  padding: 3px 14px;
+  border-radius: 999px;
+}
+.bottom-bar-icon svg {
+  width: 20px;
+  height: 20px;
+}
+.bottom-bar [aria-current] {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.bottom-bar [aria-current] .bottom-bar-icon {
+  background: var(--selected);
+}
+.bottom-bar .count-badge {
+  position: absolute;
+  top: -4px;
+  left: 28px;
+}
+/* A phone held sideways, or with its keyboard open, has little height to give. */
+@media (max-height: 500px) {
+  .bottom-bar > button {
+    height: 48px;
   }
-  .workspace-shell .sidebar .nav-item svg {
-    width: 20px;
-    height: 20px;
+  .bottom-bar-icon {
+    padding-block: 1px;
   }
+}
+/* An upright phone is too narrow for a label beside its icon. */
+@media (max-height: 500px) and (min-width: 500px) {
+  .bottom-bar > button {
+    flex-direction: row;
+  }
+}
+.more-sheet button:not([data-slot]) {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 16px;
+  text-align: left;
+  white-space: nowrap;
+}
+.more-sheet button:not([data-slot]):disabled {
+  opacity: 0.5;
+}
+.more-sheet svg {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+}
+.more-sheet [aria-current] {
+  background: var(--selected);
+  font-weight: 600;
+}
+.more-sheet-value {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  color: var(--secondary-text);
 }
 .account-avatar {
   display: grid;
@@ -235,6 +279,14 @@
   position: relative;
   border-radius: 50%;
   margin-left: 8px;
+}
+/* A 44 px touch area around the 34 px avatar. */
+@media (pointer: coarse) {
+  .account-menu-trigger::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+  }
 }
 .account-menu-trigger .account-avatar {
   width: 34px;
@@ -285,7 +337,7 @@
 }
 .workspace-content.inbox-page {
   padding: 0;
-  height: calc(100dvh - 64px);
+  height: calc(var(--viewport-height, 100dvh) - 64px);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -584,13 +636,15 @@
   background: #fff;
 }
 .thread-heading-left,
+.thread-customer,
 .thread-heading-right {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
-.thread-heading-left {
+.thread-heading-left,
+.thread-customer {
   flex: 1;
 }
 .thread-heading-right {
@@ -607,6 +661,9 @@
   white-space: nowrap;
 }
 .thread-identity p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 12px;
   line-height: 16px;
   color: var(--secondary-text);
@@ -656,16 +713,39 @@
     display: none;
   }
 }
+/* Narrowest phones: the initials repeat the start of the name. */
+@container (max-width: 359px) {
+  [data-screen="phone"] .thread-header .customer-avatar {
+    display: none;
+  }
+}
+/* Tablets keep one row, giving the space to the customer's name. */
+@container (max-width: 640px) {
+  [data-screen="tablet"] .thread-assignee b {
+    max-width: 72px;
+  }
+}
 @container (max-width: 520px) {
-  .thread-header {
-    flex-wrap: wrap;
-    gap: 6px;
+  /* Its initials repeat the start of the name. */
+  [data-screen="tablet"] .thread-header .customer-avatar {
+    display: none;
   }
-  .thread-heading-left {
-    flex-basis: 100%;
+  [data-screen="tablet"] .thread-heading-right {
+    gap: 4px;
   }
-  .thread-heading-right {
-    margin-left: auto;
+}
+@container (min-width: 471px) {
+  [data-screen="tablet"] .thread-resolve .thread-wide {
+    display: inline;
+  }
+}
+@container (max-width: 433px) {
+  [data-screen="tablet"] .thread-header {
+    padding-inline: 8px;
+  }
+  /* The More menu offers contact details too. */
+  [data-screen="tablet"] .thread-details {
+    display: none;
   }
 }
 .thread-back {
@@ -701,7 +781,7 @@
 .message-composer {
   background: white;
   flex-shrink: 0;
-  padding: 12px;
+  padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
 }
 .composer-box {
   border: 1px solid var(--color-border);
@@ -754,7 +834,7 @@
   place-items: center;
   cursor: pointer;
 }
-.composer-attach:focus-within {
+#composer-file:focus + .composer-attach {
   outline: 2px solid var(--primary);
   border-radius: 4px;
 }
@@ -781,7 +861,7 @@
   left: 0;
   right: 0;
   z-index: 20;
-  max-height: min(240px, 40dvh);
+  max-height: min(240px, var(--viewport-height, 100dvh) * 0.4);
   overflow-y: auto;
   overscroll-behavior: contain;
   background: #fff;
@@ -855,9 +935,9 @@
 }
 .quick-response-dialog {
   transition: none;
-  width: min(850px, calc(100vw - 32px));
-  max-width: min(850px, calc(100vw - 32px));
-  max-height: calc(100dvh - 32px);
+  width: min(850px, calc(100vw - 32px - 2 * env(safe-area-inset-left)));
+  max-width: none;
+  max-height: calc(var(--viewport-height, 100dvh) - 32px);
   padding: 20px 18px;
   display: flex;
   flex-direction: column;
@@ -1182,14 +1262,6 @@
   .quick-reply-suggestions [role="option"] {
     padding-inline: 12px;
   }
-  .composer-actions {
-    gap: 8px;
-  }
-  .composer-actions button,
-  .composer-attach {
-    width: 32px;
-    padding: 3px;
-  }
 }
 
 .conversation-scroll {
@@ -1284,8 +1356,21 @@
 @media (forced-colors: active) {
   .composer-box:focus-within,
   .composer-mode [aria-pressed="true"],
-  .inbox-status-tabs [data-slot="tabs-trigger"][data-active] {
+  .inbox-status-tabs [data-slot="tabs-trigger"][data-active],
+  .bottom-bar [aria-current] .bottom-bar-icon,
+  .more-sheet [aria-current],
+  .nav-item.active {
     outline: 1px solid Highlight;
+  }
+  .conversation-row.active {
+    border-left: 4px solid Highlight;
+    padding-left: 12px;
+  }
+  .message-composer button[type="submit"] {
+    border: 1px solid;
+  }
+  .EmojiPickerReact :is(.epr-tone, .epr-cat-btn) {
+    forced-color-adjust: none;
   }
 }
 .contact-panel {
@@ -1344,7 +1429,10 @@
   background: var(--quiet);
   flex-shrink: 0;
 }
-@media (min-width: 1280px) {
+[data-screen="tablet"] .inbox-grid {
+  grid-template-columns: 270px minmax(0, 1fr);
+}
+[data-screen="desktop"] {
   .inbox-grid {
     grid-template-columns: 300px minmax(0, 1fr) 260px;
   }
@@ -1371,11 +1459,82 @@
   :root {
     --page-gutter: 24px;
   }
+}
+@media (max-width: 1100px) {
+  .account-identity {
+    display: none;
+  }
+}
+[data-screen="phone"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  > main {
+    grid-column: 1;
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+  &.inbox-active {
+    height: 100dvh;
+    > main {
+      background: white;
+    }
+  }
+  .workspace-content.inbox-page {
+    height: 100%;
+    overflow-y: auto;
+  }
+  /* Keeps focus from resting on a control behind the bar. Scroll padding would
+     also move the page whenever the bar itself takes focus. */
+  .workspace-content:not(.inbox-page)
+    :is(button, a, input, select, summary, textarea) {
+    scroll-margin-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+  /* An open chat gets the whole screen. */
+  &.chat-open {
+    > .app-topbar,
+    > .bottom-bar {
+      display: none;
+    }
+    > main {
+      padding-top: env(safe-area-inset-top);
+    }
+  }
   .inbox-grid {
     display: flex;
   }
+  .app-topbar {
+    height: calc(56px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top)
+      calc(var(--page-gutter) + env(safe-area-inset-right)) 0
+      calc(var(--page-gutter) + env(safe-area-inset-left));
+  }
+  .brand-mark {
+    display: none;
+  }
+  .thread-header {
+    padding: 6px 8px 6px 4px;
+    gap: 8px;
+  }
+  .thread-heading-left,
+  .thread-heading-right {
+    gap: 4px;
+  }
+  .thread-customer {
+    position: relative;
+    min-height: 44px;
+  }
+  .thread-header h2 {
+    font-size: 16px;
+    line-height: 22px;
+  }
+  .thread-resolve .thread-wide {
+    display: inline;
+  }
+  .bubble:not(.bubble-note) {
+    max-width: 92%;
+  }
   .inbox-grid > .thread-list {
     width: 100%;
+    border-right: 0;
   }
   .inbox-grid.selected > .thread-list {
     display: none;
@@ -1393,80 +1552,165 @@
   .thread-back {
     display: inline-flex;
   }
-}
-@media (max-width: 1100px) {
-  .account-identity {
+  /* So that the composer can also follow the height above a keyboard. */
+  .thread-detail {
+    container-type: size;
+  }
+  .message-composer {
+    /* A keyboard covers the home indicator, so the space for it can go. */
+    padding: 6px 8px
+      calc(
+        8px +
+          max(
+            0px,
+            env(safe-area-inset-bottom) - 100dvh +
+              var(--viewport-height, 100dvh)
+          )
+      );
+  }
+  .composer-policy {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+    button {
+      margin-top: 0;
+    }
+  }
+  /* The message type above one row: "+", the text box and Send. */
+  .composer-box {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 6px 4px;
+    border: 0;
+    background: none;
+    > .quick-response-error {
+      grid-area: 2 / 1 / auto / -1;
+      margin: 0;
+    }
+  }
+  .composer-mode {
+    grid-area: 1 / 1 / auto / -1;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    background: none;
+    [data-slot="button"] {
+      padding-inline: 14px;
+    }
+    [aria-pressed="true"] {
+      background: var(--quiet);
+      box-shadow: none;
+    }
+  }
+  .composer-footer {
+    display: contents;
+    > button {
+      grid-area: 3 / 3;
+      width: 44px;
+      height: 44px;
+      margin-left: 4px;
+      padding: 0;
+      border-radius: 50%;
+      svg {
+        width: 20px;
+        height: 20px;
+      }
+    }
+  }
+  .composer-send-label {
     display: none;
+  }
+  .composer-actions {
+    grid-area: 3 / 1;
+    button {
+      border-radius: 50%;
+    }
+    svg {
+      width: 24px;
+      height: 24px;
+    }
+  }
+  /* Static, so that suggestions take the width of the whole composer. */
+  .quick-reply-editor {
+    grid-area: 3 / 2;
+    position: static;
+  }
+  .message-composer .composer-box textarea {
+    display: block;
+    min-height: 44px;
+    /* Leaves room for the header and Send above a keyboard. */
+    max-height: clamp(44px, var(--viewport-height, 100dvh) - 200px, 160px);
+    padding: 9px 14px;
+    border: 1px solid var(--color-input);
+    border-radius: 22px;
+    background: white;
+    line-height: 24px;
+    &:focus {
+      border-color: var(--foreground);
+    }
+  }
+  .message-composer.note-mode {
+    background: #fff8e1;
+    border-top-color: #e7b93e;
+    .composer-mode [aria-pressed="true"] {
+      background: #ffe7a3;
+    }
+    .composer-box textarea {
+      border-color: #c8961e;
+      &:focus {
+        border-color: #8a6100;
+      }
+    }
+  }
+  .composer-team-only {
+    min-width: 0;
+    margin-left: auto;
+    font-size: 12px;
+    line-height: 14px;
+    text-align: right;
+    text-wrap: balance;
+    color: #76551c;
+  }
+}
+/* Held sideways with a keyboard, one row leaves space for the messages. */
+@container (max-height: 260px) and (min-width: 500px) {
+  [data-screen="phone"] .composer-policy {
+    padding-block: 0;
+  }
+  [data-screen="phone"] .composer-box {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    row-gap: 0;
+    > .composer-mode {
+      grid-area: 3 / 1;
+    }
+    .composer-actions {
+      grid-column: 2;
+    }
+    > .quick-reply-editor {
+      grid-column: 3;
+    }
+    .composer-footer > button {
+      grid-column: 4;
+    }
+    .composer-team-only {
+      max-width: 100px;
+    }
   }
 }
 @media (max-width: 720px) {
-  .workspace-shell,
-  .workspace-shell.sidebar-expanded {
-    grid-template-columns: 64px minmax(0, 1fr);
-    grid-template-rows: 56px minmax(0, 1fr);
-  }
-  .workspace-content.inbox-page {
-    height: calc(100dvh - 56px);
-  }
-  .sidebar {
-    top: 56px;
-    height: calc(100dvh - 56px);
-  }
-  .sidebar-collapsed .sidebar {
-    padding: 16px 8px;
-  }
-  .sidebar-expanded .sidebar {
-    position: fixed;
-    left: 0;
-    width: 248px;
-    max-width: calc(100vw - 32px);
-    z-index: 40;
-    box-shadow: 8px 0 24px #17171720;
-  }
-  .sidebar-expanded .sidebar-backdrop {
-    display: block;
-    position: fixed;
-    inset: 0;
-    top: 56px;
-    z-index: 30;
-    background: #1a302740;
-  }
-  .sidebar-expanded main {
-    grid-column: 2;
-  }
-  .inbox-grid {
-    display: flex;
-    min-height: 0;
-  }
-  .app-topbar {
-    height: 56px;
-    padding: 0 10px;
-    gap: 4px;
-  }
-  .app-topbar > div {
-    gap: 4px;
-  }
-  .topbar-account [data-slot="button"] {
-    width: 30px;
-    height: 30px;
-  }
-  .account-menu-trigger {
-    margin-left: 2px;
-  }
-  .app-topbar .live-status {
-    display: none;
+  :root {
+    --page-gutter: 16px;
   }
   .workspace-select {
     min-width: 0;
     max-width: 128px;
     font-size: 12px;
-  }
-  .account-avatar {
-    width: 28px;
-    height: 28px;
-  }
-  :root {
-    --page-gutter: 16px;
   }
   .page-title {
     font-size: 1.75rem;
@@ -1476,38 +1720,6 @@
     margin-bottom: 16px;
     gap: 8px;
     flex-wrap: wrap;
-  }
-  .inbox-page .page-heading p {
-    display: none;
-  }
-  .thread-header {
-    padding: 8px;
-    gap: 6px;
-  }
-  .thread-header h2 {
-    font-size: 14px;
-  }
-  .message-composer {
-    padding: 12px;
-  }
-  .bubble {
-    max-width: 92%;
-  }
-  .inbox-grid > .thread-list {
-    width: 100%;
-  }
-  .inbox-grid.selected > .thread-list {
-    display: none;
-  }
-  .inbox-grid > .thread-detail {
-    display: none;
-  }
-  .inbox-grid.selected > .thread-detail {
-    display: flex;
-    width: 100%;
-  }
-  .desktop-label {
-    display: none;
   }
   .upcoming-section {
     padding: 44px 16px;
@@ -1542,9 +1754,139 @@
 .inbox-dialog {
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - 24px);
+  max-height: calc(var(--viewport-height, 100dvh) - 24px);
   overflow: hidden;
   background: white;
+}
+/* A side panel or full sheet fills the height of the screen. */
+.inbox-dialog:is([data-side="right"], [data-side="full"]) {
+  max-height: none;
+  .contact-overview {
+    padding: 0;
+  }
+}
+/* Dialogs over an open chat keep clear of its on-screen keyboard as well. */
+[data-slot="dialog-content"] {
+  &[data-side="center"] {
+    top: calc(var(--viewport-top, 0px) + var(--viewport-height, 100%) / 2);
+  }
+  &:not([data-side="center"]) {
+    bottom: calc(
+      100% - var(--viewport-top, 0px) - var(--viewport-height, 100%)
+    );
+  }
+  &:is([data-side="right"], [data-side="full"]) {
+    top: var(--viewport-top, 0px);
+  }
+}
+/* Touch sizes, wherever useTouchSizes() sets data-touch on the shell. */
+:root:has(.inbox-active[data-touch]) {
+  :is(.inbox-grid, .inbox-dialog, .quick-response-dialog, .thread-dropdown) {
+    :is(button, .composer-attach, .quick-response-upload):not(
+      .EmojiPickerReact *
+    ) {
+      min-width: 44px;
+      min-height: 44px;
+    }
+    /* Tabs share the row, but none may be narrower than its label. */
+    [role="tab"]:not(.EmojiPickerReact *) {
+      min-width: auto;
+    }
+    :is([data-slot="input"], [data-slot="textarea"]) {
+      min-height: 44px;
+      font-size: 16px;
+    }
+    label:has(> input[type="checkbox"]) {
+      min-height: 44px;
+      align-items: center;
+    }
+  }
+  :is(
+    [data-slot="select-content"] [role="option"],
+    .quick-reply-suggestions [role="option"],
+    .thread-menu-item
+  ) {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .EmojiPickerReact {
+    --epr-emoji-padding: 7px;
+    --epr-header-padding: 8px var(--epr-horizontal-padding);
+    /* Transparent borders widen the touch area around the library's drawing. */
+    .epr-cat-btn {
+      height: 44px;
+      border-block: 7px solid transparent;
+      background-clip: padding-box;
+    }
+    .epr-skin-tone-host {
+      height: 44px;
+    }
+    .epr-skin-tones {
+      flex-basis: auto !important;
+      width: auto !important;
+      height: 44px;
+      padding: 0;
+    }
+    .epr-skin-tone-select {
+      display: flex;
+      width: auto;
+      height: 44px;
+    }
+    .epr-tone {
+      position: static;
+      width: 44px;
+      height: 44px;
+      transform: none !important;
+      border: 12px solid transparent;
+      border-radius: 16px;
+      background-clip: padding-box;
+    }
+    /* Closed, only the chosen tone shows. Open, all six cover the search box. */
+    .epr-skin-tones:has([tabindex="-1"]) [tabindex="-1"] {
+      display: none;
+    }
+    .epr-skin-tones:not(:has([tabindex="-1"])) {
+      position: absolute !important;
+      right: 0;
+      background: white;
+      [aria-pressed="true"] {
+        border-width: 8px;
+      }
+    }
+  }
+  .thread-list
+    :is(
+      .customer-avatar,
+      .tab-count,
+      .conversation-agent,
+      .conversation-row-footer,
+      .conversation-status,
+      .conversation-time,
+      .conversation-unread
+    ),
+  .composer-hint {
+    font-size: 12px;
+  }
+  .contact-overview button {
+    font-size: 13px;
+    &.rounded-full {
+      padding-inline: 14px;
+    }
+  }
+  .composer-attachment {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 0;
+  }
+}
+.assign-sheet [data-slot="select-trigger"] {
+  width: 100%;
+  font-size: 14px;
+}
+.assign-sheet label > [data-slot="select-trigger"] {
+  margin-top: 8px;
 }
 .inbox-dialog > [data-slot="dialog-header"] {
   flex-shrink: 0;
@@ -1574,6 +1916,16 @@
   height: 36px;
   top: 15px;
   right: 15px;
+}
+[data-slot="dialog-content"]:not([data-side="center"])
+  > [data-slot="dialog-close"] {
+  width: 44px;
+  height: 44px;
+  top: 4px;
+  right: calc(4px + env(safe-area-inset-right));
+}
+:is([data-side="right"], [data-side="full"]) > [data-slot="dialog-close"] {
+  margin-top: env(safe-area-inset-top);
 }
 .quick-response-resume {
   display: flex;
@@ -1664,63 +2016,7 @@
   background: inherit;
   padding-top: 4px;
 }
-.mobile-inbox-menu {
-  display: none;
-}
 @media (max-width: 720px) {
-  .workspace-shell.inbox-active,
-  .workspace-shell.inbox-active.sidebar-expanded,
-  .workspace-shell.setup-active {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .workspace-shell:is(.inbox-active, .setup-active) > main {
-    grid-column: 1;
-  }
-  .workspace-shell:is(.inbox-active, .setup-active).sidebar-collapsed
-    > .sidebar {
-    display: none;
-  }
-  .mobile-inbox-menu {
-    display: inline-flex;
-  }
-  .workspace-shell:is(.inbox-active, .setup-active) .app-topbar .brand {
-    gap: 6px;
-  }
-  .workspace-shell:is(.inbox-active, .setup-active) .app-topbar .brand-mark {
-    display: none;
-  }
-  .message-composer {
-    padding: 8px;
-  }
-  .composer-footer {
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .composer-actions {
-    gap: 8px;
-    flex: 1 1 auto;
-    flex-wrap: wrap;
-  }
-  .composer-actions button,
-  .composer-attach,
-  .composer-actions .composer-template-trigger {
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
-    padding: 8px;
-    margin-right: 0;
-    border-radius: 5px;
-  }
-  .composer-footer > button {
-    min-height: 44px;
-    padding-inline: 8px;
-    gap: 8px;
-  }
-  .inbox-active .topbar-account [data-slot="button"],
-  .inbox-active .mobile-inbox-menu {
-    width: 44px;
-    height: 44px;
-  }
   .quick-response-card-actions button,
   .quick-response-insert,
   .inbox-dialog [data-slot="dialog-close"],
@@ -1754,9 +2050,11 @@
     > [data-slot="dialog-header"] {
     padding-inline-end: 56px;
   }
-  .thread-header .thread-square-action,
-  .thread-header .thread-resolve,
-  .thread-header .thread-back {
+}
+:is([data-screen="phone"], [data-screen="tablet"]) .thread-header {
+  .thread-square-action,
+  .thread-resolve,
+  .thread-back {
     min-width: 44px;
     height: 44px;
   }
@@ -1787,29 +2085,6 @@
   [data-slot="select-content"] {
     animation: none;
     transition: none;
-  }
-}
-
-@media (max-width: 390px) {
-  .composer-footer {
-    flex-wrap: wrap;
-  }
-  .composer-footer > button[type="submit"] {
-    margin-inline-start: auto;
-    width: auto;
-  }
-}
-
-/* Narrowest phones: keep one toolbar row; Send keeps its accessible name. */
-@media (max-width: 360px) {
-  .composer-footer {
-    flex-wrap: nowrap;
-  }
-  .composer-actions {
-    gap: 8px;
-  }
-  .composer-footer .composer-send-label {
-    display: none;
   }
 }
 

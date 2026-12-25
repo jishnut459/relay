@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import { screenFor, screenQueries, type Screen } from "@/lib/screen";
 
 const touchKeyboard = "(hover: none) and (pointer: coarse)";
+const touchScreen = "(pointer: coarse)";
 
 function watch(query: string, onChange: () => void) {
   const media = window.matchMedia(query);
@@ -17,7 +18,10 @@ function subscribeScreen(onChange: () => void) {
 
 // Media queries, unlike window.innerWidth, ignore pinch zoom and match the CSS.
 const currentScreen = () =>
-  screenFor((query) => window.matchMedia(query).matches);
+  screenFor(
+    (query) => window.matchMedia(query).matches,
+    Math.min(window.screen.width, window.screen.height),
+  );
 
 /** Which layout the window gets. Server rendering assumes a desktop. */
 export function useScreen(): Screen {
@@ -26,6 +30,21 @@ export function useScreen(): Screen {
     currentScreen,
     () => "desktop",
   );
+}
+
+const subscribeTouchScreen = (onChange: () => void) =>
+  watch(touchScreen, onChange);
+const hasTouchScreen = () => window.matchMedia(touchScreen).matches;
+
+/** True where controls get touch sizes. A mouse on a wider screen does not. */
+export function useTouchSizes() {
+  const screen = useScreen();
+  const touch = useSyncExternalStore(
+    subscribeTouchScreen,
+    hasTouchScreen,
+    () => false,
+  );
+  return touch || screen === "phone" || screen === "tablet";
 }
 
 const subscribeTouchKeyboard = (onChange: () => void) =>

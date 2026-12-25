@@ -1,6 +1,9 @@
 name: Deploy staging
 
 on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:
     inputs:
       action:
@@ -21,9 +24,10 @@ concurrency:
   group: staging-deploy
   cancel-in-progress: false
 
+# Push events have no inputs, so they deploy over GitHub Actions SSH.
 jobs:
   verify:
-    if: github.ref == 'refs/heads/main' && inputs.action == 'Deploy'
+    if: github.ref == 'refs/heads/main' && inputs.action != 'Roll back'
     uses: ./.github/workflows/verify.yml
     with:
       staging_release: true
@@ -77,13 +81,13 @@ jobs:
     needs: publish
     if: >-
       always() && !cancelled() && github.ref == 'refs/heads/main' &&
-      inputs.delivery == 'GitHub Actions SSH' &&
+      inputs.delivery != 'Manual SSH' &&
       (inputs.action == 'Roll back' || needs.publish.result == 'success')
     runs-on: ubuntu-latest
     environment: staging
     steps:
       - uses: actions/download-artifact@v4
-        if: inputs.action == 'Deploy'
+        if: inputs.action != 'Roll back'
         with:
           name: staging-${{ github.sha }}
       - name: Run restricted staging command
@@ -91,7 +95,7 @@ jobs:
           STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
           STAGING_KNOWN_HOSTS: ${{ vars.STAGING_KNOWN_HOSTS }}
           STAGING_SSH_TARGET: ${{ vars.STAGING_SSH_TARGET }}
-          STAGING_ACTION: ${{ inputs.action }}
+          STAGING_ACTION: ${{ inputs.action || 'Deploy' }}
         run: |
           set -euo pipefail
           : "${STAGING_SSH_KEY:?}" "${STAGING_KNOWN_HOSTS:?}" "${STAGING_SSH_TARGET:?}"

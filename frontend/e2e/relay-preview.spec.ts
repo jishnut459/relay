@@ -1,5 +1,6 @@
 ﻿import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
+import { openChooser } from "./chat-controls";
 
 test.skip(
   !process.env.E2E_RELAY_PREVIEW,
@@ -25,17 +26,23 @@ for (const width of [320, 390, 768, 1440]) {
     if (width === 390) {
       await expect(maya).toBeVisible();
       await capture(page, "relay-revamp-mobile-queue");
-      await page
-        .getByRole("banner")
-        .getByRole("button", { name: "Expand navigation" })
-        .click();
+      // Only the inbox works in the preview, but More opens as in the app.
+      await page.getByRole("button", { name: "More", exact: true }).click();
+      const sheet = page.getByRole("dialog", { name: "More" });
       await expect(
-        page.getByRole("button", { name: "Collapse navigation" }),
-      ).toBeVisible();
-      await capture(page, "relay-revamp-mobile-drawer");
-      await page.getByRole("button", { name: "Collapse navigation" }).click();
+        sheet.getByRole("button", { name: /^Reports/ }),
+      ).toBeDisabled();
+      await capture(page, "relay-revamp-mobile-more");
+      await page.goBack();
+      await expect(sheet).toHaveCount(0);
     }
-    if (width <= 1000) await maya.click();
+    if (width <= 720) {
+      await maya.click();
+      await expect(page.getByRole("banner")).toBeHidden();
+      await expect(
+        page.getByRole("navigation", { name: "Main navigation" }),
+      ).toBeHidden();
+    }
     if (width === 390) {
       const details = page.getByRole("button", {
         name: "Contact details",
@@ -60,6 +67,7 @@ for (const width of [320, 390, 768, 1440]) {
       "Team reply",
     );
     await expect(note).toContainText("Only your team can see this");
+    await expect(note).toHaveCSS("max-width", "none");
     // Compact thread: no two neighbouring rows sit more than 10px apart.
     const gaps = await history
       .locator(".message-row, .timeline-activity")
@@ -103,7 +111,9 @@ for (const width of [320, 390, 768, 1440]) {
     const composer = page.getByRole("group", { name: "Message type" });
     await capture(page, "relay-revamp-" + width + "-thread");
     await reply.fill("Reply draft");
-    await page.getByLabel("Attach file").setInputFiles({
+    await (
+      await openChooser(page)
+    ).setFiles({
       name: "reply.pdf",
       mimeType: "application/pdf",
       buffer: Buffer.from("preview attachment"),
@@ -129,7 +139,7 @@ for (const width of [320, 390, 768, 1440]) {
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
     // The open chat keeps its preview. Once left, the row shows the unsent reply.
-    if (width <= 1000) {
+    if (width <= 720) {
       await page.getByRole("button", { name: "Back to conversations" }).click();
       await expect(maya).toContainText("Draft: Reply draft");
     } else await expect(maya).toContainText("That would be great, thank you!");

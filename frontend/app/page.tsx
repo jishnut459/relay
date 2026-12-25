@@ -1,5 +1,12 @@
 "use client";
-import { useCallback, useEffect, useState, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useRef,
+} from "react";
+import { flushSync } from "react-dom";
 import {
   Workflow,
   Plus,
@@ -44,6 +51,8 @@ import {
   type InvitationPreview,
   type InboxCounts,
 } from "@/lib/api";
+import { endSession, sessionSignal } from "@/lib/session";
+import { stopBackLayers } from "@/components/use-back-layer";
 import { UserManagement } from "@/components/user-management";
 import { BusinessProfile } from "@/components/business-profile";
 import { SettingsRow } from "@/components/settings-row";
@@ -56,9 +65,11 @@ import {
 } from "@/components/onboarding";
 import { Inbox } from "@/components/inbox";
 import { useDrafts } from "@/components/use-drafts";
+import { useScreen, useTouchSizes } from "@/components/use-screen";
 import { AgentPerformance } from "@/components/agent-performance";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { WorkspaceSidebar } from "@/components/workspace-sidebar";
+import { MobileNavigation } from "@/components/mobile-navigation";
 import { MetaPreparation } from "@/components/meta-preparation";
 import { EmbeddedSignup } from "@/components/embedded-signup";
 import { InboxDialogContent } from "@/components/inbox-dialog";
@@ -79,16 +90,65 @@ function forgetInvite(token: string) {
   window.addEventListener("popstate", clean);
 }
 
+/**
+ * Tabs share the session cookie. After another tab signs in or out, this one
+ * drops everything it holds for the old account at once and reloads.
+ */
 export default function Home() {
+  const [reloading, setReloading] = useState(false);
+  useEffect(() => {
+    const reload = () => location.reload();
+    const channel = new BroadcastChannel("relay-session");
+    channel.onmessage = () => {
+      // One reload is enough, however many messages follow.
+      channel.onmessage = null;
+      endSession();
+      stopBackLayers();
+      flushSync(() => setReloading(true));
+      // The browser sometimes drops a reload that starts while a history step
+      // is finishing, so each one gets a single later try.
+      const reloadWithRetry = () => {
+        reload();
+        setTimeout(reload, 2000);
+      };
+      // The person's own Back cancels a reload, so start it again.
+      window.addEventListener("popstate", reloadWithRetry);
+      // Back or Forward can also bring this page back as it was.
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) reloadWithRetry();
+      });
+      reloadWithRetry();
+    };
+    const notifyPeers = () => channel.postMessage("changed");
+    window.addEventListener("relay-session-change", notifyPeers);
+    return () => {
+      window.removeEventListener("relay-session-change", notifyPeers);
+      channel.close();
+    };
+  }, []);
+  if (!reloading) return <Relay />;
+  return (
+    <main className="grid min-h-screen place-content-center justify-items-center gap-4 text-sm text-muted-foreground">
+      <p role="status">Reloading…</p>
+      <Button variant="outline" onClick={() => location.reload()}>
+        Reload
+      </Button>
+    </main>
+  );
+}
+
+function Relay() {
   const [user, setUser] = useState<User | null>(null),
     [loading, setLoading] = useState(true),
     [workspaces, setWorkspaces] = useState<Workspace[]>([]),
     [wid, setWid] = useState(""),
     [view, setView] = useState("inbox"),
     [onboardingConversation, setOnboardingConversation] = useState(""),
-    [sidebarExpanded, setSidebarExpanded] = useState(false),
+    // The chat that setup opens, until the person goes to another page.
+    [openingConversation, setOpeningConversation] = useState(""),
+    [chatOpen, setChatOpen] = useState(false),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false),
+    [running, setRunning] = useState(0),
     [revision, setRevision] = useState(0),
     [live, setLive] = useState(false),
     [connection, setConnection] = useState<Connection | null>(null),
@@ -123,15 +183,19 @@ export default function Home() {
   const base = `/workspaces/${wid}`;
   // Held here so drafts survive visits to other pages.
   const draftStore = useDrafts(base);
+  const screen = useScreen();
+  const touch = useTouchSizes();
+  // Actions can overlap, and the first to end must not free the others.
+  const busy = running > 0;
   const run: Run = async (fn) => {
     setError("");
-    setBusy(true);
+    setRunning((n) => n + 1);
     try {
       await fn();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Operation failed");
     } finally {
-      setBusy(false);
+      setRunning((n) => n - 1);
     }
   };
   const loadWorkspaces = useCallback(async () => {
@@ -144,22 +208,6 @@ export default function Home() {
           ws[0]?.id ||
           "",
     );
-  }, []);
-  useEffect(() => {
-    // Tabs share the session cookie. Reload peers after login/logout so an old
-    // owner screen cannot keep offering actions under a new agent session.
-    const channel = new BroadcastChannel("relay-session");
-    channel.onmessage = () => {
-      // A Back step landing now would cancel the reload, so start it again.
-      window.addEventListener("popstate", () => location.reload());
-      location.reload();
-    };
-    const notifyPeers = () => channel.postMessage("changed");
-    window.addEventListener("relay-session-change", notifyPeers);
-    return () => {
-      window.removeEventListener("relay-session-change", notifyPeers);
-      channel.close();
-    };
   }, []);
   useEffect(() => {
     setInvite(new URLSearchParams(location.search).get("invite") || "");
@@ -194,6 +242,7 @@ export default function Home() {
     setMembers([]);
     setBadge(0);
     setOnboardingConversation("");
+    setOpeningConversation("");
     if (wid) {
       localStorage.setItem("workspace", wid);
       refresh().catch((e) => setError(e.message));
@@ -224,12 +273,14 @@ export default function Home() {
   };
   const [settingsSection, setSettingsSection] =
     useState<SettingsSection>("business");
+  useLayoutEffect(() => {
+    // Braces matter: newer browsers return a promise here, not a clean-up.
+    window.scrollTo(0, 0);
+  }, [view]);
   const navigate = (nextView: string) => {
     if (nextView === "settings") setSettingsSection("business");
+    setOpeningConversation("");
     setView(nextView);
-    if (window.matchMedia("(max-width: 720px)").matches) {
-      setSidebarExpanded(false);
-    }
   };
   if (loading)
     return (
@@ -245,20 +296,23 @@ export default function Home() {
         invitationError={invitationError}
       />
     );
+  const navigation = {
+    view,
+    navigate,
+    canManageWorkspace: !!workspace && workspace.role !== "agent",
+    unread: badge,
+  };
   return (
     <div
-      className={`workspace-shell ${view === "inbox" && workspace ? "inbox-active" : ""} ${view === "setup" ? "setup-active" : ""} ${sidebarExpanded ? "sidebar-expanded" : "sidebar-collapsed"}`}
+      data-screen={screen}
+      data-touch={touch || undefined}
+      className={`workspace-shell ${view === "inbox" && workspace ? "inbox-active" : ""} ${chatOpen ? "chat-open" : ""}`}
     >
       <WorkspaceHeader
         user={user}
         role={workspace?.role}
         live={live}
         busy={busy}
-        onExpandNavigation={
-          (view === "inbox" || view === "setup") && !sidebarExpanded
-            ? () => setSidebarExpanded(true)
-            : undefined
-        }
         member={members.find((m) => m.id === user.id)}
         timezone={workspace?.profile.timezone}
         onAccountOpen={() => void refresh().catch((e) => setError(e.message))}
@@ -275,18 +329,10 @@ export default function Home() {
             setUser(null);
             setWorkspaces([]);
             setWid("");
-            setSidebarExpanded(false);
           })
         }
       />
-      <WorkspaceSidebar
-        view={view}
-        sidebarExpanded={sidebarExpanded}
-        setSidebarExpanded={setSidebarExpanded}
-        navigate={navigate}
-        canManageWorkspace={!!workspace && workspace.role !== "agent"}
-        unread={badge}
-      />
+      {screen !== "phone" && <WorkspaceSidebar {...navigation} />}
       <main className="min-w-0">
         <div
           className={`workspace-content ${view === "inbox" && workspace ? "inbox-page" : ""}`}
@@ -473,6 +519,7 @@ export default function Home() {
               onConversation={(id) => {
                 setOnboardingConversation(id);
                 navigate("inbox");
+                setOpeningConversation(id);
               }}
             />
           ) : view === "reports" && workspace.role !== "agent" ? (
@@ -559,7 +606,8 @@ export default function Home() {
             <>
               <Inbox
                 key={`${wid}:${onboardingConversation}`}
-                initialConversation={onboardingConversation}
+                initialConversation={openingConversation}
+                firstConversation={onboardingConversation}
                 firstConversationBanner={
                   onboardingConversation && workspace.role !== "agent" ? (
                     <OnboardingThread
@@ -588,11 +636,13 @@ export default function Home() {
                 connected={connection?.status === "connected"}
                 run={run}
                 busy={busy}
+                onChatOpenChange={setChatOpen}
               />
             </>
           )}
         </div>
       </main>
+      {screen === "phone" && <MobileNavigation {...navigation} />}
     </div>
   );
 }
@@ -749,6 +799,7 @@ function FakeMessage({
                     method: "POST",
                     headers: { "Content-Type": file.type, "X-CSRF": "1" },
                     body: file,
+                    signal: sessionSignal,
                   });
                   if (!uploaded.ok)
                     throw new Error((await uploaded.json()).detail);

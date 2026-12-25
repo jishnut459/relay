@@ -321,19 +321,28 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
     const inbox = await page
       .getByRole("region", { name: "Shared inbox" })
       .boundingBox();
-    expect(inbox!.y).toBe(width <= 720 ? 56 : 64);
+    // An open chat hides the top bar on phones.
+    expect(inbox!.y).toBe(width <= 720 ? 0 : 64);
     expect(Math.round(inbox!.y + inbox!.height)).toBe(900);
     const composer = await page.locator(".message-composer").boundingBox();
     expect(composer!.y + composer!.height).toBeLessThanOrEqual(900);
     expect(composer!.height).toBeGreaterThan(90);
     expect(composer!.height).toBeLessThanOrEqual(200);
     if (width <= 720) {
-      await expect(page.locator(".composer-actions")).toHaveCSS("gap", "8px");
-      const assignment = await page
-        .getByRole("button", { name: "Manage assignment", exact: true })
+      // Phones keep the other tools in the sheet that this opens.
+      await expect(page.locator(".composer-actions button")).toHaveCount(1);
+      await expect(
+        page.getByRole("button", { name: "Add to message", exact: true }),
+      ).toBeVisible();
+      // Phones keep assignment in the More sheet.
+      await expect(
+        page.getByRole("button", { name: "Manage assignment", exact: true }),
+      ).toHaveCount(0);
+      const more = await page
+        .getByRole("button", { name: "More conversation actions", exact: true })
         .boundingBox();
-      expect(assignment!.width).toBeGreaterThanOrEqual(44);
-      expect(assignment!.height).toBeGreaterThanOrEqual(44);
+      expect(more!.width).toBeGreaterThanOrEqual(44);
+      expect(more!.height).toBeGreaterThanOrEqual(44);
     }
     expect(
       await page.evaluate(

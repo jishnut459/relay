@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Copy, Pencil, Trash2, Send, FileText, Upload, X } from "lucide-react";
 import { api } from "@/lib/api";
+import { sessionSignal } from "@/lib/session";
 import { matchingReplies, type QuickReply } from "@/lib/quick-replies";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -368,6 +369,7 @@ export function QuickReplyBody({
                         method: "POST",
                         headers: { "X-CSRF": "1" },
                         body: file,
+                        signal: sessionSignal,
                       });
                       const data = await response.json();
                       if (!response.ok)

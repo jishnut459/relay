@@ -289,3 +289,37 @@ test("layers added together stack by the order they opened in", () => {
   assert.deepEqual(page.closed, ["confirm", "dialog", "chat"]);
   assert.equal(page.depth(), 0);
 });
+
+test("a stopped stack leaves history alone", () => {
+  const page = tab();
+  const closeChat = page.open("chat");
+  page.settle();
+  page.open("sheet"); // Its entry is still to come.
+  page.stack.stop();
+  closeChat();
+  page.settle();
+  page.open("next");
+  page.settle();
+  page.wait();
+  page.settle();
+  assert.equal(page.depth(), 1);
+  assert.equal(page.entries.length, 2);
+
+  page.travel(-1);
+  page.settle();
+  assert.deepEqual(page.closed, []);
+  assert.equal(page.entries.length, 2);
+});
+
+test("a step that was under way when the stack stopped is not repeated", () => {
+  const page = tab();
+  const close = page.open("chat");
+  page.settle();
+  close();
+  page.runTimers();
+  page.stack.stop();
+  page.dropTravels();
+  page.wait();
+  page.settle();
+  assert.equal(page.depth(), 1);
+});

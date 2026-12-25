@@ -11,13 +11,13 @@ Relay is comfortable only at laptop width and above. Teams should be able to ans
 - On a phone, messages get most of the screen, including with the keyboard open.
 - On a tablet, switching chats takes one tap.
 - Leaving a chat never loses unsent text or an attachment.
-- Touch controls are at least 44 px. Text fields use 16 px text and list text is at least 12 px.
+- Touch controls are at least 44 px, except the emoji picker's category buttons, which are 44 px high but about 30 px wide. Text fields use 16 px text and list text is at least 12 px.
 
 ## Not in scope
 
 - Redesigning the content of Contacts, Automations, Reports, Settings, onboarding or sign-in. Phones do get the new bottom bar on the main pages.
 - A native app, offline use, push notifications, swipe gestures, backend changes or new dependencies.
-- Visual changes at 1280 px and above.
+- Visual changes at 1280 px and above, apart from the ones listed under "Desktop changes".
 
 ## Layouts
 
@@ -28,7 +28,17 @@ Relay is comfortable only at laptop width and above. Teams should be able to ans
 | Small laptop: 1001–1279 px | Labelled rail, as today | 280 px list beside chat, as today | 340 px panel sliding in from the right |
 | Desktop: 1280 px and up | As today | As today | Column, as today |
 
-The height rule keeps a phone held sideways on the phone layout. It applies only to touch screens, so a short desktop window is unaffected. The width cap stops a sideways tablet from switching layout when its keyboard opens. The icon rail applies to every page at tablet width, so navigation does not change size between pages.
+The height rule keeps a phone held sideways on the phone layout. It applies only to touch screens, so a short desktop window is unaffected. The width cap stops a sideways tablet from switching layout when its keyboard opens. The device's shorter side must also be at most 500 px, so a small tablet's keyboard does not switch it either. The icon rail applies to every page at tablet width, so navigation does not change size between pages.
+
+## Desktop changes
+
+Everything else at 1280 px and above looks as it did.
+
+- The list marks a chat with an unsent reply as "Draft".
+- When the open chat becomes unavailable, the list says "This chat is no longer available to you."
+- Changing page scrolls to the top.
+- The assignment menus no longer dim while a change is saved, which kept dropping the keyboard focus. If opened meanwhile, they dim their options and show "Saving…".
+- In forced colours, the open chat, the current page and Send are outlined.
 
 ## Phone navigation
 
@@ -42,6 +52,7 @@ The height rule keeps a phone held sideways on the phone layout. It applies only
 - **Header, one row:** Back, customer name with reply time left, Resolve or Reopen, More.
 - Tapping the name opens contact details. More holds assignment, contact details and conversation history.
 - **Composer:** Reply and Private note stay visible above one row with "+", the text box and Send. The text box grows with the text, then scrolls.
+- Held sideways with the keyboard open, Reply, Private note, "+", the text box and Send share one row. Two rows would leave about 24 px for messages.
 - "+" opens attachment, templates, quick replies and emoji. Typing `/` still suggests quick replies.
 - The expired reply window, disconnected and uncertain-delivery messages stay visible above the text box.
 - The chat resizes for the keyboard and respects the notch and home indicator.
@@ -87,6 +98,6 @@ There are no data or environment changes. Each pull request can be reverted, new
 
 - No sideways scrolling at 320, 390, 768, 820, 1024, 1180, 1280 and 1440 px, or at 844 × 390.
 - Automated tests cover each behaviour change, the failure cases, and owner and agent navigation.
-- Screenshots at 1280 and 1440 px match those taken before the work, apart from "Draft" labels.
+- Screenshots at 1280 and 1440 px match those taken before the work, apart from the changes listed under "Desktop changes".
 - Keyboard-only use, 200% zoom and long names are checked.
 - Sending a reply and a private note is checked on a real iPhone and Android phone on staging, with the keyboard open. The issue stays open until this is done.

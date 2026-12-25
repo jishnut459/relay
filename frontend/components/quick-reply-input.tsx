@@ -1,5 +1,6 @@
 "use client";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -21,7 +22,7 @@ import {
   type QuickReply,
 } from "@/lib/quick-replies";
 import { isSendKey } from "@/lib/composer";
-import { useTouchKeyboard } from "@/components/use-screen";
+import { useScreen, useTouchKeyboard } from "@/components/use-screen";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,11 +33,85 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 
+/** Fits a text box to its text in browsers without `field-sizing: content`. */
+function useFitText(
+  input: RefObject<HTMLTextAreaElement | null>,
+  text: string,
+  enabled: boolean,
+) {
+  const fit = useCallback(() => {
+    const box = input.current;
+    const area = box?.parentElement;
+    if (!box || !area || CSS.supports("field-sizing", "content")) return;
+    // Held while measuring, or the messages above would lose their place.
+    area.style.height = `${area.offsetHeight}px`;
+    box.style.height = "0";
+    const borders = box.offsetHeight - box.clientHeight;
+    box.style.height = `${Math.min(box.scrollHeight + borders, 160)}px`;
+    area.style.height = "";
+  }, [input]);
+  useLayoutEffect(() => {
+    if (enabled) fit();
+  }, [enabled, fit, text]);
+  useLayoutEffect(() => {
+    const box = input.current;
+    if (!enabled || !box) return;
+    let width = box.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (box.clientWidth === width) return;
+      width = box.clientWidth;
+      fit();
+    });
+    observer.observe(box);
+    return () => {
+      observer.disconnect();
+      box.style.height = "";
+    };
+  }, [enabled, fit, input]);
+}
+
+/**
+ * Pasting over a long text empties the box for a moment. Keeping its height until
+ * the next frame stops the messages above from scrolling away from the latest.
+ */
+function useSteadyHeight(input: RefObject<HTMLTextAreaElement | null>) {
+  useLayoutEffect(() => {
+    const box = input.current;
+    const area = box?.parentElement;
+    if (!box || !area) return;
+    const hold = () => {
+      area.style.minHeight = `${area.offsetHeight}px`;
+      requestAnimationFrame(() => (area.style.minHeight = ""));
+    };
+    box.addEventListener("beforeinput", hold);
+    return () => box.removeEventListener("beforeinput", hold);
+  }, [input]);
+}
+
+/** Reports where text is about to be entered, before the value changes. */
+function useEditStart(
+  input: RefObject<HTMLTextAreaElement | null>,
+  onEditAt: (start: number) => void,
+) {
+  const latest = useRef(onEditAt);
+  useLayoutEffect(() => {
+    latest.current = onEditAt;
+  });
+  useLayoutEffect(() => {
+    const box = input.current;
+    if (!box) return;
+    const report = () => latest.current(box.selectionStart);
+    box.addEventListener("beforeinput", report);
+    return () => box.removeEventListener("beforeinput", report);
+  }, [input]);
+}
+
 export function QuickReplyInput({
   base,
   request = api,
   value,
   onChange,
+  onEditAt,
   onInsert,
   inputRef,
   note,
@@ -50,6 +125,7 @@ export function QuickReplyInput({
   request?: typeof api;
   value: string;
   onChange: (value: string) => void;
+  onEditAt: (start: number) => void;
   onInsert: (text: string, media: string) => void;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   note: boolean;
@@ -60,6 +136,10 @@ export function QuickReplyInput({
   variables: Record<string, string>;
 }) {
   const touch = useTouchKeyboard();
+  const screen = useScreen();
+  useFitText(inputRef, value, screen !== "desktop");
+  useSteadyHeight(inputRef);
+  useEditStart(inputRef, onEditAt);
   const library = useQuickReplyLibrary({
     base,
     request,
@@ -110,11 +190,12 @@ export function QuickReplyInput({
       );
       return;
     }
-    const result = insertQuickReply(
-      value,
-      rendered.text,
-      fromSlash ? range : null,
-    );
+    // Read again, as text sent meanwhile may have gone from before the slash.
+    const slash = fromSlash
+      ? slashQuery(value, inputRef.current!.selectionStart)
+      : null;
+    if (fromSlash && !slash) return setRange(null);
+    const result = insertQuickReply(value, rendered.text, slash);
     if (new TextEncoder().encode(result.text).length > 4096) {
       setError(
         "This response would exceed the 4096-byte message limit. Shorten the draft first.",
@@ -213,9 +294,14 @@ export function QuickReplyInput({
               : undefined
           }
           placeholder={
-            note
-              ? "Note for your team. The customer will not see it."
-              : "Type a message, or / for quick replies"
+            // One line on the narrowest phone.
+            screen === "phone"
+              ? note
+                ? "Note for your team"
+                : "Write a reply"
+              : note
+                ? "Note for your team. The customer will not see it."
+                : "Type a message, or / for quick replies"
           }
           value={value}
           maxLength={4096}

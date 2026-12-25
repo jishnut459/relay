@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { LogOut, MessageCircle, PanelLeftOpen } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { LogOut, MessageCircle } from "lucide-react";
 import { DropdownMenu } from "@/components/ui/overlays";
 import {
   AvailabilityItems,
@@ -17,7 +16,6 @@ export function WorkspaceHeader({
   live,
   busy,
   onSignOut,
-  onExpandNavigation,
   member,
   timezone,
   onAvailability,
@@ -28,7 +26,6 @@ export function WorkspaceHeader({
   live: boolean;
   busy: boolean;
   onSignOut: () => void;
-  onExpandNavigation?: () => void;
   member?: Member;
   timezone?: string;
   onAvailability: (change: AvailabilityChange) => void;
@@ -38,18 +35,6 @@ export function WorkspaceHeader({
   return (
     <header className="app-topbar">
       <div className="brand flex items-center gap-2.5">
-        {onExpandNavigation && (
-          <Button
-            className="mobile-inbox-menu"
-            variant="ghost"
-            size="icon"
-            aria-label="Expand navigation"
-            aria-expanded={false}
-            onClick={onExpandNavigation}
-          >
-            <PanelLeftOpen size={20} />
-          </Button>
-        )}
         <span className="brand-mark">
           <MessageCircle size={21} strokeWidth={2.5} />
         </span>

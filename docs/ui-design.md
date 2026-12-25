@@ -117,12 +117,43 @@ Layouts own gaps between components. Components own their internal padding.
 | Between neighboring controls | 8 px minimum. Use 12–16 px between distinct groups. |
 | Between an icon and its label | 8 px |
 
-- **Workspace.** Keep the existing top bar, collapsible sidebar, inbox views,
-  queue, thread, composer and customer panel. The current wide inbox adds its
-  views rail and customer panel from 1280 px. At smaller widths, open customer
-  details from the thread. At 1000 px and below, show either the queue or the
-  selected thread with a clear back action. On phones, use the original
-  navigation drawer.
+- **Workspace.** Keep the existing top bar, navigation rail, queue, thread,
+  composer and customer details. The layout follows four ranges, defined in
+  `frontend/lib/screen.ts` and set on the workspace shell as `data-screen`:
+  - **Phone** (up to 720 px, or a touch screen up to 500 px tall and 1000 px
+    wide whose device is at most 500 px on its shorter side): show either the
+    queue or the selected thread with a clear back action. Open customer
+    details as a full-screen sheet. Navigate with a bottom bar on every page:
+    Inbox with its unread count, Contacts, Automations and More, which opens a
+    sheet with the remaining pages. Hide the bar and the top bar while a chat
+    is open. Keep controls clear of the notch and the home indicator with the
+    safe-area values. The chat header is one row: Back, the customer's name with
+    the reply time left, Resolve or Reopen, and More. The name opens customer
+    details. More opens a sheet with assignment, customer details and
+    conversation history. Use dialogs for these, not menus or popovers, so the
+    device's Back closes them.
+    The composer keeps Reply and Private note above one row with "+", the text
+    box and Send. "+" opens a sheet with attachment, templates, quick replies
+    and emoji. The text box grows to 160 px, then scrolls. Private note turns the
+    whole composer amber. Held sideways above a keyboard, it is all one row.
+  - **Tablet** (721–1000 px): show a 64 px icon rail with tooltips on every
+    page, and a 270 px queue beside the thread.
+  - **Laptop** (1001–1279 px): show the labelled rail, and a 280 px queue beside
+    the thread. On tablets and laptops, customer details slide in from the right
+    in a 340 px panel.
+  - **Desktop** (1280 px and up): show customer details in their own column.
+
+  Phones, tablets and touch screens of any width get 44 px controls, 16 px
+  fields and list text of at least 12 px in Team Inbox and its dialogs. The one
+  exception is the emoji picker's nine category buttons: they are 44 px high but
+  about 30 px wide, as nine cannot be 44 px wide at 320 px. `useTouchSizes()`
+  sets `data-touch` on the shell for this. A mouse on a wider screen keeps the
+  compact sizes. An open chat and its dialogs follow `--viewport-height` and `--viewport-top`, which
+  `useVisualViewport()` sets, because some keyboards cover the page without
+  resizing it.
+
+  Style the shell and inbox by `data-screen`, because width alone cannot tell a
+  phone held sideways from a tablet. Use media queries on other pages.
 - **Buttons.** Give each decision area one primary action and use neutral
   variants for alternatives. Reserve destructive styling for actions that
   remove data or access. Use 40 px standard desktop controls, 32–36 px compact
@@ -135,8 +166,9 @@ Layouts own gaps between components. Components own their internal padding.
   `aria-current`, tab state or pressed state where appropriate. Make row
   actions reachable without hovering.
 - **Feedback.** Keep control size stable during loading and prevent duplicate
-  submissions. Explain what failed and provide the next action. Keep the
-  last valid result visible during a refresh and announce important status
+  submissions. An assignment menu that is saving stays focusable, dims its
+  options and shows "Saving…". Explain what failed and provide the next action.
+  Keep the last valid result visible during a refresh and announce important status
   changes without moving focus.
 
 Apply the [onboarding rulebook](onboarding-ux-rulebook.md) for the next-task

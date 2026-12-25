@@ -289,7 +289,7 @@ export function Auth({
   }
   const [heading, description] = headings[mode];
   return (
-    <main className="grid min-h-screen lg:grid-cols-2">
+    <main className="safe-area grid min-h-screen bg-white lg:grid-cols-2">
       <section className="auth-showcase hidden lg:flex flex-col justify-between">
         <div className="flex gap-3 items-center text-2xl font-semibold">
           <MessageCircle /> Relay.

@@ -1,4 +1,5 @@
 import { createAccount } from "./account";
+import { openPage } from "./navigate";
 import { createHmac, randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
@@ -378,22 +379,7 @@ test("template cards show the whole message and open in full", async ({
     });
 
   async function openLibrary() {
-    const automations = page.getByRole("button", {
-      name: "Automations",
-      exact: true,
-    });
-    const expand = page
-      .getByRole("button", { name: "Expand navigation", exact: true })
-      .filter({ visible: true });
-    await page
-      .getByRole("button", {
-        name: "Reports",
-        exact: true,
-        includeHidden: true,
-      })
-      .waitFor({ state: "attached" });
-    if (!(await automations.isVisible())) await expand.click();
-    await automations.click();
+    await openPage(page, "Automations");
     await page.getByRole("tab", { name: "Templates" }).click();
   }
   const cards = page
@@ -492,6 +478,10 @@ test("template cards show the whole message and open in full", async ({
   await page.getByRole("button", { name: "flow_from_manager" }).click();
   await expect(page.getByRole("dialog")).toContainText("Fill in");
   await page.keyboard.press("Escape");
+  // On a phone, closing also steps back in history, which would stop a reload.
+  await expect
+    .poll(() => page.evaluate(() => history.state?.relayDepth ?? 0))
+    .toBe(0);
   await page.unroute("**/template-library");
 
   await page.route("**/template-library", (route) =>

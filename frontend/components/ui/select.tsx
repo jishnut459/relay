@@ -11,6 +11,8 @@ type SelectProps = {
   onValueChange?: (value: string) => void;
   name?: string;
   disabled?: boolean;
+  /** A change is being saved. Unlike `disabled`, this keeps the focus. */
+  readOnly?: boolean;
   id?: string;
   "aria-label"?: string;
   "aria-labelledby"?: string;
@@ -26,6 +28,7 @@ function Select({
   onValueChange,
   name,
   disabled,
+  readOnly,
   className,
   children,
   placeholder,
@@ -51,6 +54,7 @@ function Select({
         items={items}
         modal={false}
         disabled={disabled}
+        readOnly={readOnly}
         onValueChange={(next) => {
           if (next !== null) {
             setLocalValue(next);
@@ -88,7 +92,14 @@ function Select({
               <SelectPrimitive.ScrollUpArrow className="flex justify-center py-1">
                 <ChevronUp className="size-4" />
               </SelectPrimitive.ScrollUpArrow>
-              <SelectPrimitive.List>{children}</SelectPrimitive.List>
+              {readOnly && (
+                <p className="px-3 py-2 text-xs text-muted-foreground">
+                  Saving…
+                </p>
+              )}
+              <SelectPrimitive.List className={cn(readOnly && "opacity-50")}>
+                {children}
+              </SelectPrimitive.List>
               <SelectPrimitive.ScrollDownArrow className="flex justify-center py-1">
                 <ChevronDown className="size-4" />
               </SelectPrimitive.ScrollDownArrow>

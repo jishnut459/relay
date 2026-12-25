@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   MessagesSquare,
   Paperclip,
@@ -20,6 +21,8 @@ import {
   Smile,
   LayoutTemplate,
   ArrowDown,
+  Check,
+  Plus,
 } from "lucide-react";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -35,12 +38,16 @@ import { QuickReplyInput } from "@/components/quick-reply-input";
 import { InboxDialogContent } from "@/components/inbox-dialog";
 import { WhatsAppTemplatePicker } from "@/components/whatsapp-template-picker";
 import { useBackLayer } from "@/components/use-back-layer";
-import { useScreen } from "@/components/use-screen";
+import { useScreen, useTouchSizes } from "@/components/use-screen";
+import { useVisualViewport } from "@/components/use-visual-viewport";
+import { useInboxFocus } from "@/components/use-inbox-focus";
 import { useInboxScroll } from "@/components/use-inbox-scroll";
 import { replyWindow } from "@/lib/reply-window";
 import { canSend } from "@/lib/composer";
+import { sessionSignal } from "@/lib/session";
 import {
-  clearSent,
+  editedAt,
+  endSend,
   edit,
   emptyDraft,
   setMode,
@@ -93,9 +100,11 @@ export function Inbox({
   busy,
   toolbarAction,
   initialConversation = "",
+  firstConversation,
   firstConversationBanner,
   draftStore,
   request: inboxRequest = api,
+  onChatOpenChange,
 }: {
   base: string;
   user: User;
@@ -108,9 +117,13 @@ export function Inbox({
   busy: boolean;
   toolbarAction?: ReactNode;
   initialConversation?: string;
+  /** The chat that shows `firstConversationBanner`. */
+  firstConversation?: string;
   firstConversationBanner?: ReactNode;
   draftStore: ReturnType<typeof useDrafts>;
   request?: typeof api;
+  /** Also reports false when the inbox leaves the page. */
+  onChatOpenChange?: (open: boolean) => void;
 }) {
   const [conversations, setConversations] = useState<Conversation[]>([]),
     [selected, setSelected] = useState(initialConversation),
@@ -126,12 +139,16 @@ export function Inbox({
     [showTemplates, setShowTemplates] = useState(false),
     [quickRepliesOpen, setQuickRepliesOpen] = useState(false),
     [detailsVisible, setDetailsVisible] = useState(true),
+    // The sheet behind "+", which phones have instead of the row of tools.
+    [addOpen, setAddOpen] = useState(false),
     [emojiOpen, setEmojiOpen] = useState(false),
     [hasMore, setHasMore] = useState(false),
     [hasMoreConversations, setHasMoreConversations] = useState(false),
     [loadError, setLoadError] = useState(""),
     [unavailable, setUnavailable] = useState(false),
     [audit, setAudit] = useState<AuditEvent[]>([]),
+    [auditLoading, setAuditLoading] = useState(false),
+    [actionError, setActionError] = useState(""),
     [activity, setActivity] = useState<AuditEvent[]>([]),
     [tag, setTag] = useState("");
   // Agents only ever see their own chats.
@@ -143,9 +160,28 @@ export function Inbox({
   );
   const searchInput = useRef<HTMLInputElement>(null);
   const replyInput = useRef<HTMLTextAreaElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const emojiSheet = useRef<HTMLDivElement>(null);
+  const emojiPicked = useRef(false);
   const screen = useScreen();
-  const onePane = screen === "phone" || screen === "tablet";
-  useBackLayer(!!selected && onePane, () => setSelected(""), !!selected);
+  const phone = screen === "phone";
+  const [lastPhone, setLastPhone] = useState(phone);
+  if (phone !== lastPhone) {
+    setLastPhone(phone);
+    // Other screens have a row of tools and a popover instead.
+    setAddOpen(false);
+    setEmojiOpen(false);
+  }
+  const touch = useTouchSizes();
+  useVisualViewport(!!selected && touch);
+  const { list: chatList, heading } = useInboxFocus(busy, selected, phone);
+  // Only a phone shows one pane, so only there does Back close the chat.
+  useBackLayer(!!selected && phone, () => setSelected(""), !!selected);
+  useLayoutEffect(() => {
+    onChatOpenChange?.(!!selected);
+    return () => onChatOpenChange?.(false);
+  }, [selected, onChatOpenChange]);
   const chat = draftStore.drafts[selected] ?? emptyDraft;
   const note = chat.mode === "note";
   const { body, media } = chat[chat.mode];
@@ -230,8 +266,11 @@ export function Inbox({
     setTag("");
     setShowTemplates(false);
     setQuickRepliesOpen(false);
+    setAddOpen(false);
     setEmojiOpen(false);
     setAudit([]);
+    setAuditLoading(false);
+    setActionError("");
     setActivity([]);
     setLoadError("");
     if (selected) setUnavailable(false);
@@ -253,11 +292,19 @@ export function Inbox({
     `${latestMessage}:${latestActivity}:${messages.length}:${activity.length}`,
   );
   const windowOpen = replyWindow(active?.last_inbound, now).open;
+  const uncertain = messages.some((m) => m.state === "uncertain");
+  const composerHint = note
+    ? "Only your team can see this"
+    : !connected
+      ? "WhatsApp is disconnected"
+      : uncertain
+        ? "Resolve the earlier uncertain delivery before sending another reply."
+        : "";
   const draftState = {
     busy,
     note,
     windowOpen,
-    uncertain: messages.some((m) => m.state === "uncertain"),
+    uncertain,
     connected,
     body,
     media,
@@ -379,6 +426,56 @@ export function Inbox({
     loadMessages();
     loadSelected();
   }, [loadMessages, loadSelected, revision]);
+  /** `run` for actions that a sheet offers, as it hides the page's alert. */
+  const runInSheet: Run = (action) => {
+    setActionError("");
+    return run(async () => {
+      try {
+        await action();
+      } catch (e) {
+        if (currentSelection(base, selected))
+          setActionError((e as Error).message);
+        throw e;
+      }
+    });
+  };
+  /**
+   * Call as the file chooser opens. The chat and mode can change before a file is
+   * chosen, and closing the chat removes the input, so React would miss the event.
+   */
+  const chooseFile = (input: HTMLInputElement) => {
+    const id = selected,
+      mode = chat.mode;
+    const attach = (media: string) =>
+      draftStore.update((d) => edit(d, id, mode, { media }));
+    // Replaces the handler of an earlier chooser that was cancelled.
+    input.onchange = () => {
+      const f = input.files?.[0];
+      input.value = "";
+      if (f)
+        run(async () => {
+          if (inboxRequest !== api) {
+            const uploaded = await inboxRequest<{
+              id: string;
+            }>(base + "/media", "POST", f);
+            attach(uploaded.id);
+            return;
+          }
+          const res = await fetch(`/api/v1${base}/media`, {
+            method: "POST",
+            headers: {
+              "Content-Type": f.type,
+              "X-CSRF": "1",
+            },
+            body: f,
+            signal: sessionSignal,
+          });
+          if (!res.ok) throw new Error((await res.json()).detail);
+          const uploaded = await res.json();
+          attach(uploaded.id);
+        });
+    };
+  };
   const update = (data: {
     status?: string;
     assigned_to?: string;
@@ -386,7 +483,7 @@ export function Inbox({
     tags?: string[];
     auto?: boolean;
   }) =>
-    run(async () => {
+    runInSheet(async () => {
       listRequest.current++;
       detailRequest.current++;
       await inboxRequest(path, "PATCH", data);
@@ -408,6 +505,19 @@ export function Inbox({
       }
       await Promise.all([load(), loadSelected(), loadMessages()]);
     });
+  /** Removing sent text from the start of the box must not move the cursor. */
+  function keepCursor(removeSent: () => void) {
+    const box = replyInput.current;
+    if (!box || box !== document.activeElement) return removeSent();
+    const { value, selectionStart, selectionEnd } = box;
+    flushSync(removeSent);
+    const removed = value.length - box.value.length;
+    if (removed > 0)
+      box.setSelectionRange(
+        Math.max(0, selectionStart - removed),
+        Math.max(0, selectionEnd - removed),
+      );
+  }
   function switchComposerMode(nextNote: boolean) {
     if (nextNote === note) return;
 
@@ -415,6 +525,34 @@ export function Inbox({
     setShowTemplates(false);
     setEmojiOpen(false);
     setQuickRepliesOpen(false);
+  }
+
+  function openTemplates() {
+    switchComposerMode(false);
+    setAddOpen(false);
+    setShowTemplates(true);
+  }
+  function openQuickReplies() {
+    switchComposerMode(false);
+    setAddOpen(false);
+    setQuickRepliesOpen(true);
+  }
+  function insertEmoji(emoji: string) {
+    const input = replyInput.current;
+    const start = input?.selectionStart ?? body.length;
+    const end = input?.selectionEnd ?? body.length;
+    writeDraft({ body: body.slice(0, start) + emoji + body.slice(end) });
+    emojiPicked.current = true;
+    setEmojiOpen(false);
+    requestAnimationFrame(() => {
+      if (currentSelection(base, selected)) {
+        replyInput.current?.focus();
+        replyInput.current?.setSelectionRange(
+          start + emoji.length,
+          start + emoji.length,
+        );
+      }
+    });
   }
 
   const [insights, setInsights] = useState<{
@@ -444,7 +582,7 @@ export function Inbox({
       onSubmit={(e) => {
         e.preventDefault();
         if (tag.trim())
-          run(async () => {
+          runInSheet(async () => {
             await inboxRequest(path, "PATCH", {
               tags: [...new Set([...(active?.tags || []), tag.trim()])],
             });
@@ -494,7 +632,9 @@ export function Inbox({
       <div className="thread-list border-r flex flex-col min-h-0">
         <div className="list-toolbar p-3 space-y-2">
           <div className="flex items-center justify-between">
-            <h1 className="text-sm font-semibold">Team Inbox</h1>
+            <h1 ref={heading} tabIndex={-1} className="text-sm font-semibold">
+              Team Inbox
+            </h1>
             <div className="flex items-center gap-1">
               {!agent && (
                 <Select
@@ -595,7 +735,7 @@ export function Inbox({
         </p>
         {/* Shown only where the thread pane, with its own copy, is hidden. */}
         <div className="list-load-error">{loadAlert}</div>
-        <div className="conversation-scroll flex-1">
+        <div ref={chatList} className="conversation-scroll flex-1">
           {loading ? (
             <p className="p-6 text-sm text-muted-foreground">
               Loading conversations…
@@ -608,6 +748,7 @@ export function Inbox({
               return (
                 <button
                   key={c.id}
+                  data-chat={c.id}
                   onClick={() => {
                     setActiveSnapshot(c);
                     setSelected(c.id);
@@ -771,14 +912,23 @@ export function Inbox({
               detailsVisible={detailsVisible}
               onToggleDetails={() => setDetailsVisible((visible) => !visible)}
               onLoadHistory={() =>
-                run(async () => {
-                  const history = await inboxRequest<AuditEvent[]>(
-                    `${path}/audit`,
-                  );
-                  if (currentSelection(base, selected)) setAudit(history);
+                runInSheet(async () => {
+                  setAuditLoading(true);
+                  try {
+                    const history = await inboxRequest<AuditEvent[]>(
+                      `${path}/audit`,
+                    );
+                    if (currentSelection(base, selected)) setAudit(history);
+                  } finally {
+                    if (currentSelection(base, selected))
+                      setAuditLoading(false);
+                  }
                 })
               }
               history={audit}
+              historyLoading={auditLoading}
+              actionError={actionError}
+              onClearError={() => setActionError("")}
               contactDetails={
                 <ContactDetails
                   key={active?.id}
@@ -795,7 +945,7 @@ export function Inbox({
                 />
               }
             />
-            {selected === initialConversation && firstConversationBanner}
+            {selected === firstConversation && firstConversationBanner}
             {inboxRequest !== api && (
               <p className="px-4 py-1 text-xs text-muted-foreground">
                 Preview messages are simulated.
@@ -1075,9 +1225,7 @@ export function Inbox({
               open={showTemplates}
               onOpenChange={setShowTemplates}
               connected={connected}
-              blocked={messages.some(
-                (message) => message.state === "uncertain",
-              )}
+              blocked={uncertain}
               contactName={
                 active?.name && active.name !== active.phone ? active.name : ""
               }
@@ -1101,11 +1249,80 @@ export function Inbox({
                 void Promise.all([loadMessages(), load(), loadSelected()]);
               }}
             />
+            <Dialog open={addOpen} onOpenChange={setAddOpen}>
+              <InboxDialogContent
+                side="bottom"
+                className="more-sheet"
+                finalFocus={() =>
+                  // The next dialog takes the focus itself.
+                  emojiOpen || showTemplates || quickRepliesOpen
+                    ? false
+                    : (addButton.current ?? true)
+                }
+              >
+                <DialogHeader>
+                  <DialogTitle>Add to message</DialogTitle>
+                </DialogHeader>
+                <div className="inbox-dialog-body">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      fileInput.current?.click();
+                      setAddOpen(false);
+                    }}
+                  >
+                    <Paperclip aria-hidden="true" />
+                    Attach file
+                  </button>
+                  <button type="button" disabled={busy} onClick={openTemplates}>
+                    <LayoutTemplate aria-hidden="true" />
+                    Message templates
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={openQuickReplies}
+                  >
+                    <Zap aria-hidden="true" />
+                    Quick replies
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      emojiPicked.current = false;
+                      setAddOpen(false);
+                      setEmojiOpen(true);
+                    }}
+                  >
+                    <Smile aria-hidden="true" />
+                    Add emoji
+                  </button>
+                </div>
+              </InboxDialogContent>
+            </Dialog>
+            <Dialog open={phone && emojiOpen} onOpenChange={setEmojiOpen}>
+              <InboxDialogContent
+                ref={emojiSheet}
+                side="bottom"
+                initialFocus={emojiSheet}
+                finalFocus={() =>
+                  (emojiPicked.current
+                    ? replyInput.current
+                    : addButton.current) ?? true
+                }
+              >
+                <DialogHeader>
+                  <DialogTitle>Add emoji</DialogTitle>
+                </DialogHeader>
+                <EmojiPicker sheet onPick={insertEmoji} />
+              </InboxDialogContent>
+            </Dialog>
             <div
               className={`message-composer p-4 border-t ${note ? "note-mode" : ""}`}
             >
               {media && (
-                <div className="mb-2 text-xs text-primary">
+                <div className="composer-attachment mb-2 text-xs text-primary">
                   Attachment ready{" "}
                   <button onClick={() => writeDraft({ media: "" })}>
                     × Remove
@@ -1128,6 +1345,10 @@ export function Inbox({
                     sent = chat[mode];
                   // Held with the drafts, so it outlives a visit to another page.
                   if (!draftStore.startSend(id, mode)) return;
+                  // Send is disabled next. A tap must not reopen a phone's keyboard.
+                  const { submitter } = e.nativeEvent as SubmitEvent;
+                  if (submitter?.matches(":focus-visible"))
+                    replyInput.current?.focus();
                   run(async () => {
                     try {
                       await inboxRequest(`${path}/messages`, "POST", {
@@ -1136,7 +1357,9 @@ export function Inbox({
                         note: mode === "note",
                         client_key: crypto.randomUUID(),
                       });
-                      draftStore.update((d) => clearSent(d, id, mode, sent));
+                      keepCursor(() =>
+                        draftStore.update((d) => endSend(d, id, mode, true)),
+                      );
                       if (currentSelection(base, selected))
                         timeline.jumpToLatest();
                       await loadMessages();
@@ -1159,6 +1382,9 @@ export function Inbox({
                       Choose a template
                     </Button>
                   </div>
+                )}
+                {phone && !note && composerHint && (
+                  <p className="composer-policy">{composerHint}</p>
                 )}
                 <div className="composer-box">
                   <div
@@ -1187,6 +1413,9 @@ export function Inbox({
                       <Lock size={14} aria-hidden="true" />
                       Private note
                     </Button>
+                    {phone && note && (
+                      <p className="composer-team-only">{composerHint}</p>
+                    )}
                   </div>
                   <QuickReplyInput
                     request={inboxRequest}
@@ -1205,6 +1434,11 @@ export function Inbox({
                     readOnly={false}
                     value={body}
                     onChange={(body) => writeDraft({ body })}
+                    onEditAt={(start) =>
+                      draftStore.update((d) =>
+                        editedAt(d, selected, chat.mode, start),
+                      )
+                    }
                     onInsert={(text, attachment) => {
                       setShowTemplates(false);
                       writeDraft({ body: text, media: attachment });
@@ -1212,138 +1446,102 @@ export function Inbox({
                   />
                   <div className="composer-footer flex justify-between items-center gap-3">
                     <div className="composer-actions">
-                      <Tooltip content="Quick replies">
+                      {phone && (
                         <Button
+                          ref={addButton}
                           type="button"
                           variant="ghost"
                           size="icon-sm"
-                          aria-label="Quick replies"
-                          aria-expanded={quickRepliesOpen}
-                          disabled={busy}
-                          onClick={() => {
-                            switchComposerMode(false);
-                            setQuickRepliesOpen(true);
-                          }}
+                          aria-label="Add to message"
+                          aria-haspopup="dialog"
+                          onClick={() => setAddOpen(true)}
                         >
-                          <Zap size={17} />
+                          <Plus />
                         </Button>
-                      </Tooltip>
-                      <Tooltip content="Message templates">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          className="composer-template-trigger"
-                          aria-label="Message templates"
-                          aria-expanded={showTemplates}
-                          disabled={busy}
-                          onClick={() => {
-                            switchComposerMode(false);
-                            setShowTemplates(true);
-                          }}
-                        >
-                          <LayoutTemplate size={17} />
-                        </Button>
-                      </Tooltip>
-                      <label className="composer-attach">
-                        <Paperclip size={17} />
-
-                        <input
-                          aria-label="Attach file"
-                          type="file"
-                          className="sr-only"
-                          accept="image/png,image/jpeg,application/pdf"
-                          disabled={busy}
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            e.currentTarget.value = "";
-                            const id = selected,
-                              mode = chat.mode;
-                            const attach = (media: string) =>
-                              draftStore.update((d) =>
-                                edit(d, id, mode, { media }),
-                              );
-                            if (f)
-                              run(async () => {
-                                if (inboxRequest !== api) {
-                                  const uploaded = await inboxRequest<{
-                                    id: string;
-                                  }>(base + "/media", "POST", f);
-                                  attach(uploaded.id);
-                                  return;
-                                }
-                                const res = await fetch(
-                                  `/api/v1${base}/media`,
-                                  {
-                                    method: "POST",
-                                    headers: {
-                                      "Content-Type": f.type,
-                                      "X-CSRF": "1",
-                                    },
-                                    body: f,
-                                  },
-                                );
-                                if (!res.ok)
-                                  throw new Error((await res.json()).detail);
-                                const uploaded = await res.json();
-                                attach(uploaded.id);
-                              });
-                          }}
-                        />
-                      </label>{" "}
-                      <Popover.Root
-                        open={emojiOpen}
-                        onOpenChange={setEmojiOpen}
-                      >
-                        <Tooltip content="Add emoji">
-                          <Popover.Trigger
-                            render={
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label="Add emoji"
-                              >
-                                <Smile size={17} />
-                              </Button>
-                            }
-                          />
-                        </Tooltip>
-                        <Popover.Portal>
-                          <Popover.Content
-                            side="top"
-                            align="start"
-                            sideOffset={8}
-                            className="z-60 outline-none"
-                            aria-label="Choose emoji"
+                      )}
+                      {!phone && (
+                        <>
+                          <Tooltip content="Quick replies">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label="Quick replies"
+                              aria-expanded={quickRepliesOpen}
+                              disabled={busy}
+                              onClick={openQuickReplies}
+                            >
+                              <Zap size={17} />
+                            </Button>
+                          </Tooltip>
+                          <Tooltip content="Message templates">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              className="composer-template-trigger"
+                              aria-label="Message templates"
+                              aria-expanded={showTemplates}
+                              disabled={busy}
+                              onClick={openTemplates}
+                            >
+                              <LayoutTemplate size={17} />
+                            </Button>
+                          </Tooltip>
+                        </>
+                      )}
+                      {/* Always mounted, so turning the screen keeps a file that is being chosen. */}
+                      <input
+                        ref={fileInput}
+                        id="composer-file"
+                        hidden={phone}
+                        aria-label="Attach file"
+                        type="file"
+                        className="sr-only"
+                        accept="image/png,image/jpeg,application/pdf"
+                        disabled={busy}
+                        onClick={(e) => chooseFile(e.currentTarget)}
+                      />
+                      {!phone && (
+                        <>
+                          <label
+                            className="composer-attach"
+                            htmlFor="composer-file"
                           >
-                            <EmojiPicker
-                              onPick={(emoji) => {
-                                const input = replyInput.current;
-                                const start =
-                                  input?.selectionStart ?? body.length;
-                                const end = input?.selectionEnd ?? body.length;
-                                writeDraft({
-                                  body:
-                                    body.slice(0, start) +
-                                    emoji +
-                                    body.slice(end),
-                                });
-                                setEmojiOpen(false);
-                                requestAnimationFrame(() => {
-                                  if (currentSelection(base, selected)) {
-                                    replyInput.current?.focus();
-                                    replyInput.current?.setSelectionRange(
-                                      start + emoji.length,
-                                      start + emoji.length,
-                                    );
-                                  }
-                                });
-                              }}
-                            />
-                          </Popover.Content>
-                        </Popover.Portal>
-                      </Popover.Root>
+                            <Paperclip size={17} />
+                          </label>
+                          <Popover.Root
+                            open={emojiOpen}
+                            onOpenChange={setEmojiOpen}
+                          >
+                            <Tooltip content="Add emoji">
+                              <Popover.Trigger
+                                render={
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label="Add emoji"
+                                  >
+                                    <Smile size={17} />
+                                  </Button>
+                                }
+                              />
+                            </Tooltip>
+                            <Popover.Portal>
+                              <Popover.Content
+                                side="top"
+                                align="start"
+                                sideOffset={8}
+                                className="z-60 outline-none"
+                                aria-label="Choose emoji"
+                              >
+                                <EmojiPicker onPick={insertEmoji} />
+                              </Popover.Content>
+                            </Popover.Portal>
+                          </Popover.Root>
+                        </>
+                      )}
                     </div>
                     <Button
                       type="submit"
@@ -1354,26 +1552,16 @@ export function Inbox({
                       }
                       size="sm"
                     >
-                      <Send size={13} />
+                      {phone && note ? <Check /> : <Send size={13} />}
                       <span className="composer-send-label">
                         {note ? "Add note" : "Send reply"}
                       </span>
                     </Button>
                   </div>
                 </div>
-                {(!connected ||
-                  note ||
-                  messages.some(
-                    (message) => message.state === "uncertain",
-                  )) && (
+                {!phone && composerHint && (
                   <p className="composer-hint text-[10px] text-muted-foreground mt-2">
-                    {!connected && !note
-                      ? "WhatsApp is disconnected"
-                      : note
-                        ? "Only your team can see this"
-                        : messages.some((m) => m.state === "uncertain")
-                          ? "Resolve the earlier uncertain delivery before sending another reply."
-                          : "Free-form replies are available within 24 hours of the last customer message."}
+                    {composerHint}
                   </p>
                 )}
               </form>

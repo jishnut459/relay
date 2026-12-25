@@ -1,4 +1,5 @@
 import type { Window } from "./availability";
+import { sessionSignal } from "./session";
 
 export type InboxCounts = {
   all: number;
@@ -16,6 +17,7 @@ export async function api<T = void>(
     method,
     headers: { "Content-Type": "application/json", "X-CSRF": "1" },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal: sessionSignal,
   });
   if (!response.ok) {
     const problem = await response
@@ -135,6 +137,7 @@ export async function uploadMedia(base: string, file: File): Promise<string> {
     method: "POST",
     headers: { "Content-Type": file.type, "X-CSRF": "1" },
     body: file,
+    signal: sessionSignal,
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.detail || "Could not upload.");

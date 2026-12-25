@@ -1,4 +1,5 @@
 import { createAccount } from "./account";
+import { chooseMore, openTool } from "./chat-controls";
 import { test, expect, type Page, type Locator } from "@playwright/test";
 
 async function setup(page: Page, notes = 0) {
@@ -79,12 +80,9 @@ test("inbox dialogs fit short screens, keep actions visible and retain drafts", 
     [320, 568],
   ]) {
     await page.setViewportSize({ width, height });
-    await page
-      .getByRole("button", { name: "More conversation actions", exact: true })
-      .click();
-    await page
-      .getByRole("menuitem", { name: "Conversation history", exact: true })
-      .click();
+    await chooseMore(page, "Conversation history");
+    // On a phone it is a sheet that slides in.
+    await expect(dialog).toBeInViewport({ ratio: 1 });
     await withinViewport(page, dialog);
     await withinViewport(
       page,
@@ -95,7 +93,7 @@ test("inbox dialogs fit short screens, keep actions visible and retain drafts", 
       dialog.getByRole("button", { name: "Close", exact: true }),
     );
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
-    if (width < 1001)
+    if (width <= 720)
       await page.getByRole("button", { name: "Back to conversations" }).click();
     await page
       .getByRole("button", { name: "Simulate message", exact: true })
@@ -127,11 +125,9 @@ test("inbox dialogs fit short screens, keep actions visible and retain drafts", 
       path: `test-results/inbox-dialog-error-${width}.png`,
     });
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
-    if (width < 1001)
+    if (width <= 720)
       await page.getByRole("button", { name: /Test Customer/ }).click();
-    await page
-      .getByRole("button", { name: "Quick replies", exact: true })
-      .click();
+    await openTool(page, "Quick replies");
     await dialog.getByRole("button", { name: "Create", exact: true }).click();
     for (const label of [
       "Name the Quick Response",
@@ -160,6 +156,8 @@ test("inbox dialogs fit short screens, keep actions visible and retain drafts", 
       path: `test-results/inbox-create-compact-${width}.png`,
     });
     await page.keyboard.press("Escape");
+    // A phone sheet is still in the page while it slides away.
+    await expect(dialog).toHaveCount(0);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page
@@ -360,12 +358,8 @@ test("expired replies guide template use and mobile actions remain accessible", 
       page.getByRole("button", { name: "Send reply", exact: true }),
     );
     if (width <= 720) {
-      for (const name of [
-        "Quick replies",
-        "Message templates",
-        "Add emoji",
-        "Private note",
-      ]) {
+      // The other tools are in the sheet behind "+".
+      for (const name of ["Add to message", "Private note"]) {
         const box = await page
           .getByRole("button", { name, exact: true })
           .boundingBox();
@@ -373,15 +367,6 @@ test("expired replies guide template use and mobile actions remain accessible", 
         expect(box!.height).toBeGreaterThanOrEqual(44);
       }
       expect((await page.locator("main").boundingBox())!.x).toBe(0);
-      await page
-        .getByRole("button", { name: "Expand navigation", exact: true })
-        .click();
-      await expect(
-        page.getByRole("navigation", { name: "Main navigation" }),
-      ).toBeVisible();
-      await page
-        .getByRole("button", { name: "Close navigation", exact: true })
-        .click({ position: { x: width - 10, y: 100 } });
     }
     expect(
       await page.evaluate(

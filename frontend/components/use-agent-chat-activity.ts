@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { sessionSignal } from "@/lib/session";
 
 const SAMPLE_MS = 15_000;
 const IDLE_MS = 60_000;
@@ -24,6 +25,7 @@ export function useAgentChatActivity(path: string | undefined) {
         headers: { "Content-Type": "application/json", "X-CSRF": "1" },
         body: JSON.stringify({ stream, number: ++number, pause }),
         keepalive: true,
+        signal: sessionSignal,
       }).catch(() => {});
     }
 
