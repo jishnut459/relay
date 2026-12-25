@@ -606,6 +606,129 @@ test("each language keeps its own status and actions", async ({ page }) => {
   await expect(page.getByRole("tab", { name: "Quick replies" })).toBeVisible();
 });
 
+test("a template slides up over the list on a phone", async ({ page }) => {
+  await templateWorkspace(page, "template-phone");
+  const long = "x".repeat(200);
+  const deleted: string[] = [];
+  await page.route("**/template-library/*", (route) => {
+    deleted.push(new URL(route.request().url()).pathname.split("/").pop()!);
+    return route.fulfill({ status: 204 });
+  });
+  await mockLibrary(page, [
+    providerEntry({
+      id: "en",
+      name: "sale",
+      language: "en_US",
+      body: "Hi {{customer_name}}, come to our sale.",
+      purpose: "offers",
+    }),
+    providerEntry({
+      id: "hi",
+      name: "sale",
+      language: "hi",
+      body: "{{customer_name}}, सेल।",
+      status: "REJECTED",
+    }),
+    providerEntry({
+      id: "long",
+      name: long,
+      language: "en_US",
+      body: "long ".repeat(800),
+      status: "DRAFT",
+      editable: true,
+      draft_id: "long",
+    }),
+  ]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLibrary(page);
+  const phone = customerPhone(page);
+  await expect(named(page, "Sale")).toBeVisible();
+  await expect(phone).toHaveCount(0);
+  await expect(library(page).getByRole("button")).toHaveCount(2);
+
+  // Closing search clears it, so no hidden filter stays on.
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  const toggle = page.getByRole("button", { name: "Search templates" });
+  await toggle.click();
+  await expect(page.getByRole("searchbox")).toBeFocused();
+  await page.getByRole("searchbox").fill("sale");
+  await expect(library(page).getByRole("button")).toHaveCount(1);
+  await toggle.click();
+  await expect(library(page).getByRole("button")).toHaveCount(2);
+  const filters = page.getByRole("group", { name: "Status" });
+  await expect(filters.getByRole("button")).toHaveText([
+    "All2",
+    "Rejected1",
+    "In review0",
+    "Drafts1",
+  ]);
+  const tops = await filters
+    .getByRole("button")
+    .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().top));
+  expect(new Set(tops).size).toBe(1);
+  await expect(filters.getByRole("button").last()).toBeInViewport({ ratio: 1 });
+
+  const sheet = page.getByRole("dialog", { name: "Sale" });
+  await named(page, "Sale").click();
+  await expect(sheet.getByLabel("Message preview")).toContainText("सेल।");
+  await expect(sheet.getByRole("button", { name: "Fix" })).toBeVisible();
+  // Focusing the text field would raise the phone's keyboard.
+  await expect(sheet.getByLabel("See it as")).toBeVisible();
+  await expect(sheet.getByRole("group", { name: "Message" })).toBeFocused();
+  await sheet.getByRole("button", { name: "English (US)" }).click();
+  await expect(sheet.getByRole("button", { name: "Fix" })).toHaveCount(0);
+  await sheet.getByLabel("See it as").fill("Asha");
+  await expect(sheet.getByLabel("Message preview")).toContainText("Hi Asha,");
+
+  // The device's Back closes the message and stays on the page.
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(named(page, "Sale")).toBeFocused();
+
+  // Turning or widening the screen closes it and keeps the template.
+  await named(page, "Sale").click();
+  await sheet.getByRole("button", { name: "English (US)" }).click();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(phone.getByLabel("Message preview")).toContainText("Hi Asha,");
+  await expect
+    .poll(() => page.evaluate(() => history.state?.relayDepth ?? 0))
+    .toBe(0);
+  // Approved is not a filter on phones, so it must not stay on unseen.
+  await filters.getByRole("button", { name: /^Approved/ }).click();
+  await expect(named(page, "X" + long.slice(1))).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(named(page, "X" + long.slice(1))).toBeVisible();
+  await expect(filters.getByRole("button", { name: /^All/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  // A very long name and message never push anything off screen.
+  for (const width of [390, 768, 820, 1024, 1280, 1440, 320]) {
+    await page.setViewportSize({ width, height: 700 });
+    await expect(phone).toHaveCount(width > 720 ? 1 : 0);
+    if (width > 720) await named(page, "X" + long.slice(1)).click();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+      `${width}px`,
+    ).toBeTruthy();
+  }
+  await named(page, "X" + long.slice(1)).click();
+  const longSheet = page.getByRole("dialog");
+  await expect(longSheet.getByRole("button", { name: "Edit" })).toBeVisible();
+  await longSheet.getByRole("button", { name: "Delete" }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete template?" });
+  await expect(confirm).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await confirm.getByRole("button", { name: "Delete template" }).click();
+  await expect(page.getByText("Template deleted.")).toBeVisible();
+  expect(deleted).toEqual(["long"]);
+});
+
 test("an image header template is uploaded, approved and sent with a file", async ({
   page,
   request,

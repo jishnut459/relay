@@ -1,8 +1,19 @@
 "use client";
 
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { TemplatePhone } from "@/components/whatsapp-template-bubble";
+import { InboxDialogContent } from "@/components/inbox-dialog";
+import {
+  TemplateMessage,
+  TemplatePhone,
+} from "@/components/whatsapp-template-bubble";
+import {
+  actionLabels,
+  menuActions,
+  type TemplateAction,
+} from "@/components/whatsapp-template-names";
 import type { LibraryEntry } from "@/lib/api";
 import {
   entryKey,
@@ -10,13 +21,14 @@ import {
   languageName,
   plainName,
   plainWords,
+  primaryAction,
   statusKind,
   statusText,
   valuesFor,
   type Row,
 } from "@/lib/whatsapp-template-rows";
 
-export type StageProps = {
+type StageProps = {
   base: string;
   row: Row;
   entry: LibraryEntry;
@@ -40,7 +52,7 @@ function preview(base: string, entry: LibraryEntry, customer: string) {
 }
 
 /** What Meta says about the template, and the category it charges for. */
-export function TemplateStatus({ entry }: { entry: LibraryEntry }) {
+function TemplateStatus({ entry }: { entry: LibraryEntry }) {
   return (
     <div className="template-about">
       <p data-kind={statusKind(entry.status)}>{statusText(entry)}</p>
@@ -52,7 +64,7 @@ export function TemplateStatus({ entry }: { entry: LibraryEntry }) {
 }
 
 /** Whose name the message shows, and in which language. */
-export function TemplateView({
+function TemplateView({
   row,
   entry,
   customer,
@@ -106,5 +118,61 @@ export function TemplateStage(props: StageProps) {
       />
       <TemplateView {...props} />
     </aside>
+  );
+}
+
+/** The same message on a phone, sliding up over the list with its actions. */
+export function TemplateSheet({
+  open,
+  busy,
+  onClose,
+  onAction,
+  ...props
+}: StageProps & {
+  open: boolean;
+  busy: boolean;
+  onClose: () => void;
+  onAction: (action: TemplateAction, entry: LibraryEntry) => void;
+}) {
+  const { base, row, entry, customer } = props;
+  const next = primaryAction(entry);
+  const actions: TemplateAction[] = [
+    ...(next ? [next] : []),
+    ...menuActions(entry),
+  ];
+  return (
+    <Dialog open={open} onOpenChange={(stay) => !stay && onClose()}>
+      <InboxDialogContent side="bottom" className="template-sheet">
+        <DialogHeader>
+          <DialogTitle>{plainName(row.name)}</DialogTitle>
+        </DialogHeader>
+        {/* Takes the first focus, so the keyboard stays down until it is wanted. */}
+        <div
+          role="group"
+          aria-label="Message"
+          tabIndex={0}
+          className="inbox-dialog-body space-y-3"
+        >
+          <TemplateStatus entry={entry} />
+          <TemplateMessage {...preview(base, entry, customer)} />
+        </div>
+        <TemplateView {...props} />
+        {actions.length > 0 && (
+          <div className="template-sheet-actions">
+            {actions.map((action) => (
+              <Button
+                key={action}
+                variant={action === next ? "default" : "outline"}
+                data-action={action}
+                disabled={busy && action === "retry"}
+                onClick={() => onAction(action, entry)}
+              >
+                {actionLabels[action]}
+              </Button>
+            ))}
+          </div>
+        )}
+      </InboxDialogContent>
+    </Dialog>
   );
 }

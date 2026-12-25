@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { Plus, RefreshCw } from "lucide-react";
+import { Plus, RefreshCw, Search } from "lucide-react";
 import {
   startDraft,
   TemplateBuilder,
@@ -12,7 +12,10 @@ import {
   TemplateNames,
   type TemplateAction,
 } from "@/components/whatsapp-template-names";
-import { TemplateStage } from "@/components/whatsapp-template-stage";
+import {
+  TemplateSheet,
+  TemplateStage,
+} from "@/components/whatsapp-template-stage";
 import { TemplateStart } from "@/components/whatsapp-template-start";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,6 +28,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useScreen } from "@/components/use-screen";
 import { api, type Definition, type LibraryEntry } from "@/lib/api";
 import {
   entryKey,
@@ -34,6 +38,7 @@ import {
   shownEntry,
   statusCounts,
   templateRows,
+  type Row,
   type StatusFilter,
 } from "@/lib/whatsapp-template-rows";
 import { languageLabel } from "@/lib/whatsapp-templates";
@@ -76,8 +81,16 @@ export function WhatsAppTemplateLibrary({
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
+  const [searching, setSearching] = useState(false);
   const [status, setStatus] = useState<StatusFilter>("");
   const [selected, setSelected] = useState("");
+  const phone = useScreen() === "phone";
+  const [sheet, setSheet] = useState(false);
+  // A wider screen shows the message beside the list instead.
+  if (sheet && !phone) setSheet(false);
+  // Phones have no Approved filter, so it must not stay on unseen.
+  if (phone && status === "approved") setStatus("");
+  const searchOpen = !phone || searching || !!search;
   const [customer, setCustomer] = useState("Priya");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [reason, setReason] = useState("");
@@ -193,6 +206,7 @@ export function WhatsAppTemplateLibrary({
   }
 
   function act(action: TemplateAction, entry: LibraryEntry) {
+    setSheet(false);
     // The phone shows what the action is about.
     setSelected(entryKey(entry));
     switch (action) {
@@ -215,6 +229,15 @@ export function WhatsAppTemplateLibrary({
         setDoomed(entry);
     }
   }
+
+  const stage = (row: Row, entry: LibraryEntry) => ({
+    base,
+    row,
+    entry,
+    customer,
+    onCustomer: setCustomer,
+    onLanguage: (item: LibraryEntry) => setSelected(entryKey(item)),
+  });
 
   const refreshLabel = library?.simulated
     ? "Refresh simulated catalog"
@@ -247,19 +270,41 @@ export function WhatsAppTemplateLibrary({
               >
                 <RefreshCw size={16} />
               </Button>
-              <Button onClick={() => setChoosing(true)}>
-                <Plus size={16} /> New template
+              {phone && (
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Search templates"
+                  aria-expanded={searchOpen}
+                  onClick={() => {
+                    setSearch("");
+                    setSearching(!searchOpen);
+                  }}
+                >
+                  <Search size={16} />
+                </Button>
+              )}
+              <Button
+                size={phone ? "icon" : undefined}
+                aria-label="New template"
+                onClick={() => setChoosing(true)}
+              >
+                <Plus size={16} /> {!phone && "New template"}
               </Button>
             </>,
           )}
-          <Input
-            aria-label="Search templates"
-            placeholder="Search templates"
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+          {searchOpen && (
+            <Input
+              autoFocus={phone && searching}
+              aria-label="Search templates"
+              placeholder="Search templates"
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          )}
           <TemplateFilters
+            phone={phone}
             counts={statusCounts(allRows)}
             filter={status}
             onFilter={setStatus}
@@ -292,25 +337,30 @@ export function WhatsAppTemplateLibrary({
               </p>
             )}
           <TemplateNames
+            phone={phone}
             rows={rows}
             shown={shownRow?.key}
             busy={!!retrying}
-            onSelect={(row) =>
-              setSelected(entryKey(firstEntry(row, status) ?? row.lead))
-            }
+            onSelect={(row) => {
+              setSelected(entryKey(firstEntry(row, status) ?? row.lead));
+              setSheet(phone);
+            }}
             onAction={act}
           />
         </div>
-        {shown && shownRow && (
-          <TemplateStage
-            base={base}
-            row={shownRow}
-            entry={shown}
-            customer={customer}
-            onCustomer={setCustomer}
-            onLanguage={(entry) => setSelected(entryKey(entry))}
-          />
-        )}
+        {shown &&
+          shownRow &&
+          (phone ? (
+            <TemplateSheet
+              {...stage(shownRow, shown)}
+              open={sheet}
+              busy={!!retrying}
+              onClose={() => setSheet(false)}
+              onAction={act}
+            />
+          ) : (
+            <TemplateStage {...stage(shownRow, shown)} />
+          ))}
       </div>
       {doomed && (
         <Dialog

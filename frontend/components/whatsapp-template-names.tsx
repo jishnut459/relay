@@ -43,39 +43,47 @@ export function menuActions(entry: LibraryEntry) {
 }
 
 export function TemplateFilters({
+  phone,
   counts,
   filter,
   onFilter,
 }: {
+  /** One line has no room for Approved, which needs no attention. */
+  phone: boolean;
   counts: Record<StatusFilter, number>;
   filter: StatusFilter;
   onFilter: (filter: StatusFilter) => void;
 }) {
   return (
     <div role="group" aria-label="Status" className="template-filters">
-      {filters.map(([value, label]) => (
-        <button
-          key={value}
-          type="button"
-          data-kind={value || undefined}
-          aria-pressed={filter === value}
-          onClick={() => onFilter(value)}
-        >
-          {label}
-          <b>{counts[value]}</b>
-        </button>
-      ))}
+      {filters
+        .filter(([value]) => !phone || value !== "approved")
+        .map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            data-kind={value || undefined}
+            aria-pressed={filter === value}
+            onClick={() => onFilter(value)}
+          >
+            {label}
+            <b>{counts[value]}</b>
+          </button>
+        ))}
     </div>
   );
 }
 
 export function TemplateNames({
+  phone,
   rows,
   shown,
   busy,
   onSelect,
   onAction,
 }: {
+  /** Names only: a message opens over the list, with its actions. */
+  phone: boolean;
   rows: Row[];
   /** The key of the row on the phone. */
   shown?: string;
@@ -97,6 +105,7 @@ export function TemplateNames({
             {group.rows.map((row) => (
               <TemplateName
                 key={row.key}
+                phone={phone}
                 row={row}
                 shown={row.key === shown}
                 busy={busy}
@@ -112,12 +121,14 @@ export function TemplateNames({
 }
 
 function TemplateName({
+  phone,
   row,
   shown,
   busy,
   onSelect,
   onAction,
 }: {
+  phone: boolean;
   row: Row;
   shown: boolean;
   busy: boolean;
@@ -135,10 +146,15 @@ function TemplateName({
     menuActions(entry).map((action) => ({ action, entry })),
   );
   return (
-    <li className="template-name" data-shown={shown || undefined}>
+    <li className="template-name" data-shown={(shown && !phone) || undefined}>
       <div className="template-name-text">
         {/* The ::after overlay makes the whole tile select the template. */}
-        <button type="button" aria-pressed={shown} onClick={onSelect}>
+        <button
+          type="button"
+          aria-pressed={phone ? undefined : shown}
+          aria-haspopup={phone ? "dialog" : undefined}
+          onClick={onSelect}
+        >
           {name}
         </button>
         {kind !== "approved" && (
@@ -148,7 +164,7 @@ function TemplateName({
           </span>
         )}
       </div>
-      {next && (
+      {!phone && next && (
         <Button
           variant="outline"
           size="sm"
@@ -159,7 +175,7 @@ function TemplateName({
           {actionLabels[next]}
         </Button>
       )}
-      {menu.length > 0 && (
+      {!phone && menu.length > 0 && (
         <DropdownMenu.Root>
           <DropdownMenu.Trigger
             render={

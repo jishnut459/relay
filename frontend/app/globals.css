@@ -1021,6 +1021,53 @@
     grid-template-columns: minmax(0, 1fr) 290px;
   }
 }
+/* Phones, also held sideways: one column and the message in a sheet. */
+.workspace-shell[data-screen="phone"] {
+  .template-library,
+  .template-groups,
+  .template-group ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .template-group {
+    grid-column: auto;
+  }
+  .template-library .page-title {
+    font-size: 1.25rem;
+  }
+  .template-filters {
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .template-filters button {
+    flex-shrink: 0;
+    gap: 6px;
+    min-height: 44px;
+    padding: 6px 6px 6px 9px;
+    font-size: 13px;
+  }
+  .template-filters b {
+    min-width: 20px;
+    padding: 1px 5px;
+  }
+}
+.template-sheet [data-slot="dialog-title"] {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-height: 1.3;
+}
+.template-sheet-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+.template-sheet-actions button {
+  flex: 1;
+}
 @media (min-width: 1001px) {
   .template-library {
     --columns: 2;
@@ -1176,6 +1223,7 @@
   background: #fff;
   color: var(--color-foreground);
 }
+.template-sheet-actions [data-action="delete"],
 .template-menu [data-action="delete"] {
   color: #a4231a;
 }
@@ -1183,15 +1231,11 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  position: sticky;
+  top: 84px;
   min-width: 0;
   height: min(800px, calc(100dvh - 104px));
   min-height: 420px;
-}
-@media (min-width: 721px) {
-  .template-stage {
-    position: sticky;
-    top: 84px;
-  }
 }
 .template-stage h2 {
   display: -webkit-box;

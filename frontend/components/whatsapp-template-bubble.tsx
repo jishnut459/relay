@@ -47,6 +47,15 @@ export function TemplateCardChat(props: Preview) {
   );
 }
 
+/** The whole message on the chat wallpaper, without a drawn phone. */
+export function TemplateMessage(props: Preview) {
+  return (
+    <div className={cn("rounded-xl", wallpaper)}>
+      <WhatsAppTemplatePreview {...props} highlighted />
+    </div>
+  );
+}
+
 /** The whole message on a phone screen. */
 export function TemplatePhone({
   fill,

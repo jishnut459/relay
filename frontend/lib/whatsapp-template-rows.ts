@@ -175,7 +175,9 @@ export function shownEntry(
 export const canCopy = (entry: LibraryEntry) =>
   !entry.unsupported && !!entry.name;
 
-export function primaryAction(entry: LibraryEntry) {
+export function primaryAction(
+  entry: LibraryEntry,
+): "fix" | "edit" | "retry" | undefined {
   if (entry.can_retry) return "retry";
   if (entry.editable && entry.draft_id) return "edit";
   if (entry.status === "REJECTED" && canCopy(entry)) return "fix";
