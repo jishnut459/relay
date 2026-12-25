@@ -65,7 +65,7 @@ import {
 } from "@/components/onboarding";
 import { Inbox } from "@/components/inbox";
 import { useDrafts } from "@/components/use-drafts";
-import { useScreen } from "@/components/use-screen";
+import { useScreen, useTouchSizes } from "@/components/use-screen";
 import { AgentPerformance } from "@/components/agent-performance";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { WorkspaceSidebar } from "@/components/workspace-sidebar";
@@ -100,17 +100,24 @@ export default function Home() {
     const reload = () => location.reload();
     const channel = new BroadcastChannel("relay-session");
     channel.onmessage = () => {
+      // One reload is enough, however many messages follow.
+      channel.onmessage = null;
       endSession();
       stopBackLayers();
       flushSync(() => setReloading(true));
-      // The person's own Back cancels a reload, so start it again. The browser
-      // sometimes drops a reload that starts while a history step is finishing,
-      // so each Back also gets a later try.
-      window.addEventListener("popstate", () => {
+      // The browser sometimes drops a reload that starts while a history step
+      // is finishing, so each one gets a single later try.
+      const reloadWithRetry = () => {
         reload();
         setTimeout(reload, 2000);
+      };
+      // The person's own Back cancels a reload, so start it again.
+      window.addEventListener("popstate", reloadWithRetry);
+      // Back or Forward can also bring this page back as it was.
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) reloadWithRetry();
       });
-      reload();
+      reloadWithRetry();
     };
     const notifyPeers = () => channel.postMessage("changed");
     window.addEventListener("relay-session-change", notifyPeers);
@@ -141,7 +148,7 @@ function Relay() {
     [openingConversation, setOpeningConversation] = useState(""),
     [chatOpen, setChatOpen] = useState(false),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false),
+    [running, setRunning] = useState(0),
     [revision, setRevision] = useState(0),
     [live, setLive] = useState(false),
     [connection, setConnection] = useState<Connection | null>(null),
@@ -177,15 +184,18 @@ function Relay() {
   // Held here so drafts survive visits to other pages.
   const draftStore = useDrafts(base);
   const screen = useScreen();
+  const touch = useTouchSizes();
+  // Actions can overlap, and the first to end must not free the others.
+  const busy = running > 0;
   const run: Run = async (fn) => {
     setError("");
-    setBusy(true);
+    setRunning((n) => n + 1);
     try {
       await fn();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Operation failed");
     } finally {
-      setBusy(false);
+      setRunning((n) => n - 1);
     }
   };
   const loadWorkspaces = useCallback(async () => {
@@ -295,6 +305,7 @@ function Relay() {
   return (
     <div
       data-screen={screen}
+      data-touch={touch || undefined}
       className={`workspace-shell ${view === "inbox" && workspace ? "inbox-active" : ""} ${chatOpen ? "chat-open" : ""}`}
     >
       <WorkspaceHeader

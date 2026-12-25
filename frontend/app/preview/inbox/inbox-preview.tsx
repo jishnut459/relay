@@ -6,7 +6,7 @@ import { WorkspaceSidebar } from "@/components/workspace-sidebar";
 import { MobileNavigation } from "@/components/mobile-navigation";
 import { Inbox } from "@/components/inbox";
 import { useDrafts } from "@/components/use-drafts";
-import { useScreen } from "@/components/use-screen";
+import { useScreen, useTouchSizes } from "@/components/use-screen";
 import { createPreviewRequest, members, user } from "./fixtures";
 
 // Only the inbox works here, so its button has nowhere to go.
@@ -20,16 +20,18 @@ const navigation = {
 export function InboxPreview() {
   const [chatOpen, setChatOpen] = useState(false);
   const screen = useScreen();
+  const touch = useTouchSizes();
   const [ready, setReady] = useState(false);
   const [request] = useState(createPreviewRequest);
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState(0);
+  const busy = running > 0;
   const [error, setError] = useState("");
   const draftStore = useDrafts("/workspaces/preview");
 
   useEffect(() => setReady(true), []);
 
   async function run(operation: () => Promise<void>) {
-    setBusy(true);
+    setRunning((n) => n + 1);
     setError("");
     try {
       await operation();
@@ -38,7 +40,7 @@ export function InboxPreview() {
         error instanceof Error ? error.message : "Preview action failed.",
       );
     } finally {
-      setBusy(false);
+      setRunning((n) => n - 1);
     }
   }
 
@@ -47,6 +49,7 @@ export function InboxPreview() {
   return (
     <div
       data-screen={screen}
+      data-touch={touch || undefined}
       className={`workspace-shell inbox-active ${chatOpen ? "chat-open" : ""}`}
     >
       <WorkspaceHeader

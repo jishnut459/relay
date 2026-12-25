@@ -1,5 +1,6 @@
 import { createAccount } from "./account";
 import { freshAuthWindow } from "./auth-window";
+import { openTool } from "./chat-controls";
 import { test, expect } from "@playwright/test";
 
 freshAuthWindow();
@@ -51,8 +52,7 @@ test("WATI quick replies are managed in the inbox and inserted as editable draft
   await page.goto("/");
   await page.getByRole("button", { name: /Aarav/ }).click();
   const reply = page.getByLabel("Reply message", { exact: true });
-  const openLibrary = () =>
-    page.getByRole("button", { name: "Quick replies", exact: true }).click();
+  const openLibrary = () => openTool(page, "Quick replies");
   await reply.fill("/");
   await page
     .getByRole("button", { name: "Create a quick response", exact: true })
@@ -287,13 +287,19 @@ test("WATI quick replies are managed in the inbox and inserted as editable draft
     await expect(list.getByRole("option")).toHaveCount(8);
     const listBounds = await list.boundingBox();
     const inputBounds = await reply.boundingBox();
+    // On phones the list also covers the width of "+" and Send.
+    const across =
+      width <= 720
+        ? await page.locator(".composer-box").boundingBox()
+        : inputBounds;
     expect(listBounds!.x).toBeGreaterThanOrEqual(0);
     expect(listBounds!.x + listBounds!.width).toBeLessThanOrEqual(width);
-    expect(listBounds!.width).toBeCloseTo(inputBounds!.width, 0);
+    expect(listBounds!.width).toBeCloseTo(across!.width, 0);
     expect(listBounds!.y + listBounds!.height).toBeLessThan(inputBounds!.y);
     const firstOption = list.getByRole("option").first();
     const rowBounds = await firstOption.boundingBox();
-    expect(rowBounds!.height).toBeLessThanOrEqual(40);
+    // Phones and tablets give each option a 44 px touch.
+    expect(rowBounds!.height).toBe(width <= 1000 ? 44 : 40);
     // Highlight covers the row up to the list border, without white side gutters.
     expect(rowBounds!.x - listBounds!.x).toBeLessThanOrEqual(1);
     expect(rowBounds!.width).toBeCloseTo(

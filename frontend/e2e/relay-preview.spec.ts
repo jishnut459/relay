@@ -1,5 +1,6 @@
 ﻿import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
+import { openChooser } from "./chat-controls";
 
 test.skip(
   !process.env.E2E_RELAY_PREVIEW,
@@ -110,7 +111,9 @@ for (const width of [320, 390, 768, 1440]) {
     const composer = page.getByRole("group", { name: "Message type" });
     await capture(page, "relay-revamp-" + width + "-thread");
     await reply.fill("Reply draft");
-    await page.getByLabel("Attach file").setInputFiles({
+    await (
+      await openChooser(page)
+    ).setFiles({
       name: "reply.pdf",
       mimeType: "application/pdf",
       buffer: Buffer.from("preview attachment"),
