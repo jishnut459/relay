@@ -28,6 +28,16 @@ export async function openTool(page: Page, name: Tool) {
   await page.getByRole("button", { name, exact: true }).click();
 }
 
+/** Opens the file chooser with a click, which also decides where the file goes. */
+export async function openChooser(page: Page) {
+  const chooser = page.waitForEvent("filechooser");
+  const label = page.locator('label[for="composer-file"]');
+  await page.getByRole("group", { name: "Message type" }).waitFor();
+  if (await label.isVisible()) await label.click();
+  else await openTool(page, "Attach file");
+  return chooser;
+}
+
 /** Phones have no room for the assignment button, so More offers it there. */
 export async function openAssignment(page: Page) {
   await page

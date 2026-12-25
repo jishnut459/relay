@@ -435,6 +435,43 @@ export function Inbox({
       }
     });
   };
+  /**
+   * Call as the file chooser opens. The chat and mode can change before a file is
+   * chosen, and closing the chat removes the input, so React would miss the event.
+   */
+  const chooseFile = (input: HTMLInputElement) => {
+    const id = selected,
+      mode = chat.mode;
+    const attach = (media: string) =>
+      draftStore.update((d) => edit(d, id, mode, { media }));
+    // Replaces the handler of an earlier chooser that was cancelled.
+    input.onchange = () => {
+      const f = input.files?.[0];
+      input.value = "";
+      if (f)
+        run(async () => {
+          if (inboxRequest !== api) {
+            const uploaded = await inboxRequest<{
+              id: string;
+            }>(base + "/media", "POST", f);
+            attach(uploaded.id);
+            return;
+          }
+          const res = await fetch(`/api/v1${base}/media`, {
+            method: "POST",
+            headers: {
+              "Content-Type": f.type,
+              "X-CSRF": "1",
+            },
+            body: f,
+            signal: sessionSignal,
+          });
+          if (!res.ok) throw new Error((await res.json()).detail);
+          const uploaded = await res.json();
+          attach(uploaded.id);
+        });
+    };
+  };
   const update = (data: {
     status?: string;
     assigned_to?: string;
@@ -1432,39 +1469,7 @@ export function Inbox({
                         className="sr-only"
                         accept="image/png,image/jpeg,application/pdf"
                         disabled={busy}
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          e.currentTarget.value = "";
-                          const id = selected,
-                            mode = chat.mode;
-                          const attach = (media: string) =>
-                            draftStore.update((d) =>
-                              edit(d, id, mode, { media }),
-                            );
-                          if (f)
-                            run(async () => {
-                              if (inboxRequest !== api) {
-                                const uploaded = await inboxRequest<{
-                                  id: string;
-                                }>(base + "/media", "POST", f);
-                                attach(uploaded.id);
-                                return;
-                              }
-                              const res = await fetch(`/api/v1${base}/media`, {
-                                method: "POST",
-                                headers: {
-                                  "Content-Type": f.type,
-                                  "X-CSRF": "1",
-                                },
-                                body: f,
-                                signal: sessionSignal,
-                              });
-                              if (!res.ok)
-                                throw new Error((await res.json()).detail);
-                              const uploaded = await res.json();
-                              attach(uploaded.id);
-                            });
-                        }}
+                        onClick={(e) => chooseFile(e.currentTarget)}
                       />
                       {!phone && (
                         <>

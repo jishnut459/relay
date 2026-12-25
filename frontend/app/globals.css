@@ -1801,6 +1801,48 @@
   }
   .EmojiPickerReact {
     --epr-emoji-padding: 7px;
+    --epr-header-padding: 8px var(--epr-horizontal-padding);
+    /* Transparent borders widen the touch area around the library's drawing. */
+    .epr-cat-btn {
+      height: 44px;
+      border-block: 7px solid transparent;
+      background-clip: padding-box;
+    }
+    .epr-skin-tone-host {
+      height: 44px;
+    }
+    .epr-skin-tones {
+      flex-basis: auto !important;
+      width: auto !important;
+      height: 44px;
+      padding: 0;
+    }
+    .epr-skin-tone-select {
+      display: flex;
+      width: auto;
+      height: 44px;
+    }
+    .epr-tone {
+      position: static;
+      width: 44px;
+      height: 44px;
+      transform: none !important;
+      border: 12px solid transparent;
+      border-radius: 16px;
+      background-clip: padding-box;
+    }
+    /* Closed, only the chosen tone shows. Open, all six cover the search box. */
+    .epr-skin-tones:has([tabindex="-1"]) [tabindex="-1"] {
+      display: none;
+    }
+    .epr-skin-tones:not(:has([tabindex="-1"])) {
+      position: absolute !important;
+      right: 0;
+      background: white;
+      [aria-pressed="true"] {
+        border-width: 8px;
+      }
+    }
   }
   .thread-list
     :is(

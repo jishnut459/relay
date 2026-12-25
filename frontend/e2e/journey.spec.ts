@@ -1,6 +1,11 @@
 import { mailTo, mailToken, setPassword, signUpThroughEmail } from "./account";
 import { freshAuthWindow } from "./auth-window";
-import { assignAgent, conversationStatus, showChats } from "./chat-controls";
+import {
+  assignAgent,
+  conversationStatus,
+  openChooser,
+  showChats,
+} from "./chat-controls";
 import { verifyEmailPreview } from "./email-preview";
 import { test, expect } from "@playwright/test";
 const password = "Qa7-correct-horse-battery-staple";
@@ -296,7 +301,9 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
   // Enter while it is disabled can skip the submission entirely.
   await agent.getByRole("button", { name: "Add tag", exact: true }).click();
   await expect(page.getByText("follow-up ×", { exact: true })).toBeVisible();
-  await agent.getByLabel("Attach file").setInputFiles({
+  await (
+    await openChooser(agent)
+  ).setFiles({
     name: "test.png",
     mimeType: "image/png",
     buffer: Buffer.from(

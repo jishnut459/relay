@@ -3,6 +3,7 @@ import {
   assignAgent,
   chooseMore,
   openAssignment,
+  openChooser,
   openTool,
 } from "./chat-controls";
 import { openPage } from "./navigate";
@@ -179,7 +180,7 @@ test("a draft survives leaving a chat and visiting another page", async ({
   await setup(page);
   await openChat(page);
   await replyBox(page).fill("Unsent reply text");
-  await page.getByLabel("Attach file").setInputFiles(png);
+  await (await openChooser(page)).setFiles(png);
   await expect(page.getByText("Attachment ready")).toBeVisible();
   await page.getByRole("button", { name: "Private note", exact: true }).click();
   await noteBox(page).fill("Unsent note text");
@@ -306,7 +307,7 @@ test("late results return to their own chat", async ({ page }) => {
   await expect(replyBox(page)).toHaveValue("");
 
   const releaseUpload = await hold(page, "**/media");
-  await page.getByLabel("Attach file").setInputFiles(png);
+  await (await openChooser(page)).setFiles(png);
   await row(page, "Another Customer").click();
   releaseUpload();
   await expect(row(page)).toContainText("Draft: Attachment");
@@ -319,7 +320,7 @@ test("late results return to their own chat", async ({ page }) => {
   await page.getByRole("button", { name: "× Remove" }).click();
   await page.unroute("**/media");
   const releaseAway = await hold(page, "**/media");
-  await page.getByLabel("Attach file").setInputFiles(png);
+  await (await openChooser(page)).setFiles(png);
   await page.getByRole("button", { name: "Workspace settings" }).click();
   await expect(page.getByLabel("Shared inbox")).toHaveCount(0);
   const uploaded = page.waitForResponse(
@@ -336,6 +337,50 @@ test("late results return to their own chat", async ({ page }) => {
   await expect(page.getByText("Attachment ready")).toBeVisible();
 });
 
+test("a file goes to the chat and mode its chooser was opened from", async ({
+  page,
+}) => {
+  await setup(page);
+  await openChat(page);
+  const ready = page.getByText("Attachment ready");
+  const choosers = {
+    label: () => openChooser(page),
+    keyboard: async () => {
+      const chooser = page.waitForEvent("filechooser");
+      await page.getByLabel("Attach file").press("Enter");
+      return chooser;
+    },
+  };
+  for (const open of Object.values(choosers)) {
+    const abandoned = await open();
+    await row(page, "Another Customer").click();
+    await expect(replyBox(page)).toBeVisible();
+    await abandoned.setFiles(png);
+    await expect(row(page)).toContainText("Draft: Attachment");
+    await expect(ready).toHaveCount(0);
+
+    // Opening it again here leaves nothing behind for the first chat.
+    await (await openChooser(page)).setFiles(png);
+    await expect(ready).toBeVisible();
+    await page.getByRole("button", { name: "× Remove" }).click();
+    await row(page).click();
+    await page.getByRole("button", { name: "× Remove" }).click();
+    await expect(ready).toHaveCount(0);
+  }
+
+  const forNote = async () => {
+    await noteMode(page).click();
+    return openChooser(page);
+  };
+  const chooser = await forNote();
+  await page.getByRole("button", { name: "Reply", exact: true }).click();
+  await chooser.setFiles(png);
+  await expect(page.getByLabel("Attach file")).toBeEnabled();
+  await expect(ready).toHaveCount(0);
+  await noteMode(page).click();
+  await expect(ready).toBeVisible();
+});
+
 test("changing workspace clears drafts and drops late uploads", async ({
   page,
 }) => {
@@ -345,7 +390,7 @@ test("changing workspace clears drafts and drops late uploads", async ({
   await openChat(page);
   await replyBox(page).fill("Left behind");
   const release = await hold(page, "**/media");
-  await page.getByLabel("Attach file").setInputFiles(png);
+  await (await openChooser(page)).setFiles(png);
 
   await page.getByRole("button", { name: "Workspace settings" }).click();
   for (const name of [second, first]) {
@@ -424,6 +469,22 @@ test.describe("one pane at a time", () => {
     await row(page, "Another Customer").click();
     await expect(replyBox(page)).toBeVisible();
     await expect(reason).toHaveCount(0);
+  });
+
+  test("a file chosen after the chat closed stays with that chat", async ({
+    page,
+  }) => {
+    await setup(page);
+    await openChat(page);
+    const chooser = await openChooser(page);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("button", { name: "Back to conversations" }).click();
+    await expect(replyBox(page)).toHaveCount(0);
+    await chooser.setFiles(png);
+    await expect(row(page)).toContainText("Draft: Attachment");
+    await row(page, "Another Customer").click();
+    await expect(replyBox(page)).toBeVisible();
+    await expect(page.getByText("Attachment ready")).toHaveCount(0);
   });
 
   test("a load error shows above the list", async ({ page }) => {
@@ -1065,6 +1126,61 @@ test.describe("device Back", () => {
   });
 });
 
+test("scrolling up wins over a message or image that arrives", async ({
+  page,
+}) => {
+  // Lets a test change the page before the scroll event reports the reader.
+  await page.addInitScript(() => {
+    const held = window as unknown as { holdScroll: boolean };
+    addEventListener(
+      "scroll",
+      (e) => held.holdScroll && e.stopImmediatePropagation(),
+      true,
+    );
+  });
+  const hold = (value: boolean) =>
+    page.evaluate(
+      (value) =>
+        ((window as unknown as { holdScroll: boolean }).holdScroll = value),
+      value,
+    );
+  const { api, base } = await openLongChat(page);
+  const history = page.getByLabel("Message history");
+  const fromLatest = () =>
+    history.evaluate((e) => e.scrollHeight - e.clientHeight - e.scrollTop);
+  const latest = page.getByRole("button", { name: "Jump to latest" });
+  const reading = bubbles(page).nth(15);
+  const top = async () => (await reading.boundingBox())!.y;
+  const scrollUp = () => history.evaluate((e) => (e.scrollTop -= 120));
+
+  await expect.poll(fromLatest).toBeLessThan(3);
+  let start = await top();
+  // An image that loads makes its message taller.
+  await history.evaluate((e) => {
+    const bubbles = e.querySelectorAll<HTMLElement>(".bubble");
+    e.scrollTop -= 120;
+    bubbles[bubbles.length - 1].style.minHeight = "300px";
+  });
+  await expect(latest).toBeVisible();
+  expect((await top()) - start).toBeCloseTo(120, 0);
+
+  await latest.click();
+  await expect.poll(fromLatest).toBeLessThan(3);
+  start = await top();
+  await hold(true);
+  await scrollUp();
+  await api(`${base}/fake/inbound`, "POST", {
+    id: crypto.randomUUID(),
+    name: "Test Customer",
+    phone: "919876541234",
+    body: "One more thing",
+  });
+  await expect(bubbles(page)).toHaveCount(22);
+  await hold(false);
+  await expect(latest).toBeVisible();
+  expect((await top()) - start).toBeCloseTo(120, 0);
+});
+
 const longName = "Venkatanarasimharajuvaripeta Traders";
 const chatSheet = (page: Page, name: string) =>
   page.getByRole("dialog", { name, exact: true });
@@ -1251,6 +1367,7 @@ async function openLongChat(page: Page) {
     });
   await openChat(page);
   await expect(bubbles(page)).toHaveCount(21);
+  return { api, base };
 }
 /** Everything that has to stay in reach above a keyboard. */
 async function expectReady(page: Page) {
@@ -1395,9 +1512,7 @@ for (const [width, height] of [
 
       // Attaching and emoji stay in the note. The other two are for customers.
       await noteMode(page).tap();
-      const chooser = page.waitForEvent("filechooser");
-      await openTool(page, "Attach file");
-      await (await chooser).setFiles(png);
+      await (await openChooser(page)).setFiles(png);
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(addButton(page)).toBeFocused();
       await expect(composer(page).getByText("Attachment ready")).toBeVisible();
@@ -1415,6 +1530,19 @@ for (const [width, height] of [
       // Focus on the search field would open the keyboard over the emoji.
       await expect(picker.getByPlaceholder("Search emoji")).not.toBeFocused();
       await expect(picker).toBeInViewport({ ratio: 1 });
+      const tones = picker.getByRole("button", { name: /^Skin tone/ });
+      const size = async (button: Locator) => (await bounds(button))!.slice(2);
+      await expect(tones).toHaveCount(1);
+      expect(await size(tones)).toEqual([44, 44]);
+      await tones.tap();
+      await expect(tones).toHaveCount(6);
+      for (const tone of await tones.all()) {
+        await expect(tone).toBeInViewport({ ratio: 1 });
+        expect(await size(tone)).toEqual([44, 44]);
+      }
+      await tones.nth(3).tap();
+      await expect(tones).toHaveCount(1);
+      await expect(tones).toHaveAccessibleName("Skin tone MEDIUM");
       await back();
       await expect(addButton(page)).toBeFocused();
       await openTool(page, "Add emoji");
@@ -1646,6 +1774,13 @@ for (const [width, height, keyboard] of [
       await show(rest / 2, 90, 2);
       expect(await variables()).toEqual([`${rest}px`, "40px"]);
 
+      // Turning the screen while zoomed makes the last size wrong.
+      await page.setViewportSize({ width: height, height: width });
+      await expect.poll(variables).toEqual(["", ""]);
+      await expect(sendReply(page)).toBeInViewport({ ratio: 1 });
+      await page.setViewportSize({ width, height });
+      await expect(shell).toHaveAttribute("data-screen", screen!);
+
       // Dialogs with a text field keep clear of the keyboard as well.
       await show(rest);
       await openTool(page, "Message templates");
@@ -1801,6 +1936,11 @@ for (const [width, height] of [
       expect(
         await search.evaluate((e) => parseFloat(getComputedStyle(e).fontSize)),
       ).toBeGreaterThanOrEqual(16);
+      // Nine groups share a row, so only their height can reach 44 px.
+      for (const button of await page
+        .locator(".epr-tone:visible, .epr-cat-btn")
+        .all())
+        expect((await bounds(button))![3]).toBe(44);
       const emoji = (await page
         .locator("[data-epr-category] button")
         .first()
