@@ -22,7 +22,9 @@ import {
   uploadMedia,
   type Definition,
   type HeaderFormat,
+  type Purpose,
 } from "@/lib/api";
+import { purposes } from "@/lib/whatsapp-template-rows";
 import { headerFileProblem, headerFiles } from "@/lib/whatsapp-template-files";
 import {
   orderButtons,
@@ -80,6 +82,7 @@ export function TemplateBuilder({
   connected,
   simulated,
   mediaHeaders,
+  reason,
   onClose,
   onSaved,
 }: {
@@ -88,8 +91,10 @@ export function TemplateBuilder({
   connected: boolean;
   simulated: boolean;
   mediaHeaders: boolean;
+  /** Why Meta rejected the template this one copies. */
+  reason?: string;
   onClose: () => void;
-  onSaved: (notice?: string) => void;
+  onSaved: (id: string, notice?: string) => void;
 }) {
   const [draft, setDraft] = useState(initial);
   const [saved, setSaved] = useState(() => JSON.stringify(initial.definition));
@@ -211,11 +216,12 @@ export function TemplateBuilder({
             revision: result.revision,
           });
         } catch (err) {
-          onSaved();
+          onSaved(result.id);
           throw err;
         }
       }
       onSaved(
+        result.id,
         submit
           ? simulated
             ? "Submitted for simulated review."
@@ -275,8 +281,14 @@ export function TemplateBuilder({
         <div className="min-h-0 flex-1 overflow-auto">
           <div className="mx-auto grid max-w-5xl grid-cols-1 items-start gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_340px]">
             <div className="min-w-0 space-y-4">
+              {reason && (
+                <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm break-words text-red-800">
+                  Meta rejected the original: {reason} Change the wording, then
+                  send this copy.
+                </p>
+              )}
               <Section title="Basics">
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2">
                   <label className="space-y-1 text-sm">
                     <span>Template name</span>
                     <Input
@@ -291,6 +303,28 @@ export function TemplateBuilder({
                       Lowercase letters, digits and underscores.
                     </span>
                   </label>
+                  <div className="space-y-1 text-sm">
+                    <label htmlFor="template-purpose">Purpose</label>
+                    <Select
+                      id="template-purpose"
+                      value={definition.purpose ?? ""}
+                      disabled={busy}
+                      className="w-full"
+                      onValueChange={(purpose) =>
+                        edit({ purpose: (purpose as Purpose) || undefined })
+                      }
+                    >
+                      <SelectItem value="">Other</SelectItem>
+                      {Object.entries(purposes).map(([purpose, label]) => (
+                        <SelectItem key={purpose} value={purpose}>
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </Select>
+                    <span className="block text-xs text-muted-foreground">
+                      Groups your templates in Relay.
+                    </span>
+                  </div>
                   <div className="space-y-1 text-sm">
                     <label htmlFor="template-category">Category</label>
                     <Select

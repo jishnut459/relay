@@ -1009,6 +1009,297 @@
   gap: 16px;
   align-items: stretch;
 }
+/* Templates: names on the left, one phone on the right. */
+.template-library {
+  --columns: 1;
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+@media (min-width: 721px) {
+  .template-library {
+    grid-template-columns: minmax(0, 1fr) 290px;
+  }
+}
+/* Phones, also held sideways: one column and the message in a sheet. */
+.workspace-shell[data-screen="phone"] {
+  .template-library,
+  .template-groups,
+  .template-group ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .template-group {
+    grid-column: auto;
+  }
+  .template-library .page-title {
+    font-size: 1.25rem;
+  }
+  .template-filters {
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .template-filters button {
+    flex-shrink: 0;
+    gap: 6px;
+    min-height: 44px;
+    padding: 6px 6px 6px 9px;
+    font-size: 13px;
+  }
+  .template-filters b {
+    min-width: 20px;
+    padding: 1px 5px;
+  }
+}
+.template-sheet [data-slot="dialog-title"] {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-height: 1.3;
+}
+.template-sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 8px;
+}
+.template-sheet-actions button {
+  flex: 1;
+}
+@media (min-width: 1001px) {
+  .template-library {
+    --columns: 2;
+    grid-template-columns: minmax(0, 1fr) 310px;
+    gap: 32px;
+  }
+}
+@media (min-width: 1440px) {
+  .template-library {
+    --columns: 3;
+    grid-template-columns: minmax(0, 1fr) 350px;
+    gap: 40px;
+  }
+}
+.template-groups {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: 24px 14px;
+}
+/* Small groups share a line. */
+.template-group {
+  grid-column: span 1;
+  min-width: 0;
+}
+.template-group h2 {
+  margin-bottom: 12px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.template-group ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px 14px;
+}
+@media (min-width: 1001px) {
+  .template-group[data-many] {
+    grid-column: span 2;
+  }
+  .template-group[data-many] ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1440px) {
+  .template-group[data-more] {
+    grid-column: span 3;
+  }
+  .template-group[data-more] ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.template-name {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 56px;
+  padding: 10px 8px 10px 15px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-card);
+}
+.template-name:hover {
+  border-color: #a9a9a9;
+}
+.template-name[data-shown] {
+  border-color: var(--color-foreground);
+  box-shadow: 0 0 0 1px var(--color-foreground);
+}
+.template-name-text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 9px;
+  min-width: 0;
+}
+.template-name-text button {
+  min-width: 0;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.template-name-text button::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  content: "";
+}
+.template-name-text button:focus-visible::after {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+/* Above the overlay that selects the template. */
+.template-name > button {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+}
+.template-tag,
+.template-filters b {
+  border-radius: 6px;
+  background: #e6e6e4;
+  color: #3d3d3d;
+  font-weight: 600;
+}
+.template-tag {
+  padding: 2px 8px;
+  font-size: 12.5px;
+}
+.template-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.template-filters button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 8px 7px 13px;
+  border: 1px solid #d0d0d0;
+  border-radius: 9px;
+  background: var(--color-card);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.template-filters b {
+  min-width: 24px;
+  padding: 1px 6px;
+  text-align: center;
+}
+.template-filters [data-kind="approved"] b {
+  background: #dcf1e2;
+  color: #17653a;
+}
+.template-tag[data-kind="rejected"],
+.template-filters [data-kind="rejected"] b {
+  background: #fbe1dd;
+  color: #a4231a;
+}
+.template-tag[data-kind="review"],
+.template-filters [data-kind="review"] b {
+  background: #fcebc4;
+  color: #694605;
+}
+.template-filters button[aria-pressed="true"] {
+  border-color: var(--color-foreground);
+  background: var(--color-foreground);
+  color: #fff;
+}
+.template-filters button[aria-pressed="true"] b {
+  background: #fff;
+  color: var(--color-foreground);
+}
+.template-sheet-actions [data-action="delete"],
+.template-menu [data-action="delete"] {
+  color: #a4231a;
+}
+.template-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: sticky;
+  top: 84px;
+  min-width: 0;
+  height: min(800px, calc(100dvh - 104px));
+  min-height: 420px;
+}
+.template-stage h2 {
+  display: -webkit-box;
+  flex-shrink: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  font-size: 18px;
+  font-weight: 600;
+}
+.template-about {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--color-muted-foreground);
+  font-size: 14px;
+}
+.template-about p {
+  overflow-wrap: anywhere;
+}
+.template-about [data-kind="rejected"] {
+  color: #a4231a;
+}
+.template-view {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  color: var(--color-muted-foreground);
+  font-size: 14px;
+}
+.template-view label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.template-view input {
+  width: 116px;
+  background: #fdeeb5;
+  color: var(--color-foreground);
+}
+.template-languages {
+  display: inline-flex;
+  flex-wrap: wrap;
+  overflow: hidden;
+  border: 1px solid #d0d0d0;
+  border-radius: 8px;
+  background: var(--color-card);
+}
+.template-languages button {
+  min-height: 36px;
+  padding: 6px 10px;
+}
+.template-languages button[aria-pressed="true"] {
+  background: #e6e6e4;
+  color: var(--color-foreground);
+  font-weight: 600;
+}
 /* The Automations page is full width; match the three template columns. */
 @media (min-width: 1280px) {
   section[aria-label="Quick replies"] .quick-response-cards {

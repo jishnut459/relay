@@ -12,7 +12,8 @@ const templateButton=object({type:{enum:["QUICK_REPLY","URL","PHONE_NUMBER","COP
 const headerFormat={enum:["IMAGE","VIDEO","DOCUMENT"]};
 const templateProperties={header_format:headerFormat,sample_media_id:str(),header:str(),header_parameter:str(),buttons:array(templateButton),name:str(),language:str(),body:str(),footer:str(),parameters:array(str()),parameter_format:{enum:["POSITIONAL","NAMED"]},category:str(),version:str(),simulated:boolean};
 const templateExamples={type:"object",additionalProperties:str(1024),maxProperties:21,description:"Samples by variable name. A header variable uses header:<name>."};
-const draftProperties={header_format:{enum:["","TEXT","IMAGE","VIDEO","DOCUMENT"]},header_media_id:str(36),category:{enum:["UTILITY","MARKETING"]},header:str(60),buttons:{type:"array",maxItems:10,items:templateButton},name:str(512),language:str(16),body:str(4096),footer:str(240),parameter_format:templateProperties.parameter_format,examples:templateExamples};
+const templatePurpose={enum:["","orders","appointments","payments","offers","festivals","feedback"],description:"Groups templates in Relay. Not sent to Meta."};
+const draftProperties={header_format:{enum:["","TEXT","IMAGE","VIDEO","DOCUMENT"]},header_media_id:str(36),category:{enum:["UTILITY","MARKETING"]},header:str(60),buttons:{type:"array",maxItems:10,items:templateButton},name:str(512),language:str(16),body:str(4096),footer:str(240),parameter_format:templateProperties.parameter_format,examples:templateExamples,purpose:templatePurpose};
 const schemas={
  Problem:object({type:str(),title:str(),status:{type:"integer",minimum:400,maximum:599},detail:str()},["type","title","status"]),
  User:object({id:uuid,email:{type:"string",format:"email"}}),
@@ -44,10 +45,10 @@ const schemas={
  ConversationUpdate:object({team_id:{type:"string",description:"Workspace team UUID; empty string routes to the default team. Changing teams clears the assignee unless a new eligible assignee is supplied."},assigned_to:{type:"string",description:"Workspace member UUID; empty string unassigns"},auto:boolean,status:{enum:["open","closed"]},tags:{type:"array",maxItems:10,items:str(40)},read:boolean},[]),
  ID:object({id:uuid}),
  Template:object(templateProperties),
- TemplateDraftDefinition:object(draftProperties),
+ TemplateDraftDefinition:object(draftProperties,Object.keys(draftProperties).filter(key=>key!=="purpose")),
  TemplateDraftInput:object({...draftProperties,revision:{type:"integer",minimum:0}},[]),
  TemplateDraft:object({id:uuid,revision:{type:"integer",minimum:1},definition:ref("TemplateDraftDefinition")}),
- TemplateLibraryEntry:object({...templateProperties,parameter_format:str(),id:str(),draft_id:uuid,revision:count,examples:templateExamples,status:str(),rejection:str(),unsupported:str(),notice:str(),editable:boolean,can_retry:boolean,deletable:boolean},[...Object.keys(templateProperties),"id","status","editable","can_retry"]),
+ TemplateLibraryEntry:object({...templateProperties,parameter_format:str(),id:str(),draft_id:uuid,revision:count,examples:templateExamples,status:str(),rejection:str(),unsupported:str(),notice:str(),editable:boolean,can_retry:boolean,deletable:boolean,purpose:templatePurpose},[...Object.keys(templateProperties),"id","status","editable","can_retry"]),
  TemplateLibrary:object({entries:array(ref("TemplateLibraryEntry")),connected:boolean,simulated:boolean,catalog_error:str(),media_headers:boolean},["entries","connected","simulated"]),
  QuickReply:object({id:uuid,name:str(120),body:str(4096),media_id:str(),content_type:str(),use_count:{type:"integer",minimum:0},updated_at:timestamp}),
  QuickReplyInput:object({name:{type:"string",minLength:1,maxLength:120},body:str(4096),media_id:str()},["name"]),

@@ -47,15 +47,41 @@ export function TemplateCardChat(props: Preview) {
   );
 }
 
-/** The whole message on a phone screen. */
-export function TemplatePhone(props: Preview) {
+/** The whole message on the chat wallpaper, without a drawn phone. */
+export function TemplateMessage(props: Preview) {
   return (
-    <div className="mx-auto w-full max-w-xs overflow-hidden rounded-[2rem] border-8 border-neutral-900">
-      <div className="flex items-center gap-2 bg-[#008069] px-4 py-3 text-white">
+    <div className={cn("rounded-xl", wallpaper)}>
+      <WhatsAppTemplatePreview {...props} highlighted />
+    </div>
+  );
+}
+
+/** The whole message on a phone screen. */
+export function TemplatePhone({
+  fill,
+  ...props
+}: Preview & {
+  /** Take the height of the container and scroll a long message inside. */
+  fill?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "mx-auto w-full max-w-xs overflow-hidden rounded-[2rem] border-8 border-neutral-900",
+        fill && "flex min-h-0 max-w-none flex-1 flex-col",
+      )}
+    >
+      <div className="flex shrink-0 items-center gap-2 bg-[#008069] px-4 py-3 text-white">
         <span className="size-8 rounded-full bg-white/25" />
         <span className="font-semibold">Your business</span>
       </div>
-      <div className={cn("min-h-72", wallpaper)}>
+      <div
+        className={cn(
+          fill ? "min-h-0 flex-1 overflow-auto" : "min-h-72",
+          wallpaper,
+        )}
+        {...(fill && { tabIndex: 0, role: "group", "aria-label": "Message" })}
+      >
         <WhatsAppTemplatePreview {...props} highlighted />
       </div>
     </div>
