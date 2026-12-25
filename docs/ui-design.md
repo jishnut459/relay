@@ -127,7 +127,11 @@ Layouts own gaps between components. Components own their internal padding.
     Inbox with its unread count, Contacts, Automations and More, which opens a
     sheet with the remaining pages. Hide the bar and the top bar while a chat
     is open. Keep controls clear of the notch and the home indicator with the
-    safe-area values.
+    safe-area values. The chat header is one row: Back, the customer's name with
+    the reply time left, Resolve or Reopen, and More. The name opens customer
+    details. More opens a sheet with assignment, customer details and
+    conversation history. Use dialogs for these, not menus or popovers, so the
+    device's Back closes them.
   - **Tablet** (721–1000 px): show a 64 px icon rail with tooltips on every
     page, and a 270 px queue beside the thread.
   - **Laptop** (1001–1279 px): show the labelled rail, and a 280 px queue beside

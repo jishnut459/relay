@@ -234,6 +234,14 @@
   background: var(--selected);
   font-weight: 600;
 }
+.more-sheet-value {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--secondary-text);
+}
 .account-avatar {
   display: grid;
   place-items: center;
@@ -617,13 +625,15 @@
   background: #fff;
 }
 .thread-heading-left,
+.thread-customer,
 .thread-heading-right {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
-.thread-heading-left {
+.thread-heading-left,
+.thread-customer {
   flex: 1;
 }
 .thread-heading-right {
@@ -692,16 +702,10 @@
     display: none;
   }
 }
-@container (max-width: 520px) {
-  [data-screen="phone"] .thread-header {
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  [data-screen="phone"] .thread-heading-left {
-    flex-basis: 100%;
-  }
-  [data-screen="phone"] .thread-heading-right {
-    margin-left: auto;
+/* Narrowest phones: the initials repeat the start of the name. */
+@container (max-width: 359px) {
+  [data-screen="phone"] .thread-header .customer-avatar {
+    display: none;
   }
 }
 /* Tablets keep one row, giving the space to the customer's name. */
@@ -1485,11 +1489,23 @@
     display: none;
   }
   .thread-header {
-    padding: 8px;
-    gap: 6px;
+    padding: 6px 8px 6px 4px;
+    gap: 8px;
+  }
+  .thread-heading-left,
+  .thread-heading-right {
+    gap: 4px;
+  }
+  .thread-customer {
+    position: relative;
+    min-height: 44px;
   }
   .thread-header h2 {
-    font-size: 14px;
+    font-size: 16px;
+    line-height: 22px;
+  }
+  .thread-resolve .thread-wide {
+    display: inline;
   }
   .bubble:not(.bubble-note) {
     max-width: 92%;
@@ -1603,6 +1619,18 @@
   .contact-overview {
     padding: 0;
   }
+}
+/* Held sideways, a phone is too wide for the controls' own touch sizes. */
+.assign-sheet :is([data-slot="button"], [data-slot="select-trigger"]),
+:root:has([data-screen="phone"]) [data-slot="select-content"] [role="option"] {
+  min-height: 44px;
+}
+.assign-sheet [data-slot="select-trigger"] {
+  width: 100%;
+  font-size: 14px;
+}
+.assign-sheet label > [data-slot="select-trigger"] {
+  margin-top: 8px;
 }
 .inbox-dialog > [data-slot="dialog-header"] {
   flex-shrink: 0;

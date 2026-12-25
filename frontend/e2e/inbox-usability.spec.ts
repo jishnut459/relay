@@ -1,4 +1,5 @@
 import { createAccount } from "./account";
+import { chooseMore } from "./chat-controls";
 import { test, expect, type Page, type Locator } from "@playwright/test";
 
 async function setup(page: Page, notes = 0) {
@@ -79,12 +80,9 @@ test("inbox dialogs fit short screens, keep actions visible and retain drafts", 
     [320, 568],
   ]) {
     await page.setViewportSize({ width, height });
-    await page
-      .getByRole("button", { name: "More conversation actions", exact: true })
-      .click();
-    await page
-      .getByRole("menuitem", { name: "Conversation history", exact: true })
-      .click();
+    await chooseMore(page, "Conversation history");
+    // On a phone it is a sheet that slides in.
+    await expect(dialog).toBeInViewport({ ratio: 1 });
     await withinViewport(page, dialog);
     await withinViewport(
       page,

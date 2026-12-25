@@ -1,4 +1,5 @@
 import { createAccount } from "./account";
+import { assignAgent, chooseMore } from "./chat-controls";
 import { openPage } from "./navigate";
 import {
   test,
@@ -257,8 +258,7 @@ test("a message still sending cannot be sent twice", async ({ page }) => {
     .click();
   await row(page).click();
   // Loading the history finishes a `run`, which frees the shared busy flag.
-  await page.getByRole("button", { name: "More conversation actions" }).click();
-  await page.getByRole("menuitem", { name: "Conversation history" }).click();
+  await chooseMore(page, "Conversation history");
   await page.keyboard.press("Escape");
   await expect(
     page.getByRole("button", { name: "Private note", exact: true }),
@@ -443,8 +443,7 @@ const contactDialog = (page: Page) =>
 async function openContact(page: Page) {
   if (await contactTrigger(page).isVisible())
     return contactTrigger(page).click();
-  await page.getByRole("button", { name: "More conversation actions" }).click();
-  await page.getByRole("menuitem", { name: "Contact details" }).click();
+  await chooseMore(page, "Contact details");
 }
 /** Left, top, width and height in whole pixels. */
 async function bounds(element: Locator) {
@@ -649,7 +648,6 @@ test("resizing keeps the chat, draft and focus", async ({ page }) => {
 });
 
 test("no sideways scrolling", async ({ page }) => {
-  const longName = "Venkatanarasimharajuvaripeta Traders";
   await setup(page, { names: [longName, "Another Customer"] });
   /** Parts of the page whose content is wider than they are. */
   const tooWide = () =>
@@ -694,9 +692,10 @@ const depth = (page: Page) =>
   page.evaluate(() => history.state?.relayDepth ?? 0);
 
 async function openHistory(page: Page) {
-  await page.getByRole("button", { name: "More conversation actions" }).click();
-  await page.getByRole("menuitem", { name: "Conversation history" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await chooseMore(page, "Conversation history");
+  await expect(
+    page.getByRole("dialog", { name: "Conversation history" }),
+  ).toBeVisible();
 }
 
 test.describe("device Back", () => {
@@ -985,6 +984,197 @@ test.describe("device Back", () => {
     await expect(replyBox(page)).toHaveCount(0);
     await expect(row(page)).toContainText("Draft: Keep me");
   });
+});
+
+const longName = "Venkatanarasimharajuvaripeta Traders";
+const chatSheet = (page: Page, name: string) =>
+  page.getByRole("dialog", { name, exact: true });
+const moreButton = (page: Page) =>
+  page.getByRole("button", { name: "More conversation actions", exact: true });
+/** Controls inside an element that are smaller than 44 px either way. */
+const smallControls = (element: Locator) =>
+  element.locator("button:visible").evaluateAll((controls) =>
+    controls
+      .filter((control) => {
+        const { width, height } = control.getBoundingClientRect();
+        return width < 44 || height < 44;
+      })
+      .map((c) => c.getAttribute("aria-label") || c.textContent),
+  );
+
+for (const width of [320, 390])
+  test.describe(`the phone chat header at ${width}px`, () => {
+    test.use({
+      viewport: { width, height: width === 320 ? 568 : 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+
+    test("the phone header stays on one row", async ({ page }) => {
+      await setup(page, { names: [longName] });
+      await openChat(page, longName);
+      const header = page.locator(".thread-header");
+      const buttons = (action: string) =>
+        [
+          "Back to conversations",
+          "Contact details",
+          action,
+          "More conversation actions",
+        ].map((name) => header.getByRole("button", { name, exact: true }));
+      const check = async (action: string, left: string | RegExp) => {
+        await expect(header.getByRole("button")).toHaveCount(4);
+        for (const button of buttons(action))
+          await expect(button).toBeInViewport({ ratio: 1 });
+        expect(await smallControls(header)).toEqual([]);
+        expect((await header.boundingBox())!.height).toBeLessThanOrEqual(64);
+        await expect(header.getByText(action, { exact: true })).toBeVisible();
+        const time = header.getByText(left);
+        await expect(time).toBeVisible();
+        expect(await time.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(
+          true,
+        );
+        // Next to each other, not on top of each other.
+        const edges = [];
+        for (const button of buttons(action))
+          edges.push((await button.boundingBox())!);
+        for (const [i, box] of edges.slice(1).entries())
+          expect(box.x).toBeGreaterThanOrEqual(edges[i].x + edges[i].width);
+      };
+      await check("Resolve", /^\d+[hm] left to reply$/);
+      await header.getByRole("button", { name: "Resolve" }).tap();
+      await check("Reopen", /^\d+[hm] left to reply$/);
+      await header.getByRole("button", { name: "Reopen" }).tap();
+      await check("Resolve", /^\d+[hm] left to reply$/);
+
+      // The list and the open chat's own copy of it.
+      await page.route(/\/conversations(\?|\/[\w-]{36}$)/, async (route) => {
+        if (route.request().method() !== "GET") return route.continue();
+        const response = await route.fetch();
+        const json = await response.json();
+        const expire = (chat: object) => ({
+          ...chat,
+          last_inbound: "2020-01-01T00:00:00Z",
+        });
+        await route.fulfill({
+          response,
+          json: Array.isArray(json) ? json.map(expire) : expire(json),
+        });
+      });
+      await openChat(page, longName);
+      await check("Resolve", "Reply window closed");
+      await header.getByRole("button", { name: "Resolve" }).tap();
+      await check("Reopen", "Reply window closed");
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    });
+
+    test("chat actions work from sheets", async ({ page }) => {
+      await setup(page, { names: [longName] });
+      await page.goto("about:blank");
+      await openChat(page, longName);
+      await expect.poll(() => depth(page)).toBe(1);
+      const entries = await page.evaluate(() => history.length);
+      const more = moreButton(page);
+      const actions = chatSheet(page, "Chat actions");
+      const { width, height } = page.viewportSize()!;
+
+      const name = page
+        .locator(".thread-header")
+        .getByRole("heading", { name: longName });
+      const box = (await name.boundingBox())!;
+      await page.touchscreen.tap(box.x + 20, box.y + box.height / 2);
+      await expect
+        .poll(() => bounds(contactDialog(page)))
+        .toEqual([0, 0, width, height]);
+      await expect(contactDialog(page).getByText(longName)).toBeVisible();
+      await page.goBack();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(contactTrigger(page)).toBeFocused();
+
+      await more.tap();
+      await expect(actions.getByRole("button")).toHaveText([
+        "Assigned to You",
+        "Contact details",
+        "Conversation history",
+        "Close",
+      ]);
+      await expect(actions).toBeInViewport({ ratio: 1 });
+      expect(await smallControls(actions)).toEqual([]);
+      await actions.getByRole("button", { name: "Close" }).tap();
+      await expect(actions).toHaveCount(0);
+      await expect(more).toBeFocused();
+
+      await assignAgent(page, "Unassigned");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(more).toBeFocused();
+      await expect(
+        page
+          .getByLabel("Message history")
+          .getByText(/^Conversation unassigned from/),
+      ).toBeVisible();
+      await more.tap();
+      await expect(
+        actions.getByRole("button", { name: /^Assigned to/ }),
+      ).toHaveText("Assigned to Unassigned");
+      await page.keyboard.press("Escape");
+      await expect(actions).toHaveCount(0);
+
+      for (const [item, title] of [
+        ["Assigned to", "Assign chat"],
+        ["Contact details", "Contact details"],
+        ["Conversation history", "Conversation history"],
+      ] as const) {
+        const sheet = chatSheet(page, title);
+        await chooseMore(page, item);
+        await expect(sheet).toBeVisible();
+        await expect(page.getByRole("dialog")).toHaveCount(1);
+        await expect(sheet.locator(":focus")).toHaveCount(1);
+        if (item === "Assigned to") {
+          await expect(sheet).toBeInViewport({ ratio: 1 });
+          expect(await smallControls(sheet)).toEqual([]);
+        }
+        // The sheet took over More's own entry.
+        await expect.poll(() => depth(page)).toBe(2);
+        expect(await page.evaluate(() => history.length)).toBe(entries + 1);
+        await page.goBack();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect(more).toBeFocused();
+        await expect(replyBox(page)).toBeVisible();
+        await expect.poll(() => depth(page)).toBe(1);
+      }
+      await page.goBack();
+      await expect(replyBox(page)).toHaveCount(0);
+      await page.goBack();
+      await expect(page).toHaveURL("about:blank");
+    });
+  });
+
+test("turning the screen swaps the header and keeps contact details", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openChat(page);
+  const manage = page.getByRole("button", { name: "Manage assignment" });
+  // Wider screens have a menu and a popover instead of these sheets.
+  for (const item of ["", "Assigned to"] as const) {
+    if (item) await chooseMore(page, item);
+    else await moreButton(page).click();
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(manage).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(manage).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  await chooseMore(page, "Contact details");
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await expect
+    .poll(() => bounds(contactDialog(page)))
+    .toEqual([480, 0, 340, 1180]);
+  await page.keyboard.press("Escape");
+  await expect(contactDialog(page)).toHaveCount(0);
+  await expect(moreButton(page)).toBeFocused();
 });
 
 const bar = (page: Page) =>
@@ -1469,5 +1659,22 @@ test.describe("around a notch", () => {
     await row(page).tap();
     await expect(replyBox(page)).toBeVisible();
     await expect.poll(unsafe).toEqual([]);
+    for (const item of [
+      "",
+      "Assigned to",
+      "Contact details",
+      "Conversation history",
+    ] as const) {
+      if (item) await chooseMore(page, item);
+      else await moreButton(page).tap();
+      const sheet = page.getByRole("dialog");
+      await expect(sheet).toHaveCount(1);
+      await expect(sheet).toBeInViewport({ ratio: 1 });
+      await expect.poll(unsafe).toEqual([]);
+      if (item !== "Contact details")
+        expect(await smallControls(sheet)).toEqual([]);
+      await page.goBack();
+      await expect(sheet).toHaveCount(0);
+    }
   });
 });

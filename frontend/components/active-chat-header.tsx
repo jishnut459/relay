@@ -6,13 +6,15 @@ import {
   Check,
   ChevronDown,
   Clock,
+  ContactRound,
+  History,
   MoreVertical,
   PanelRight,
   RotateCcw,
+  UserRound,
 } from "lucide-react";
 import { DropdownMenu, Popover } from "@/components/ui/overlays";
 import { Button } from "@/components/ui/button";
-import { Select, SelectItem } from "@/components/ui/select";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
   Dialog,
@@ -20,6 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { AssignmentControls } from "@/components/assignment-controls";
 import { useScreen } from "@/components/use-screen";
 import { replyWindow } from "@/lib/reply-window";
 import { InboxDialogContent } from "@/components/inbox-dialog";
@@ -33,6 +36,9 @@ type Update = (data: {
   auto?: boolean;
   tags?: string[];
 }) => Promise<void>;
+/** What is open over the chat. "more" and "assign" exist on phones alone. */
+type Sheet = "" | "more" | "assign" | "contact" | "history";
+
 export function ActiveChatHeader({
   conversation,
   teams,
@@ -61,9 +67,10 @@ export function ActiveChatHeader({
   onToggleDetails: () => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
-  const [contactOpen, setContactOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  // One value, so that one sheet can replace another but never cover it.
+  const [sheet, setSheet] = useState<Sheet>("");
   const screen = useScreen();
+  const phone = screen === "phone";
   const wide = screen === "desktop";
   // On desktop the details have a column. The dialog is centred there.
   const [contactCentered, setContactCentered] = useState(false);
@@ -71,12 +78,15 @@ export function ActiveChatHeader({
   if (screen !== lastScreen) {
     setLastScreen(screen);
     // The column takes over from an open panel, so there is only one copy.
-    if (wide && detailsVisible) setContactOpen(false);
+    if (wide && detailsVisible && sheet === "contact") setSheet("");
     else setContactCentered(wide);
+    // Other screens have a menu and a popover instead.
+    if (sheet === "more" || sheet === "assign") setSheet("");
   }
   const detailsButton = useRef<HTMLButtonElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
-  const contactOpener = useRef(moreButton);
+  const nameButton = useRef<HTMLButtonElement>(null);
+  const opener = useRef(moreButton);
   const resolveButton = useRef<HTMLButtonElement>(null);
   const resolveLabel = useRef<HTMLSpanElement>(null);
   const [resolveIconOnly, setResolveIconOnly] = useState(false);
@@ -104,21 +114,45 @@ export function ActiveChatHeader({
     : [0, 0];
   const timeLeft = hours ? `${hours}h` : `${minutes}m`;
   const closed = conversation?.status === "closed";
-  const contactSide =
-    screen === "phone" ? "full" : contactCentered ? "center" : "right";
-  const showContact = (opener: typeof moreButton) => {
-    contactOpener.current = opener;
+  const contactSide = phone ? "full" : contactCentered ? "center" : "right";
+  const showContact = (from: typeof moreButton) => {
+    opener.current = from;
     setContactCentered(wide);
-    setContactOpen(true);
+    setSheet("contact");
   };
   const showHistory = () => {
-    setHistoryOpen(true);
+    opener.current = moreButton;
+    setSheet("history");
     void onLoadHistory();
   };
   const toggleDetails = () => {
     if (wide) onToggleDetails();
     else showContact(detailsButton);
   };
+  const sheetProps = (name: Sheet) => ({
+    open: sheet === name,
+    // The sheet that takes over from this one must stay open.
+    onOpenChange: (open: boolean) => {
+      if (!open) setSheet((current) => (current === name ? "" : current));
+    },
+  });
+  const returnFocus = () => {
+    // The next sheet takes the focus itself.
+    if (sheet) return false;
+    // A resize can hide the button that opened this.
+    const from = opener.current.current;
+    return from?.getClientRects().length ? from : moreButton.current;
+  };
+  const assignment = (
+    <AssignmentControls
+      conversation={conversation}
+      teams={teams}
+      members={members}
+      user={user}
+      busy={busy}
+      onUpdate={onUpdate}
+    />
+  );
   return (
     <>
       <header className="thread-header">
@@ -131,128 +165,98 @@ export function ActiveChatHeader({
             aria-label="Back to conversations"
             onClick={onBack}
           >
-            <ArrowLeft size={16} />
+            <ArrowLeft className="size-5" />
           </Button>
-          <span className="customer-avatar size-9!">
-            {(conversation?.name || "?").slice(0, 2).toUpperCase()}
-          </span>
-          <div className="thread-identity">
-            <h2>{conversation?.name || "Conversation"}</h2>
-            {conversation && <p>+{conversation.phone}</p>}
+          <div className="thread-customer">
+            <span className="customer-avatar size-9!">
+              {(conversation?.name || "?").slice(0, 2).toUpperCase()}
+            </span>
+            <div className="thread-identity">
+              <h2>{conversation?.name || "Conversation"}</h2>
+              {conversation && (
+                <p>
+                  {!phone
+                    ? `+${conversation.phone}`
+                    : window.open
+                      ? `${timeLeft} left to reply`
+                      : "Reply window closed"}
+                </p>
+              )}
+            </div>
+            {phone && (
+              // Beside the heading, not around it, so the name stays a heading.
+              <button
+                ref={nameButton}
+                type="button"
+                className="absolute inset-0 rounded-md"
+                aria-label="Contact details"
+                aria-haspopup="dialog"
+                onClick={() => showContact(nameButton)}
+              />
+            )}
           </div>
         </div>
         <div className="thread-heading-right">
-          <Popover.Root>
-            <Popover.Trigger
-              render={
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="thread-square-action thread-assignee"
-                  aria-label="Manage assignment"
+          {!phone && (
+            <>
+              <Popover.Root>
+                <Popover.Trigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="thread-square-action thread-assignee"
+                      aria-label="Manage assignment"
+                    >
+                      {assigneeName ? (
+                        <>
+                          <span className="thread-wide text-muted-foreground">
+                            Assigned to
+                          </span>
+                          <b className="max-w-32 truncate font-semibold">
+                            {assigneeName}
+                          </b>
+                        </>
+                      ) : (
+                        <b className="font-semibold">Unassigned</b>
+                      )}
+                      <ChevronDown size={14} />
+                    </Button>
+                  }
+                />
+                <Popover.Portal>
+                  <Popover.Content
+                    align="start"
+                    sideOffset={8}
+                    className="thread-dropdown w-72 max-w-[calc(100vw-2rem)] space-y-3"
+                    aria-label="Assignment controls"
+                  >
+                    {assignment}
+                  </Popover.Content>
+                </Popover.Portal>
+              </Popover.Root>
+              <Tooltip content={window.description}>
+                <span
+                  className="thread-reply-window"
+                  tabIndex={0}
+                  aria-label={`Reply window: ${window.label}`}
                 >
-                  {assigneeName ? (
-                    <>
-                      <span className="thread-wide text-muted-foreground">
-                        Assigned to
-                      </span>
-                      <b className="max-w-32 truncate font-semibold">
-                        {assigneeName}
-                      </b>
-                    </>
+                  <Clock size={14} />
+                  {window.open ? (
+                    <span>
+                      {timeLeft}
+                      <span className="thread-wide"> left to reply</span>
+                    </span>
                   ) : (
-                    <b className="font-semibold">Unassigned</b>
+                    <span>
+                      <span className="thread-wide">Reply window </span>closed
+                    </span>
                   )}
-                  <ChevronDown size={14} />
-                </Button>
-              }
-            />
-            <Popover.Portal>
-              <Popover.Content
-                align="start"
-                sideOffset={8}
-                className="thread-dropdown w-72 max-w-[calc(100vw-2rem)] space-y-3"
-                aria-label="Assignment controls"
-              >
-                <label className="block space-y-2 text-xs">
-                  Assigned team
-                  <Select
-                    aria-label="Assign team"
-                    value={
-                      conversation?.team_id ||
-                      teams.find((t) => t.is_default)?.id ||
-                      ""
-                    }
-                    disabled={busy}
-                    onValueChange={(team_id) => onUpdate({ team_id })}
-                  >
-                    {teams.map((t) => (
-                      <SelectItem key={t.id} value={t.id}>
-                        {t.name}
-                      </SelectItem>
-                    ))}
-                  </Select>
-                </label>
-                <p className="text-xs font-semibold">Assigned teammate</p>
-                <Select
-                  aria-label="Assign agent"
-                  value={conversation?.assigned_to || ""}
-                  disabled={busy}
-                  onValueChange={(value) => onUpdate({ assigned_to: value })}
-                  className="w-full text-xs"
-                >
-                  <SelectItem value="">Unassigned</SelectItem>
-                  {members
-                    .filter(
-                      (member) =>
-                        member.role !== "agent" ||
-                        teams.some(
-                          (t) =>
-                            member.team_ids?.includes(t.id) &&
-                            (t.is_default || t.id === conversation?.team_id),
-                        ),
-                    )
-                    .map((member) => (
-                      <SelectItem key={member.id} value={member.id}>
-                        {member.id === user.id ? "You" : member.email}
-                        {member.available ? "" : " (away)"}
-                      </SelectItem>
-                    ))}
-                </Select>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => onUpdate({ auto: true })}
-                  >
-                    Auto assign
-                  </Button>
-                </div>
-              </Popover.Content>
-            </Popover.Portal>
-          </Popover.Root>
-          <Tooltip content={window.description}>
-            <span
-              className="thread-reply-window"
-              tabIndex={0}
-              aria-label={`Reply window: ${window.label}`}
-            >
-              <Clock size={14} />
-              {window.open ? (
-                <span>
-                  {timeLeft}
-                  <span className="thread-wide"> left to reply</span>
                 </span>
-              ) : (
-                <span>
-                  <span className="thread-wide">Reply window </span>closed
-                </span>
-              )}
-            </span>
-          </Tooltip>
+              </Tooltip>
+            </>
+          )}
           <Tooltip
             content={closed ? "Reopen" : "Resolve"}
             disabled={!resolveIconOnly}
@@ -261,9 +265,9 @@ export function ActiveChatHeader({
               ref={resolveButton}
               type="button"
               size="sm"
-              variant={closed ? "outline" : "default"}
+              variant={closed || phone ? "outline" : "default"}
               className={
-                closed
+                closed || phone
                   ? "thread-resolve"
                   : "thread-resolve bg-foreground text-white hover:bg-foreground/85"
               }
@@ -271,82 +275,134 @@ export function ActiveChatHeader({
               disabled={busy || !conversation}
               onClick={() => onUpdate({ status: closed ? "open" : "closed" })}
             >
-              {closed ? <RotateCcw size={14} /> : <Check size={14} />}
+              {!phone &&
+                (closed ? <RotateCcw size={14} /> : <Check size={14} />)}
               <span ref={resolveLabel} className="thread-wide">
                 {closed ? "Reopen" : "Resolve"}
               </span>
             </Button>
           </Tooltip>
-          <DropdownMenu.Root>
-            <Tooltip content="More conversation actions">
-              <DropdownMenu.Trigger
-                render={
-                  <Button
-                    ref={moreButton}
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="More conversation actions"
-                  >
-                    <MoreVertical size={17} />
-                  </Button>
-                }
-              />
-            </Tooltip>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content
-                align="end"
-                sideOffset={8}
-                className="thread-dropdown"
-              >
-                <DropdownMenu.Item
-                  className="thread-menu-item"
-                  onClick={showHistory}
-                >
-                  Conversation history
-                </DropdownMenu.Item>
-                <DropdownMenu.Item
-                  className="thread-menu-item"
-                  onClick={() => showContact(moreButton)}
-                >
-                  Contact details
-                </DropdownMenu.Item>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
-          <Tooltip
-            content={
-              wide && detailsVisible
-                ? "Hide contact details"
-                : "Show contact details"
-            }
-          >
+          {phone ? (
             <Button
-              ref={detailsButton}
+              ref={moreButton}
               type="button"
               variant="ghost"
               size="icon-sm"
-              className="thread-details"
-              aria-label="Contact details"
-              aria-expanded={wide ? detailsVisible : contactOpen}
-              onClick={toggleDetails}
+              className="thread-square-action"
+              aria-label="More conversation actions"
+              aria-haspopup="dialog"
+              onClick={() => {
+                opener.current = moreButton;
+                setSheet("more");
+              }}
             >
-              <PanelRight size={16} />
+              <MoreVertical className="size-5" />
             </Button>
-          </Tooltip>
+          ) : (
+            <>
+              <DropdownMenu.Root>
+                <Tooltip content="More conversation actions">
+                  <DropdownMenu.Trigger
+                    render={
+                      <Button
+                        ref={moreButton}
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="More conversation actions"
+                      >
+                        <MoreVertical size={17} />
+                      </Button>
+                    }
+                  />
+                </Tooltip>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content
+                    align="end"
+                    sideOffset={8}
+                    className="thread-dropdown"
+                  >
+                    <DropdownMenu.Item
+                      className="thread-menu-item"
+                      onClick={showHistory}
+                    >
+                      Conversation history
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item
+                      className="thread-menu-item"
+                      onClick={() => showContact(moreButton)}
+                    >
+                      Contact details
+                    </DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+              <Tooltip
+                content={
+                  wide && detailsVisible
+                    ? "Hide contact details"
+                    : "Show contact details"
+                }
+              >
+                <Button
+                  ref={detailsButton}
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="thread-details"
+                  aria-label="Contact details"
+                  aria-expanded={wide ? detailsVisible : sheet === "contact"}
+                  onClick={toggleDetails}
+                >
+                  <PanelRight size={16} />
+                </Button>
+              </Tooltip>
+            </>
+          )}
         </div>
       </header>
-      <Dialog open={contactOpen} onOpenChange={setContactOpen}>
+      <Dialog {...sheetProps("more")}>
         <InboxDialogContent
-          side={contactSide}
-          finalFocus={() => {
-            // A resize can hide the button that opened the details.
-            const opener = contactOpener.current.current;
-            return opener?.getClientRects().length
-              ? opener
-              : moreButton.current;
-          }}
+          side="bottom"
+          className="more-sheet"
+          finalFocus={returnFocus}
         >
+          <DialogHeader>
+            <DialogTitle>Chat actions</DialogTitle>
+          </DialogHeader>
+          <div className="inbox-dialog-body">
+            <button type="button" onClick={() => setSheet("assign")}>
+              <UserRound aria-hidden="true" />
+              Assigned to{" "}
+              <span className="more-sheet-value">
+                {assigneeName || "Unassigned"}
+              </span>
+            </button>
+            <button type="button" onClick={() => showContact(moreButton)}>
+              <ContactRound aria-hidden="true" />
+              Contact details
+            </button>
+            <button type="button" onClick={showHistory}>
+              <History aria-hidden="true" />
+              Conversation history
+            </button>
+          </div>
+        </InboxDialogContent>
+      </Dialog>
+      <Dialog {...sheetProps("assign")}>
+        <InboxDialogContent
+          side="bottom"
+          className="assign-sheet"
+          finalFocus={returnFocus}
+        >
+          <DialogHeader>
+            <DialogTitle>Assign chat</DialogTitle>
+          </DialogHeader>
+          <div className="inbox-dialog-body space-y-3">{assignment}</div>
+        </InboxDialogContent>
+      </Dialog>
+      <Dialog {...sheetProps("contact")}>
+        <InboxDialogContent side={contactSide} finalFocus={returnFocus}>
           <DialogHeader>
             <DialogTitle>Contact details</DialogTitle>
             <DialogDescription
@@ -358,8 +414,11 @@ export function ActiveChatHeader({
           <div className="inbox-dialog-body">{contactDetails}</div>
         </InboxDialogContent>
       </Dialog>
-      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
-        <InboxDialogContent>
+      <Dialog {...sheetProps("history")}>
+        <InboxDialogContent
+          side={phone ? "full" : "center"}
+          finalFocus={returnFocus}
+        >
           <DialogHeader>
             <DialogTitle>Conversation history</DialogTitle>
             <DialogDescription>
