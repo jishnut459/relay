@@ -169,12 +169,12 @@ const png = {
   ),
 };
 
-/** Holds back every POST to a path until released. */
-async function hold(page: Page, path: string) {
+/** Holds back every POST, or other method, to a path until released. */
+async function hold(page: Page, path: string | RegExp, method = "POST") {
   let release = () => {};
   const released = new Promise<void>((resolve) => (release = resolve));
   await page.route(path, async (route) => {
-    if (route.request().method() === "POST") await released;
+    if (route.request().method() === method) await released;
     await route.continue();
   });
   return release;
@@ -396,8 +396,12 @@ test("a reply whose answer was lost is not sent twice", async ({ page }) => {
   await expect(sendReply(page)).toBeEnabled();
   await expect(replyBox(page)).toHaveValue("Thanks See you soon");
   expect(await sent()).toEqual(["Your order is ready", "Thanks"]);
+  // The chat also reloads by itself. If that came first, the page would know
+  // already, and the click would send what is left without a notice.
+  const release = await hold(page, /\/messages\?limit/, "GET");
   await reconnect();
   await sendReply(page).click();
+  release();
   await expect(
     page.getByText("Your earlier message was sent after all."),
   ).toBeVisible();
