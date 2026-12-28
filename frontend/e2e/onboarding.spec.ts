@@ -204,8 +204,17 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
   await expect(setup.getByRole("alert")).toContainText(
     "Setup status temporarily unavailable",
   );
+  // Setup also checks by itself every few seconds. Answers wait for the press,
+  // or that check could remove the button first.
+  let release = () => {};
+  const pressed = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/workspaces\/[^/]+\/onboarding$/, async (route) => {
+    await pressed;
+    await route.continue();
+  });
   await page.unroute("**/api/v1/workspaces/*/onboarding");
   await page.getByRole("button", { name: "Retry setup status" }).click();
+  release();
   await expect(setup.getByRole("alert")).toHaveCount(0);
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
