@@ -1,21 +1,24 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { Plus, RefreshCw, Trash2 } from "lucide-react";
-import { InboxDialogContent } from "@/components/inbox-dialog";
+import { Plus, RefreshCw, Search } from "lucide-react";
 import {
   startDraft,
   TemplateBuilder,
   type Draft,
 } from "@/components/whatsapp-template-builder";
 import {
-  TemplateCardChat,
-  TemplatePhone,
-} from "@/components/whatsapp-template-bubble";
+  TemplateFilters,
+  TemplateNames,
+  type TemplateAction,
+} from "@/components/whatsapp-template-names";
+import {
+  TemplateSheet,
+  TemplateStage,
+} from "@/components/whatsapp-template-stage";
 import { TemplateStart } from "@/components/whatsapp-template-start";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -25,23 +28,22 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Select, SelectItem } from "@/components/ui/select";
-import { api, type Definition, type Template } from "@/lib/api";
-import { languageLabel, templateMatches } from "@/lib/whatsapp-templates";
+import { useScreen } from "@/components/use-screen";
+import { api, type Definition, type LibraryEntry } from "@/lib/api";
+import {
+  entryKey,
+  filterRows,
+  firstEntry,
+  rejectionText,
+  selectionFor,
+  shownEntry,
+  statusCounts,
+  templateRows,
+  type Row,
+  type StatusFilter,
+} from "@/lib/whatsapp-template-rows";
+import { languageLabel } from "@/lib/whatsapp-templates";
 
-type LibraryEntry = Template & {
-  id: string;
-  draft_id?: string;
-  revision?: number;
-  examples?: Record<string, string>;
-  status: string;
-  rejection?: string;
-  unsupported?: string;
-  notice?: string;
-  editable: boolean;
-  can_retry: boolean;
-  deletable?: boolean;
-};
 type Library = {
   entries: LibraryEntry[];
   connected: boolean;
@@ -49,13 +51,6 @@ type Library = {
   media_headers?: boolean;
   catalog_error?: string;
 };
-
-function statusLabel(status: string) {
-  return status
-    .toLowerCase()
-    .replaceAll("_", " ")
-    .replace(/^./, (letter) => letter.toUpperCase());
-}
 
 function entryDefinition(entry: LibraryEntry): Definition {
   return {
@@ -70,6 +65,7 @@ function entryDefinition(entry: LibraryEntry): Definition {
     buttons: entry.buttons ?? [],
     parameter_format: entry.parameter_format,
     examples: entry.examples ?? {},
+    purpose: entry.purpose,
   };
 }
 
@@ -86,16 +82,25 @@ export function WhatsAppTemplateLibrary({
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("");
-  const [status, setStatus] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [status, setStatus] = useState<StatusFilter>("");
+  const [selected, setSelected] = useState("");
+  const phone = useScreen() === "phone";
+  const [sheet, setSheet] = useState(false);
+  // A wider screen shows the message beside the list instead.
+  if (sheet && !phone) setSheet(false);
+  // Phones have no Approved filter, so it must not stay on unseen.
+  if (phone && status === "approved") setStatus("");
+  const searchOpen = !phone || searching || !!search;
+  const [customer, setCustomer] = useState("Priya");
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [reason, setReason] = useState("");
   const [retrying, setRetrying] = useState("");
   const [choosing, setChoosing] = useState(false);
   // The starting points replace the library, so each opens at its top.
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
   }, [choosing]);
-  const [viewing, setViewing] = useState("");
   const [doomed, setDoomed] = useState<LibraryEntry | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -125,26 +130,18 @@ export function WhatsAppTemplateLibrary({
   }, [base, revision]);
 
   const entries = library?.entries ?? [];
-  const matches = entries.filter(
-    (entry) =>
-      templateMatches(entry, search) &&
-      (!category || entry.category === category) &&
-      (!status || entry.status === status),
-  );
-  const statusOptions = [...new Set(entries.map((entry) => entry.status))]
-    .filter(Boolean)
-    .sort();
-  // Meta's three types, plus any other the provider reports.
-  const categoryOptions = [
-    ...new Set([
-      "UTILITY",
-      "MARKETING",
-      "AUTHENTICATION",
-      ...entries.map((entry) => entry.category),
-    ]),
-  ].filter(Boolean);
+  const allRows = templateRows(entries);
+  const rows = filterRows(allRows, search, status);
+  const shown = shownEntry(rows, selected, status);
+  const shownRow = shown && rows.find((row) => row.entries.includes(shown));
 
-  function duplicate(entry: LibraryEntry) {
+  function open(next: Draft, why = "") {
+    setNotice("");
+    setReason(why);
+    setDraft(next);
+  }
+
+  function duplicate(entry: LibraryEntry, why?: string) {
     let suffix = 2;
     let name: string;
     do {
@@ -154,11 +151,11 @@ export function WhatsAppTemplateLibrary({
         (item) => item.name === name && item.language === entry.language,
       )
     );
-    setDraft(startDraft({ ...entryDefinition(entry), name }));
+    open(startDraft({ ...entryDefinition(entry), name }), why);
   }
 
   function editDraft(entry: LibraryEntry) {
-    setDraft({
+    open({
       id: entry.draft_id!,
       revision: entry.revision!,
       definition: entryDefinition(entry),
@@ -209,83 +206,39 @@ export function WhatsAppTemplateLibrary({
     }
   }
 
-  const entryKey = (entry: LibraryEntry) =>
-    entry.id || `${entry.name}:${entry.language}`;
-  const viewed = entries.find((entry) => entryKey(entry) === viewing);
-
-  function badges(item: LibraryEntry) {
-    return (
-      <div className="flex flex-wrap gap-2">
-        <Badge variant="secondary">{statusLabel(item.status)}</Badge>
-        {item.category && (
-          <Badge variant="outline">{statusLabel(item.category)}</Badge>
-        )}
-      </div>
-    );
+  function act(action: TemplateAction, entry: LibraryEntry) {
+    setSheet(false);
+    // The phone shows what the action is about.
+    setSelected(entryKey(entry));
+    switch (action) {
+      case "fix":
+        return duplicate(
+          entry,
+          rejectionText(entry.rejection || "No reason was given.").replace(
+            /[^.!?]$/,
+            "$&.",
+          ),
+        );
+      case "edit":
+        return editDraft(entry);
+      case "retry":
+        return void retry(entry);
+      case "duplicate":
+        return duplicate(entry);
+      case "delete":
+        setDeleteError("");
+        setDoomed(entry);
+    }
   }
 
-  const preview = (item: LibraryEntry) => ({
-    headerFormat: item.header_format,
-    mediaUrl: item.sample_media_id
-      ? `/api/v1${base}/media/${item.sample_media_id}`
-      : undefined,
-    header: item.header,
-    headerValue: item.examples?.[item.header_parameter],
-    body: item.body,
-    footer: item.footer,
-    buttons: item.buttons,
-    values: item.examples ?? {},
+  const stage = (row: Row, entry: LibraryEntry) => ({
+    base,
+    row,
+    entry,
+    customer,
+    onCustomer: setCustomer,
+    onLanguage: (item: LibraryEntry) => setSelected(entryKey(item)),
   });
-
-  // Shared by the card and the detail dialog; an action closes the dialog first.
-  function actions(item: LibraryEntry) {
-    const act = (run: (entry: LibraryEntry) => void) => () => {
-      setViewing("");
-      run(item);
-    };
-    return (
-      <>
-        {item.editable && item.draft_id && (
-          <Button variant="outline" size="sm" onClick={act(editDraft)}>
-            Edit draft
-          </Button>
-        )}
-        {!item.unsupported && item.name && (
-          <Button variant="outline" size="sm" onClick={act(duplicate)}>
-            Duplicate
-          </Button>
-        )}
-        {item.deletable && (
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label="Delete"
-            title="Delete"
-            className="ml-auto"
-            onClick={act((entry) => {
-              setDeleteError("");
-              setDoomed(entry);
-            })}
-          >
-            <Trash2 />
-          </Button>
-        )}
-        {item.can_retry && (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!!retrying}
-            onClick={() => {
-              setViewing("");
-              void retry(item);
-            }}
-          >
-            Check and retry
-          </Button>
-        )}
-      </>
-    );
-  }
 
   const refreshLabel = library?.simulated
     ? "Refresh simulated catalog"
@@ -297,239 +250,185 @@ export function WhatsAppTemplateLibrary({
         onCancel={() => setChoosing(false)}
         onChoose={(definition) => {
           setChoosing(false);
-          setNotice("");
-          setDraft(startDraft(definition));
+          open(startDraft(definition));
         }}
       />
     );
 
   return (
     <>
-      {/* Stays in place while the cards scroll. */}
-      <div className="z-15 -mx-2 space-y-4 bg-background px-2 py-3 sm:sticky sm:top-16 in-data-[screen=phone]:static!">
-        {header(
-          <>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label={refreshLabel}
-              title={refreshLabel}
-              onClick={refresh}
-              disabled={loading}
-            >
-              <RefreshCw size={16} />
-            </Button>
-            <Button onClick={() => setChoosing(true)}>
-              <Plus size={16} /> New template
-            </Button>
-          </>,
-        )}
-        <div className="grid gap-2 sm:grid-cols-[minmax(0,2fr)_1fr_1fr]">
-          <Input
-            aria-label="Search template library"
-            placeholder="Search by name or message"
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <Select
-            aria-label="Filter templates by type"
-            value={category}
-            onValueChange={setCategory}
-          >
-            <SelectItem value="">All types</SelectItem>
-            {categoryOptions.map((item) => (
-              <SelectItem key={item} value={item}>
-                {statusLabel(item!)}
-              </SelectItem>
-            ))}
-          </Select>
-          <Select
-            aria-label="Filter templates by status"
-            value={status}
-            onValueChange={setStatus}
-          >
-            <SelectItem value="">All statuses</SelectItem>
-            {statusOptions.map((item) => (
-              <SelectItem key={item} value={item}>
-                {statusLabel(item)}
-              </SelectItem>
-            ))}
-          </Select>
-        </div>
-      </div>
-      <section className="space-y-4">
-        {library?.simulated && (
-          <Badge variant="secondary">Simulated review and delivery</Badge>
-        )}
-        {loading && (
-          <p role="status" className="text-sm">
-            Loading template library…
-          </p>
-        )}
-        {notice && (
-          <p role="status" className="text-sm">
-            {notice}
-          </p>
-        )}
-        {(loadError || library?.catalog_error) && (
-          <p role="alert" className="text-sm text-red-700">
-            {loadError || library?.catalog_error}
-          </p>
-        )}
-        {!loading &&
-          !matches.length &&
-          !loadError &&
-          !library?.catalog_error && (
-            <p className="text-sm text-muted-foreground">
-              {entries.length
-                ? "No templates match your filters."
-                : "Your template library is empty. Create a draft to get started."}
-            </p>
-          )}
-        <ul
-          className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
-          aria-label="Template library"
-        >
-          {matches.map((item) => {
-            const note =
-              (item.status === "REJECTED" && item.rejection) ||
-              item.unsupported ||
-              item.notice;
-            return (
-              <li key={entryKey(item)} className="min-w-0">
-                <Card className="relative h-full gap-0 overflow-hidden p-0 hover:border-foreground/30 hover:shadow-md">
-                  <div className="space-y-1 p-3">
-                    <h2 className="font-semibold">
-                      {/* The ::after overlay makes the whole card open the detail. */}
-                      <button
-                        type="button"
-                        className="block w-full truncate text-left after:absolute after:inset-0 after:z-[1]"
-                        onClick={() => setViewing(entryKey(item))}
-                      >
-                        {item.name || "Untitled draft"}
-                      </button>
-                    </h2>
-                    <div className="flex items-center gap-2 overflow-hidden whitespace-nowrap">
-                      {badges(item)}
-                      {item.language && (
-                        <span className="truncate text-xs text-muted-foreground">
-                          {languageLabel(item.language)}
-                        </span>
-                      )}
-                    </div>
-                    {note && (
-                      <p
-                        className={`line-clamp-1 break-words text-sm ${item.status === "REJECTED" && item.rejection ? "text-red-700" : "text-muted-foreground"}`}
-                      >
-                        {note}
-                      </p>
-                    )}
-                  </div>
-                  <TemplateCardChat {...preview(item)} />
-                  <div className="relative z-10 mt-auto flex min-h-14 flex-wrap gap-1.5 border-t p-3 max-sm:[&>button]:px-2 sm:gap-2">
-                    {actions(item)}
-                  </div>
-                </Card>
-              </li>
-            );
-          })}
-        </ul>
-        {viewed && (
-          <Dialog open onOpenChange={(open) => !open && setViewing("")}>
-            <InboxDialogContent className="sm:max-w-xl">
-              <DialogHeader>
-                <DialogTitle className="break-all">
-                  {viewed.name || "Untitled draft"}
-                </DialogTitle>
-                <DialogDescription>
-                  {viewed.language
-                    ? languageLabel(viewed.language)
-                    : "No language"}
-                </DialogDescription>
-              </DialogHeader>
-              <div className="inbox-dialog-body space-y-3 text-sm">
-                {badges(viewed)}
-                <TemplatePhone {...preview(viewed)} />
-                {viewed.status === "REJECTED" && viewed.rejection && (
-                  <p className="break-words text-red-700">{viewed.rejection}</p>
-                )}
-                {viewed.unsupported && (
-                  <p className="text-muted-foreground">{viewed.unsupported}</p>
-                )}
-                {viewed.notice && (
-                  <p className="text-muted-foreground">{viewed.notice}</p>
-                )}
-              </div>
-              <div className="flex shrink-0 flex-wrap justify-end gap-2 empty:hidden">
-                {actions(viewed)}
-              </div>
-            </InboxDialogContent>
-          </Dialog>
-        )}
-        {doomed && (
-          <Dialog
-            open
-            onOpenChange={(open) => !open && !deleting && setDoomed(null)}
-          >
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Delete template?</DialogTitle>
-                <DialogDescription className="break-all">
-                  {doomed.name || "Untitled draft"}
-                  {doomed.language && `, ${languageLabel(doomed.language)}`}
-                </DialogDescription>
-              </DialogHeader>
-              <p className="text-sm">
-                {doomed.status === "DRAFT"
-                  ? "This draft was never submitted and is removed from Relay."
-                  : "Only this language is deleted. Meta does not let an approved name be used again for 30 days."}
-              </p>
-              {deleteError && (
-                <p role="alert" className="text-sm text-red-700">
-                  {deleteError}
-                </p>
-              )}
-              <DialogFooter>
+      <div className="template-library">
+        <div className="min-w-0 space-y-4">
+          {header(
+            <>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label={refreshLabel}
+                title={refreshLabel}
+                onClick={refresh}
+                disabled={loading}
+              >
+                <RefreshCw size={16} />
+              </Button>
+              {phone && (
                 <Button
                   variant="outline"
-                  disabled={deleting}
-                  onClick={() => setDoomed(null)}
+                  size="icon"
+                  aria-label="Search templates"
+                  aria-expanded={searchOpen}
+                  onClick={() => {
+                    setSearch("");
+                    setSearching(!searchOpen);
+                  }}
                 >
-                  Cancel
+                  <Search size={16} />
                 </Button>
-                <Button
-                  variant="destructive"
-                  disabled={deleting}
-                  onClick={() => void remove(doomed)}
-                >
-                  Delete template
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        )}
-        {draft && (
-          <TemplateBuilder
-            base={base}
-            initial={draft}
-            simulated={!!library?.simulated}
-            mediaHeaders={!!library?.media_headers}
-            connected={!!library?.connected}
-            onClose={() => setDraft(null)}
-            onSaved={(message) => {
-              if (message) {
-                setDraft(null);
-                setNotice(message);
-                setSearch("");
-                setCategory("");
-                setStatus("");
-              }
-              refresh();
+              )}
+              <Button
+                size={phone ? "icon" : undefined}
+                aria-label="New template"
+                onClick={() => setChoosing(true)}
+              >
+                <Plus size={16} /> {!phone && "New template"}
+              </Button>
+            </>,
+          )}
+          {searchOpen && (
+            <Input
+              autoFocus={phone && searching}
+              aria-label="Search templates"
+              placeholder="Search templates"
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          )}
+          <TemplateFilters
+            phone={phone}
+            counts={statusCounts(allRows)}
+            filter={status}
+            onFilter={(next) => {
+              setStatus(next);
+              setSelected(selectionFor(allRows, selected, next));
             }}
           />
-        )}
-      </section>
+          {library?.simulated && (
+            <Badge variant="secondary">Simulated review and delivery</Badge>
+          )}
+          {loading && (
+            <p role="status" className="text-sm">
+              Loading templates…
+            </p>
+          )}
+          {notice && (
+            <p role="status" className="text-sm">
+              {notice}
+            </p>
+          )}
+          {(loadError || library?.catalog_error) && (
+            <p role="alert" className="text-sm text-red-700">
+              {loadError || library?.catalog_error}
+            </p>
+          )}
+          {!loading &&
+            !rows.length &&
+            (entries.length > 0 || !(loadError || library?.catalog_error)) && (
+              <p className="py-8 text-sm text-muted-foreground">
+                {entries.length
+                  ? "No templates match. Clear the search or choose All."
+                  : "No templates yet. Create your first one with New template."}
+              </p>
+            )}
+          <TemplateNames
+            phone={phone}
+            rows={rows}
+            shown={shownRow?.key}
+            busy={!!retrying}
+            onSelect={(row) => {
+              setSelected(entryKey(firstEntry(row, status) ?? row.lead));
+              setSheet(phone);
+            }}
+            onAction={act}
+          />
+        </div>
+        {shown &&
+          shownRow &&
+          (phone ? (
+            <TemplateSheet
+              {...stage(shownRow, shown)}
+              open={sheet}
+              busy={!!retrying}
+              onClose={() => setSheet(false)}
+              onAction={act}
+            />
+          ) : (
+            <TemplateStage {...stage(shownRow, shown)} />
+          ))}
+      </div>
+      {doomed && (
+        <Dialog
+          open
+          onOpenChange={(open) => !open && !deleting && setDoomed(null)}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Delete template?</DialogTitle>
+              <DialogDescription className="break-all">
+                {doomed.name || "Untitled draft"}
+                {doomed.language && `, ${languageLabel(doomed.language)}`}
+              </DialogDescription>
+            </DialogHeader>
+            <p className="text-sm">
+              {doomed.status === "DRAFT"
+                ? "This draft was never submitted and is removed from Relay."
+                : "Only this language is deleted. Meta does not let an approved name be used again for 30 days."}
+            </p>
+            {deleteError && (
+              <p role="alert" className="text-sm text-red-700">
+                {deleteError}
+              </p>
+            )}
+            <DialogFooter>
+              <Button
+                variant="outline"
+                disabled={deleting}
+                onClick={() => setDoomed(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={deleting}
+                onClick={() => void remove(doomed)}
+              >
+                Delete template
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+      {draft && (
+        <TemplateBuilder
+          base={base}
+          initial={draft}
+          simulated={!!library?.simulated}
+          mediaHeaders={!!library?.media_headers}
+          connected={!!library?.connected}
+          reason={reason}
+          onClose={() => setDraft(null)}
+          onSaved={(id, message) => {
+            setSelected(id);
+            if (message) {
+              setDraft(null);
+              setNotice(message);
+              setSearch("");
+              setStatus("");
+            }
+            refresh();
+          }}
+        />
+      )}
     </>
   );
 }

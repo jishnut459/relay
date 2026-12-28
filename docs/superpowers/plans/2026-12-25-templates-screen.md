@@ -28,7 +28,7 @@
 - **Languages:** templates with the same name share one row. A second entry with the same name and language gets its own row. Unnamed drafts never share a row.
 - **Row status:** the entry that most needs attention: rejected, then draft, then in review, then any other status, then approved. With several languages the label adds the language, for example "Rejected · Hindi".
 - **Status filters:** All, Approved, Rejected, In review, Drafts. A row is counted wherever any of its languages match. In review is `PENDING`, `IN_APPEAL` and `SUBMISSION_UNCONFIRMED`. Other statuses, such as `PAUSED`, appear under All with their own label.
-- **Menu:** with several languages, "⋯" lists each action once per language, because Delete removes one language only.
+- **Menu:** with several languages, "⋯" lists each action once per language, because Delete removes one language only. That includes Edit, Fix or Check and retry for every language the visible button does not serve.
 - **Check and retry** stays: it takes the place of Fix or Edit on an unconfirmed submission.
 - **The type filter goes.** The category stays visible beside the phone, because Meta can change it and it affects cost.
 - **Purpose in the current form:** starters set it. The form gets an optional Purpose field so a blank template can have one too.
@@ -124,7 +124,7 @@ export function valuesFor(entry: LibraryEntry, customer: string): { values: Reco
   - `statusKind`: `PENDING`, `IN_APPEAL` and `SUBMISSION_UNCONFIRMED` are `review`; `PAUSED` is `other`.
   - `groupRows` keeps the purpose order, puts rows without a purpose last under `"Other"`, and omits empty groups.
   - `filterRows` finds `order_shipped` by "order shipped", by `order_shipped` and by words in any language's body.
-  - `shownEntry`: returns the selected entry while its row is visible and it matches the filter; otherwise the first visible row's entry that matches the filter, preferring its `lead`; `undefined` with no rows.
+  - `shownEntry`: returns the selected entry while its row is visible, even when the filter found another language; otherwise the first visible row's entry that matches the filter, preferring its `lead`; `undefined` with no rows.
   - `primaryAction`: `retry` when `can_retry`; `fix` for `REJECTED` that is supported and named; `edit` when `editable` with a `draft_id`; otherwise `undefined`, including a rejected but unsupported entry.
   - `rejectionText("INVALID_FORMAT")` is `"Invalid format"`; `"Simulated rejection for review practice."` is unchanged.
   - `valuesFor` with "Priya Rao" sets `customer_name` to "Priya Rao" and `first_name` to "Priya", leaves `order_number` and a numbered `1` at their examples, and keeps every example when the customer is blank. It fills the header value the same way.

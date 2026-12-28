@@ -1,5 +1,10 @@
 import { setTimeout } from "node:timers/promises";
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Page,
+} from "@playwright/test";
 
 const mailpit = process.env.MAILPIT_URL || "http://localhost:8025";
 const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
@@ -47,7 +52,10 @@ export async function createAccount(
     let response = await send();
     // Every spec shares one address's sign-up limit.
     if (response.status() === 429) {
-      await setTimeout(Number(response.headers()["retry-after"]) * 1000);
+      const wait = Number(response.headers()["retry-after"]) * 1000;
+      // The wait is as long as a whole test, so it must not use up its time.
+      test.setTimeout(test.info().timeout + wait);
+      await setTimeout(wait);
       response = await send();
     }
     expect(response.ok(), `${path} returned ${response.status()}`).toBeTruthy();
