@@ -1036,15 +1036,15 @@
   }
   .template-filters {
     flex-wrap: nowrap;
-    gap: 6px;
+    gap: 4px;
     overflow-x: auto;
     scrollbar-width: none;
   }
   .template-filters button {
     flex-shrink: 0;
-    gap: 6px;
+    gap: 4px;
     min-height: 44px;
-    padding: 6px 6px 6px 9px;
+    padding: 6px 5px 6px 8px;
     font-size: 13px;
   }
   .template-filters b {
