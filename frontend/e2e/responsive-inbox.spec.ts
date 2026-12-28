@@ -2775,26 +2775,55 @@ test.describe("phone navigation", () => {
     expect(await scrollTop()).toBe(50);
   });
 
-  test("choosing a starting point opens at its top", async ({ page }) => {
+  test("Back goes through a new template one question at a time", async ({
+    page,
+  }) => {
     await setup(page);
     await page.setViewportSize({ width: 390, height: 440 });
     await page.goto("/");
     await openPage(page, "Automations");
-    const add = page.getByRole("button", { name: "New template" });
-    await expect(add).toBeVisible();
-    const scrollTop = () => page.evaluate(() => window.scrollY);
-    await page.evaluate(() => window.scrollTo(0, 40));
-    expect(await scrollTop()).toBe(40);
-    // A mouse click could scroll the button into view first.
-    await add.evaluate((button: HTMLElement) => button.click());
-    await expect(pageTitle(page, "Choose a starting point")).toBeVisible();
-    expect(await scrollTop()).toBe(0);
-    await page.evaluate(() => window.scrollTo(0, 40));
-    await page
-      .getByRole("button", { name: "Back to templates" })
-      .evaluate((button: HTMLElement) => button.click());
-    await expect(add).toBeVisible();
-    expect(await scrollTop()).toBe(0);
+    await page.getByRole("button", { name: "New template" }).click();
+    const start = page.getByRole("dialog", { name: "New template" });
+    // The last moment is far down, but its message is shown from the top.
+    await start.getByRole("button", { name: "Order feedback" }).click();
+    await expect(start.getByLabel("Message preview")).toBeInViewport({
+      ratio: 1,
+    });
+    await start.getByLabel("Order number").check();
+    await start
+      .getByRole("button", { name: "Next: check the wording" })
+      .click();
+    const editor = page.getByRole("dialog", { name: "Your template" });
+    const message = editor.getByRole("textbox", { name: "Message" });
+    await expect(message).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => depth(page)).toBe(1);
+
+    // Changes are not lost without asking.
+    await message.press("ControlOrMeta+End");
+    await page.keyboard.type(" Thanks.");
+    await page.goBack();
+    const discard = page.getByRole("dialog", { name: "Discard your changes?" });
+    await expect(discard).toBeVisible();
+    await expect.poll(() => depth(page)).toBe(2);
+    await page.goBack();
+    await expect(discard).toHaveCount(0);
+    await expect(message).toContainText("Thanks.");
+    await expect.poll(() => depth(page)).toBe(1);
+    await page.goBack();
+    await discard.getByRole("button", { name: "Discard" }).click();
+
+    await expect(start.getByLabel("Order number")).toBeChecked();
+    await expect.poll(() => depth(page)).toBe(1);
+    await page.goBack();
+    await expect(
+      start.getByRole("heading", { name: "When will you send this?" }),
+    ).toBeVisible();
+    await expect.poll(() => depth(page)).toBe(1);
+    await page.goBack();
+    await expect(start).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "New template" }),
+    ).toBeVisible();
   });
 
   test("the bar's labels fit above a keyboard", async ({ page }) => {
