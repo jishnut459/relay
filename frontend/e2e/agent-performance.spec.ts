@@ -87,7 +87,7 @@ test("agent performance filters and focused activity sampling", async ({
   await page.clock.runFor(20_000);
   expect(samples).toHaveLength(idleCount);
 
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await page.getByRole("link", { name: "Reports", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Team performance" }),
   ).toBeVisible();

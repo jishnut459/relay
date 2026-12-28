@@ -117,7 +117,7 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
     page.getByRole("heading", { name: "Set up your WhatsApp inbox" }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Workspace settings", exact: true })
+    .getByRole("link", { name: "Workspace settings", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Settings", exact: true }),
@@ -129,7 +129,7 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
   await expect(page.getByRole("status")).toHaveText("Business profile saved");
   await page
     .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: "WhatsApp", exact: true })
+    .getByRole("link", { name: "WhatsApp", exact: true })
     .click();
   await page
     .getByRole("button", { name: "Connect simulated WhatsApp" })
@@ -156,7 +156,7 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
   // Invite a teammate and accept the single-use link from local email capture.
   await page
     .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: "Team", exact: true })
+    .getByRole("link", { name: "Team", exact: true })
     .click();
   await page
     .getByRole("button", { name: "User Management", exact: true })
@@ -199,7 +199,7 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
   await expect(
     agent.getByRole("heading", { name: "Team Inbox", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Team Inbox", exact: true }).click();
+  await page.getByRole("link", { name: "Team Inbox", exact: true }).click();
   await page.getByRole("button", { name: "Simulate message" }).click();
   await page.getByLabel("Customer name").fill("Demo Customer");
   await page
@@ -435,19 +435,19 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
     page.getByRole("img", { name: `Signed in as ${agentEmail}` }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Workspace settings", exact: true })
+    .getByRole("link", { name: "Workspace settings", exact: true })
     .click();
   await expect(
     page.getByRole("button", { name: "Save business profile", exact: true }),
   ).toBeDisabled();
   await page
     .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: "Team", exact: true })
+    .getByRole("link", { name: "Team", exact: true })
     .click();
   await expect(
     page.getByRole("button", { name: "User Management", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Automations", exact: true }).click();
+  await page.getByRole("link", { name: "Automations", exact: true }).click();
   await expect(
     page.getByRole("heading", {
       name: "Automations are coming soon",
@@ -472,17 +472,17 @@ test("order update template values preview and delivery", async ({ page }) => {
     page.getByRole("heading", { name: "Set up your WhatsApp inbox" }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Workspace settings", exact: true })
+    .getByRole("link", { name: "Workspace settings", exact: true })
     .click();
   await page
     .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: "WhatsApp", exact: true })
+    .getByRole("link", { name: "WhatsApp", exact: true })
     .click();
   await page
     .getByRole("button", { name: "Connect simulated WhatsApp" })
     .click();
   await expect(page.getByText("Your simulated number is ready")).toBeVisible();
-  await page.getByRole("button", { name: "Team Inbox", exact: true }).click();
+  await page.getByRole("link", { name: "Team Inbox", exact: true }).click();
   await page.getByRole("button", { name: "Simulate message" }).click();
   await page.getByLabel("Customer name").fill("Template Customer");
   await page.getByRole("button", { name: "Receive message" }).click();

@@ -46,7 +46,7 @@ test("business navigation is a rail on desktop and a bottom bar on phones", asyn
     expect(topbarBox!.x).toBe(0);
     expect(topbarBox!.width).toBe(width);
     if (width === 1440) {
-      const inboxButton = nav.getByRole("button", {
+      const inboxButton = nav.getByRole("link", {
         name: "Team Inbox",
         exact: true,
       });
@@ -101,11 +101,10 @@ test("business navigation is a rail on desktop and a bottom bar on phones", asyn
     ]) {
       await openPage(page, label);
       await expect(
-        nav.getByRole("button", {
-          // Phones keep Campaigns under More.
-          name: phone && label === "Campaigns" ? "More" : label,
-          exact: true,
-        }),
+        // Phones keep Campaigns under More.
+        phone && label === "Campaigns"
+          ? nav.getByRole("button", { name: "More", exact: true })
+          : nav.getByRole("link", { name: label, exact: true }),
       ).toHaveAttribute("aria-current", "page");
       await expect(
         page.getByRole("heading", {
@@ -196,7 +195,7 @@ test("business navigation is a rail on desktop and a bottom bar on phones", asyn
     ).toBeVisible();
     await page
       .getByRole("navigation", { name: "Settings sections" })
-      .getByRole("button", { name: "Team", exact: true })
+      .getByRole("link", { name: "Team", exact: true })
       .click();
     await page
       .getByRole("button", { name: "User Management", exact: true })

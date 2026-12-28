@@ -29,7 +29,7 @@ test.beforeEach(async ({ page, context, baseURL }) => {
   });
   await api(`/workspaces/${id}/connection`, "PUT", { mode: "fake" });
   await page.goto("/");
-  await page.getByRole("button", { name: "Automations", exact: true }).click();
+  await page.getByRole("link", { name: "Automations", exact: true }).click();
   await page.getByRole("tab", { name: "Templates" }).click();
 });
 

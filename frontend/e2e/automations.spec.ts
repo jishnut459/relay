@@ -132,7 +132,7 @@ test("a second workspace never shows the first workspace's replies", async ({
   });
   await page.reload();
   await page
-    .getByRole("button", { name: "Workspace settings", exact: true })
+    .getByRole("link", { name: "Workspace settings", exact: true })
     .click();
   await page.getByRole("combobox", { name: "Switch workspace" }).click();
   await page.getByRole("option", { name: "Second shop" }).click();

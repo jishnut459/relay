@@ -22,8 +22,21 @@ export function createBackStack(
   let closing = 0;
   /** The layer Back asked to close, until we know whether it did. */
   let asked: Layer | undefined;
+  /** A move to another page that waits for our own `go` to land. */
+  let waiting: (() => void) | undefined;
+  /** A move to another page is under way. A `go` of ours would cancel it. */
+  let leaving = false;
   let scheduled = false;
   let stopped = false;
+
+  function startWaiting() {
+    const run = waiting;
+    waiting = undefined;
+    if (!run) return false;
+    leaving = true;
+    run();
+    return true;
+  }
 
   /** Closes one layer at a time, and stops at one that stays open. */
   function closeNext() {
@@ -39,7 +52,8 @@ export function createBackStack(
   function reconcile() {
     scheduled = false;
     if (stopped) return;
-    if (trip && !trip.late) return;
+    if (leaving || (trip && !trip.late)) return;
+    if (startWaiting()) return;
     closeNext();
     if (asked) return reconcileSoon();
     const current = depth();
@@ -86,6 +100,22 @@ export function createBackStack(
         reconcileSoon();
       };
     },
+    /**
+     * Moves to another page with `run`, which may take a while to add its
+     * entry. Call `landed` when the new page shows.
+     */
+    leave(run: () => void) {
+      if (stopped) return;
+      waiting = run;
+      if (!trip || trip.late) startWaiting();
+    },
+    /** The new page shows. Its own entry starts without layers. */
+    landed() {
+      if (!leaving) return;
+      leaving = false;
+      expected = depth();
+      reconcileSoon();
+    },
     /** Leaves history alone from now on, so that a reload is not cancelled. */
     stop() {
       stopped = true;
@@ -93,6 +123,8 @@ export function createBackStack(
     /** Call on every `popstate`. */
     popped() {
       if (stopped) return;
+      // The person's own Back or Forward cancels a move that has not landed.
+      leaving = false;
       const current = depth();
       // Zero when our own `go` landed, and less on Forward.
       const steps = current === trip?.to ? 0 : expected - current;
