@@ -8,7 +8,9 @@ import {
   type RefObject,
 } from "react";
 import { FileText, Image as ImageIcon, X } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, type Template } from "@/lib/api";
+import type { useApprovedTemplates } from "@/components/use-approved-templates";
+import { matchingChoices } from "@/lib/template-fills";
 import {
   QuickReplyBody,
   QuickReplyTools,
@@ -120,6 +122,9 @@ export function QuickReplyInput({
   libraryOpen,
   onLibraryOpenChange,
   variables,
+  templates,
+  onSlash,
+  onTemplate,
 }: {
   base: string;
   request?: typeof api;
@@ -134,6 +139,11 @@ export function QuickReplyInput({
   libraryOpen: boolean;
   onLibraryOpenChange: (value: boolean) => void;
   variables: Record<string, string>;
+  /** Also offered while a slash command is all there is in the box. */
+  templates?: ReturnType<typeof useApprovedTemplates>;
+  /** Reports whether templates are being offered, as they load only then. */
+  onSlash: (offered: boolean) => void;
+  onTemplate: (template: Template) => void;
 }) {
   const touch = useTouchKeyboard();
   const screen = useScreen();
@@ -166,7 +176,27 @@ export function QuickReplyInput({
   }, []);
   const suggestions = matchingReplies(replies, range?.query || "");
   const visible = !!range && !note && !readOnly && !libraryOpen;
-  const highlighted = Math.min(active, Math.max(0, suggestions.length - 1));
+  const offered =
+    visible && !!templates && range.start === 0 && range.end === value.length;
+  const choices =
+    offered && !templates.loading
+      ? matchingChoices(templates.choices, range.query)
+      : [];
+  // Quick replies come first, and the arrow keys go through both.
+  const options = [
+    ...(loading ? [] : suggestions).map((reply) => () => pick(reply, true)),
+    ...choices.map(({ template }) => () => {
+      setRange(null);
+      onTemplate(template);
+    }),
+  ];
+  const firstChoice = options.length - choices.length;
+  const highlighted = Math.min(active, Math.max(0, options.length - 1));
+  const reportSlash = useRef(onSlash);
+  useLayoutEffect(() => {
+    reportSlash.current = onSlash;
+  });
+  useEffect(() => reportSlash.current(offered), [offered]);
   useEffect(() => {
     if (visible)
       document
@@ -230,9 +260,12 @@ export function QuickReplyInput({
             className="quick-reply-suggestions"
             id="quick-reply-suggestions"
             role="listbox"
-            aria-label="Quick replies"
+            aria-label={
+              offered ? "Quick replies and templates" : "Quick replies"
+            }
             onMouseDown={(event) => event.preventDefault()}
           >
+            {offered && <h3 aria-hidden="true">Quick replies</h3>}
             {loading ? (
               <p role="status">Loading quick replies…</p>
             ) : suggestions.length ? (
@@ -279,6 +312,45 @@ export function QuickReplyInput({
                 )}
               </p>
             )}
+            {offered && (
+              <div role="group" aria-label="Templates">
+                <h3 aria-hidden="true">Templates</h3>
+                {choices.map(({ template, title, language }, index) => (
+                  <div
+                    id={`quick-reply-${firstChoice + index}`}
+                    key={template.version}
+                    role="option"
+                    aria-selected={highlighted === firstChoice + index}
+                    className={
+                      highlighted === firstChoice + index ? "active" : ""
+                    }
+                    onPointerMove={() => setActive(firstChoice + index)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={options[firstChoice + index]}
+                  >
+                    <span className="template-option">
+                      {title}
+                      {language && (
+                        <span className="template-choice-language">
+                          {" "}
+                          {language}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                ))}
+                {!choices.length && (
+                  <p>
+                    {templates.loading
+                      ? "Loading templates…"
+                      : templates.error ||
+                        (range.query
+                          ? "No templates match your search."
+                          : "No approved templates yet.")}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         )}
         <Textarea
@@ -289,9 +361,7 @@ export function QuickReplyInput({
           aria-controls={visible ? "quick-reply-suggestions" : undefined}
           aria-expanded={visible}
           aria-activedescendant={
-            visible && suggestions.length
-              ? `quick-reply-${highlighted}`
-              : undefined
+            visible && options.length ? `quick-reply-${highlighted}` : undefined
           }
           placeholder={
             // One line on the narrowest phone.
@@ -301,7 +371,7 @@ export function QuickReplyInput({
                 : "Write a reply"
               : note
                 ? "Note for your team. The customer will not see it."
-                : "Type a message, or / for quick replies"
+                : "Type a message, or / for quick replies and templates"
           }
           value={value}
           maxLength={4096}
@@ -325,18 +395,16 @@ export function QuickReplyInput({
                 setRange(null);
                 return;
               }
-              if (!suggestions.length || loading) {
+              if (!options.length) {
                 if (e.key === "Enter" && !touch) e.preventDefault();
                 return;
               }
               e.preventDefault();
               if (e.key === "ArrowDown")
-                setActive((highlighted + 1) % suggestions.length);
+                setActive((highlighted + 1) % options.length);
               else if (e.key === "ArrowUp")
-                setActive(
-                  (highlighted + suggestions.length - 1) % suggestions.length,
-                );
-              else pick(suggestions[highlighted], true);
+                setActive((highlighted + options.length - 1) % options.length);
+              else options[highlighted]();
             } else if (
               isSendKey({
                 key: e.key,

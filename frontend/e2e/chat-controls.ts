@@ -1,5 +1,17 @@
 import type { Page } from "@playwright/test";
 
+/** The list of templates: above the reply box, or a sheet on phones. */
+export const templateMenu = (page: Page) =>
+  page.getByRole("dialog", { name: "Choose a template" });
+
+/** The template that is being filled in, in place of the reply box. */
+export const templateReply = (page: Page) =>
+  page.getByRole("form", { name: /^Template: / });
+
+/** Quick picks once a customer can only get a template. */
+export const suggestions = (page: Page) =>
+  page.getByRole("list", { name: "Suggested templates" });
+
 /** Chooses from the chat's More menu, which is a sheet on phones. */
 export async function chooseMore(
   page: Page,

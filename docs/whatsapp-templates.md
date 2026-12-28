@@ -14,6 +14,15 @@ Names are grouped by purpose, with one phone beside them that shows the chosen m
 
 `purpose` is an optional part of a draft: `orders`, `appointments`, `payments`, `offers`, `festivals` or `feedback`. Starters set it, and the form has a **Purpose** field. Relay never sends it to Meta. Templates without one appear under **Other**: those made in WhatsApp Manager, and those submitted before this field existed, because a submitted template cannot be edited.
 
+## Using a template in a chat
+
+Press **Message templates**, or type `/` in an empty reply box, and choose a name. The message takes the place of the reply box, with a gap for each value. The customer's name fills itself in. Tab or Enter moves to the next gap, and **Send template** stays off until every gap is filled, including a header file, link ending or coupon code. Enter never sends from a gap.
+
+- Closing the template brings back any typed reply. What was typed into the gaps stays with that chat until the page is reloaded, and is never shown in another chat.
+- 24 hours after the customer last wrote, the reply box is replaced by three suggested templates and **See all**. Suggestions are the workspace's most-sent templates, then the first approved ones. Private notes stay available, and an unfinished reply is kept.
+- If an answer from Relay is lost, sending the same values again cannot repeat the message. With other values, Relay first checks whether the earlier message arrived.
+- If Meta's approval or wording changed meanwhile, nothing is sent and the list opens again.
+
 ## API
 
 All routes below are scoped to `/api/v1/workspaces/{workspace}`. The full contract is in [OpenAPI](openapi.yaml).
@@ -24,10 +33,10 @@ All routes below are scoped to `/api/v1/workspaces/{workspace}`. The full contra
 | `POST /template-drafts` | Owner/admin creates an incomplete draft and receives its ID and revision. |
 | `PUT /template-drafts/{draft}` | Owner/admin replaces an editable draft with its current revision. A stale revision or an active submission returns 409. |
 | `POST /template-drafts/{draft}/submit` | Owner/admin validates and submits a saved revision. A 204 means Meta acknowledged the submission or it was reconciled. Read the library for the actual review outcome. |
-| `GET /templates` | Workspace members receive approved, sendable definitions and their versions. Examples remain in the management library. |
+| `GET /templates` | Workspace members receive approved, sendable definitions and their versions, with `purpose` and `uses`. `uses` counts this workspace's sends in the current connection mode, without failed ones. Examples remain in the management library. |
 | `POST /conversations/{conversation}/messages` | Queue the chosen name, language and `template_version`, with `template_named_values` keyed by name or ordered `template_values` for positional fields. Header and button values go in `template_extra_values` (`header`, `button.<index>`). Existing positional callers can omit the version. The server renders the body and checks conversation access and the selected definition. |
 
-The outbox checks the current account, approval and definition before dispatch. A changed or revoked template leaves a failed message in the timeline and prompts the agent to reopen the picker. A provider send with an uncertain outcome uses the existing delivery reconciliation workflow.
+The outbox checks the current account, approval and definition before dispatch. A changed or revoked template leaves a failed message in the timeline and prompts the agent to choose a template again. A provider send with an uncertain outcome uses the existing delivery reconciliation workflow.
 
 A submission intent is stored before the external POST. An interrupted attempt is reconciled using the original WABA, name, language and complete definition, including examples. An occupied name and language with a different definition requires review in WhatsApp Manager. When the catalog is successfully read and the name and language are absent after two minutes, the owner can explicitly check again and retry. You can continue editing local drafts during a connection or permission failure.
 

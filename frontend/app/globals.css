@@ -933,6 +933,206 @@
   margin-top: 6px;
   text-decoration: underline;
 }
+/* Templates in the inbox: the list, and one that is being filled in. */
+.template-menu {
+  display: flex;
+  width: min(340px, calc(100vw - 32px));
+  max-height: min(420px, var(--available-height));
+}
+.template-choices {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+.template-choice-list {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.template-choice-list h3,
+.quick-reply-suggestions h3 {
+  padding: 8px 12px 2px;
+  color: var(--secondary-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.template-choice-list button {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.template-choice-list button:hover {
+  background: var(--color-accent);
+}
+.template-choice-list button:focus-visible {
+  outline-offset: -2px;
+}
+.template-choice-language {
+  color: var(--secondary-text);
+  font-weight: 400;
+}
+.quick-reply-suggestions .template-option {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.quick-reply-suggestions [role="group"] > p {
+  padding: 8px 16px 12px;
+  color: var(--secondary-text);
+  font-size: 13px;
+}
+.composer-closed {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 14px 14px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.template-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  > li {
+    max-width: 100%;
+  }
+  [data-slot="button"] {
+    max-width: 100%;
+    height: auto;
+    min-height: 36px;
+    padding-block: 6px;
+    white-space: normal;
+    text-align: left;
+  }
+}
+.template-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.template-reply-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  position: relative;
+  min-height: 32px;
+  padding-right: 48px;
+  h3 {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  button {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+}
+.template-reply-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  /* Leaves room for the chat's header and Send above a keyboard. */
+  max-height: clamp(88px, var(--viewport-height, 100dvh) - 300px, 340px);
+  padding: 10px 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #cde8d3;
+  border-radius: 13px;
+  background: #e9f7ec;
+  font-size: 15px;
+  line-height: 2.1;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.template-gap {
+  width: calc(var(--chars) * 1ch + 12px);
+  max-width: 100%;
+  padding: 2px 6px;
+  border-bottom: 2px solid #a87c0b;
+  border-radius: 5px 5px 0 0;
+  background: #fdeeb5;
+  color: var(--foreground);
+  font-weight: inherit;
+  line-height: 1.4;
+  @supports (field-sizing: content) {
+    field-sizing: content;
+    width: auto;
+    min-width: 5ch;
+  }
+  &::placeholder {
+    color: #6b4f05;
+    opacity: 1;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: 1px;
+  }
+}
+.template-reply-button {
+  padding-top: 6px;
+  border-top: 1px solid #bfdfc6;
+  font-weight: 600;
+  text-align: center;
+}
+.template-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  img {
+    max-height: 72px;
+    border-radius: 6px;
+  }
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 4px 12px;
+    border-bottom: 2px solid #a87c0b;
+    border-radius: 6px 6px 0 0;
+    background: #fdeeb5;
+    font-weight: 600;
+    cursor: pointer;
+    &:focus-within {
+      outline: 2px solid var(--foreground);
+      outline-offset: 1px;
+    }
+  }
+}
+.template-reply-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--secondary-text);
+  font-size: 13px;
+  button {
+    flex-shrink: 0;
+  }
+}
+.inbox-active[data-touch] {
+  .template-gap {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .template-file label,
+  .template-suggestions [data-slot="button"] {
+    min-height: 44px;
+  }
+  .template-reply-head {
+    min-height: 44px;
+  }
+}
 .quick-response-dialog {
   transition: none;
   width: min(850px, calc(100vw - 32px - 2 * env(safe-area-inset-left)));
@@ -1882,6 +2082,10 @@
       grid-area: 2 / 1 / auto / -1;
       margin: 0;
     }
+  }
+  .composer-closed {
+    grid-area: 2 / 1 / auto / -1;
+    padding: 2px 4px;
   }
   .composer-mode {
     grid-area: 1 / 1 / auto / -1;

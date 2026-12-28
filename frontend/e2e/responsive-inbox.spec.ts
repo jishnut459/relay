@@ -5,6 +5,8 @@ import {
   openAssignment,
   openChooser,
   openTool,
+  suggestions,
+  templateReply,
 } from "./chat-controls";
 import { openPage } from "./navigate";
 import {
@@ -83,10 +85,14 @@ async function setup(
   return { api, base, name, email };
 }
 
-async function openChat(page: Page, name = "Test Customer") {
+async function openChat(page: Page, name = "Test Customer", expired = false) {
   await page.goto("/");
   await page.getByRole("button", { name: new RegExp(name) }).click();
-  await expect(page.getByLabel("Reply message", { exact: true })).toBeVisible();
+  await expect(
+    expired
+      ? suggestions(page)
+      : page.getByLabel("Reply message", { exact: true }),
+  ).toBeVisible();
 }
 
 test.describe("on a touch phone", () => {
@@ -163,12 +169,12 @@ const png = {
   ),
 };
 
-/** Holds back every POST to a path until released. */
-async function hold(page: Page, path: string) {
+/** Holds back every POST, or other method, to a path until released. */
+async function hold(page: Page, path: string | RegExp, method = "POST") {
   let release = () => {};
   const released = new Promise<void>((resolve) => (release = resolve));
   await page.route(path, async (route) => {
-    if (route.request().method() === "POST") await released;
+    if (route.request().method() === method) await released;
     await route.continue();
   });
   return release;
@@ -390,8 +396,12 @@ test("a reply whose answer was lost is not sent twice", async ({ page }) => {
   await expect(sendReply(page)).toBeEnabled();
   await expect(replyBox(page)).toHaveValue("Thanks See you soon");
   expect(await sent()).toEqual(["Your order is ready", "Thanks"]);
+  // The chat also reloads by itself. If that came first, the page would know
+  // already, and the click would send what is left without a notice.
+  const release = await hold(page, /\/messages\?limit/, "GET");
   await reconnect();
   await sendReply(page).click();
+  release();
   await expect(
     page.getByText("Your earlier message was sent after all."),
   ).toBeVisible();
@@ -1432,7 +1442,7 @@ for (const width of [320, 390])
           json: Array.isArray(json) ? json.map(expire) : expire(json),
         });
       });
-      await openChat(page, longName);
+      await openChat(page, longName, true);
       await check("Resolve", "Reply window closed");
       await header.getByRole("button", { name: "Resolve" }).tap();
       await check("Reopen", "Reply window closed");
@@ -1796,10 +1806,12 @@ for (const [width, height] of [
           json: Array.isArray(json) ? json.map(expire) : expire(json),
         });
       });
-      await openChat(page);
-      await replyBox(page).fill("Too late");
-      await above(composer(page).getByText("The 24-hour reply window"));
-      const choose = page.getByRole("button", { name: "Choose a template" });
+      await openChat(page, "Test Customer", true);
+      const explained = composer(page).getByText("After 24 hours WhatsApp");
+      await expect(explained).toBeInViewport({ ratio: 1 });
+      await expect(replyBox(page)).toHaveCount(0);
+      expect(await smallControls(composer(page))).toEqual([]);
+      const choose = page.getByRole("button", { name: "See all" });
       await expect(choose).toBeInViewport({ ratio: 1 });
       await choose.tap();
       await expect(chatSheet(page, "Choose a template")).toBeVisible();
@@ -2084,11 +2096,13 @@ for (const [width, height] of [
       await expect(dialog.getByRole("listitem").first()).toBeVisible();
       await check(dialog);
       await dialog
-        .getByRole("button", { name: /order_update/ })
+        .getByRole("button", { name: /^Order update/ })
         .first()
         .tap();
-      await check(dialog);
-      await close();
+      await expect(dialog).toHaveCount(0);
+      await check(templateReply(page));
+      await page.keyboard.press("Escape");
+      await expect(templateReply(page)).toHaveCount(0);
       await openTool(page, "Quick replies");
       await expect(
         dialog.getByRole("button", { name: "Use welcome" }),

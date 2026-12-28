@@ -216,7 +216,8 @@ test("WATI quick replies are managed in the inbox and inserted as editable draft
     "Edited quick reply",
   );
   await reply.fill("/");
-  await expect(list.getByRole("option")).toHaveCount(2);
+  // Two quick replies, then the simulator's three templates.
+  await expect(list.getByRole("option")).toHaveCount(5);
   await reply.press("ArrowDown");
   await expect(reply).toHaveAttribute("aria-activedescendant", "quick-reply-1");
   await reply.press("Escape");
@@ -284,7 +285,7 @@ test("WATI quick replies are managed in the inbox and inserted as editable draft
     await page.setViewportSize({ width, height: 900 });
     await reply.fill("");
     await reply.fill("/");
-    await expect(list.getByRole("option")).toHaveCount(8);
+    await expect(list.getByRole("option")).toHaveCount(11);
     const listBounds = await list.boundingBox();
     const inputBounds = await reply.boundingBox();
     // On phones the list also covers the width of "+" and Send.
@@ -322,7 +323,7 @@ test("WATI quick replies are managed in the inbox and inserted as editable draft
     await reply.press("ArrowUp");
     await expect(reply).toHaveAttribute(
       "aria-activedescendant",
-      "quick-reply-7",
+      "quick-reply-10",
     );
     await expect(list.getByRole("option").last()).toBeInViewport();
     await page.mouse.move(0, 0);
