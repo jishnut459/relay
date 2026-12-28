@@ -6,10 +6,12 @@ import {
   Settings,
   Workflow,
 } from "lucide-react";
+import type { Screen } from "@/lib/screens";
 
 export type NavigationProps = {
   view: string;
-  navigate: (view: string) => void;
+  /** The address of a screen. */
+  pathTo: (screen: Screen) => string;
   canManageWorkspace: boolean;
   preview?: boolean;
   unread?: number;
@@ -18,9 +20,13 @@ export type NavigationProps = {
 /** The pages this person can open, in order, for the rail and the phone bar. */
 export function navigationItems({
   view,
+  pathTo,
   canManageWorkspace,
   preview = false,
-}: Pick<NavigationProps, "view" | "canManageWorkspace" | "preview">) {
+}: Pick<
+  NavigationProps,
+  "view" | "pathTo" | "canManageWorkspace" | "preview"
+>) {
   return [
     {
       id: "inbox",
@@ -34,8 +40,8 @@ export function navigationItems({
       id: "automation",
       name: "Automations",
       Icon: Workflow,
-      opens: canManageWorkspace ? "templates" : "automation",
-      views: ["automation", "quick-replies", "templates"],
+      opens: "templates",
+      views: ["quick-replies", "templates"],
     },
     ...(canManageWorkspace
       ? [{ id: "reports", name: "Reports", Icon: ChartNoAxesColumn }]
@@ -45,13 +51,14 @@ export function navigationItems({
       name: "Workspace settings",
       phoneLabel: "Settings",
       Icon: Settings,
+      opens: "settings/business",
     },
   ].map(({ id, name, Icon, phoneLabel = name, opens = id, views = [id] }) => ({
     id,
     name,
     phoneLabel,
     Icon,
-    opens,
+    href: pathTo(opens as Screen),
     current: views.includes(view),
     disabled: preview && id !== "inbox",
     accessibleName:

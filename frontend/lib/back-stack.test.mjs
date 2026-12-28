@@ -42,6 +42,9 @@ function tab(entries = [null], index = entries.length - 1) {
     /** The person travels, before any waiting timer runs. */
     travel: land,
     depth: () => history.state?.relayDepth ?? 0,
+    position: () => index,
+    /** A push: the browser reports no `popstate` for it. */
+    travelQuietly: (to) => (index = to),
     closed: [],
     open(name, { refuses = false, order } = {}) {
       const close = stack.add(() => {
@@ -322,4 +325,82 @@ test("a step that was under way when the stack stopped is not repeated", () => {
   page.wait();
   page.settle();
   assert.equal(page.depth(), 1);
+});
+
+/** A router's push: it adds an entry without a depth, some time after the click. */
+const arrive = (page) => {
+  const index = page.entries.length;
+  page.entries.push({ page: index });
+  page.travelQuietly(index);
+  page.stack.landed();
+};
+
+test("closing a sheet does not cancel a move to another page", () => {
+  const page = tab();
+  const closeSheet = page.open("sheet");
+  page.settle();
+  let moves = 0;
+  page.stack.leave(() => moves++);
+  closeSheet();
+  page.settle();
+  assert.equal(moves, 1);
+  assert.equal(page.depth(), 1); // No `go` while the move is under way.
+
+  arrive(page);
+  page.settle();
+  assert.equal(page.depth(), 0);
+  assert.equal(page.entries.length, 3);
+
+  // One Back passes the sheet's leftover entry.
+  page.travel(-1);
+  page.settle();
+  assert.equal(page.position(), 0);
+  assert.deepEqual(page.closed, []);
+});
+
+test("a move waits for our own step to land", () => {
+  const page = tab();
+  const closeSheet = page.open("sheet");
+  page.settle();
+  closeSheet();
+  page.runTimers();
+  let moves = 0;
+  page.stack.leave(() => moves++);
+  assert.equal(moves, 0);
+  page.settle();
+  assert.equal(moves, 1);
+  assert.equal(page.depth(), 0);
+});
+
+test("a layer on the new page is protected once the page shows", () => {
+  const page = tab();
+  page.stack.leave(() => {});
+  page.open("dialog");
+  page.settle();
+  assert.equal(page.depth(), 0);
+  arrive(page);
+  page.settle();
+  assert.equal(page.depth(), 1);
+  page.travel(-1);
+  page.settle();
+  assert.deepEqual(page.closed, ["dialog"]);
+});
+
+test("Back during a move closes layers again", () => {
+  const page = tab();
+  page.open("chat");
+  page.settle();
+  page.stack.leave(() => {});
+  page.travel(-1);
+  page.settle();
+  assert.deepEqual(page.closed, ["chat"]);
+  assert.equal(page.depth(), 0);
+});
+
+test("a stopped stack starts no move", () => {
+  const page = tab();
+  page.settle();
+  page.stack.stop();
+  page.stack.leave(() => assert.fail("moved"));
+  page.settle();
 });

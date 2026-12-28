@@ -1,12 +1,13 @@
 "use client";
 
 import { Ellipsis } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useState, type AriaAttributes, type ReactNode } from "react";
 import {
   navigationItems,
   unreadCount,
   type NavigationProps,
 } from "@/components/navigation-items";
+import { ScreenLink } from "@/components/screen-link";
 import {
   Dialog,
   DialogContent,
@@ -15,14 +16,29 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
+/** A page of the bar or its sheet. The preview cannot open most of them. */
+function BarLink({
+  disabled,
+  href,
+  onClick,
+  ...props
+}: AriaAttributes & {
+  disabled: boolean;
+  href: string;
+  onClick?: () => void;
+  children: ReactNode;
+}) {
+  return disabled ? (
+    <button type="button" disabled {...props} />
+  ) : (
+    <ScreenLink href={href} onClick={onClick} {...props} />
+  );
+}
+
 const barPages = ["inbox", "contacts", "automation"];
 
 /** The bar at the bottom of a phone, with the remaining pages under More. */
-export function MobileNavigation({
-  navigate,
-  unread = 0,
-  ...props
-}: NavigationProps) {
+export function MobileNavigation({ unread = 0, ...props }: NavigationProps) {
   const [moreOpen, setMoreOpen] = useState(false);
   const unreadId = useId();
   const items = navigationItems(props);
@@ -34,14 +50,13 @@ export function MobileNavigation({
         .map((item) => {
           const showUnread = item.id === "inbox" && unread > 0;
           return (
-            <button
+            <BarLink
               key={item.id}
-              type="button"
+              href={item.href}
               aria-current={item.current ? "page" : undefined}
               aria-label={item.accessibleName}
               aria-describedby={showUnread ? unreadId : undefined}
               disabled={item.disabled}
-              onClick={() => navigate(item.opens)}
             >
               <span className="bottom-bar-icon">
                 <item.Icon aria-hidden="true" />
@@ -57,7 +72,7 @@ export function MobileNavigation({
                 )}
               </span>
               {item.phoneLabel}
-            </button>
+            </BarLink>
           );
         })}
       <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
@@ -77,20 +92,17 @@ export function MobileNavigation({
           </DialogHeader>
           <div>
             {morePages.map((item) => (
-              <button
+              <BarLink
                 key={item.id}
-                type="button"
+                href={item.href}
                 aria-current={item.current ? "page" : undefined}
                 aria-label={item.accessibleName}
                 disabled={item.disabled}
-                onClick={() => {
-                  setMoreOpen(false);
-                  navigate(item.opens);
-                }}
+                onClick={() => setMoreOpen(false)}
               >
                 <item.Icon aria-hidden="true" />
                 {item.phoneLabel}
-              </button>
+              </BarLink>
             ))}
           </div>
         </DialogContent>

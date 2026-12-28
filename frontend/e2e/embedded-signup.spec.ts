@@ -195,7 +195,7 @@ for (const [order, coexistence] of [
     });
 
     async function openSetup() {
-      const launch = page.getByRole("button", {
+      const launch = page.getByRole("link", {
         name: "Workspace settings",
         exact: true,
       });

@@ -177,7 +177,7 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
     sender.getByLabel("Reply message", { exact: true }),
   ).toBeVisible();
   await expect(banner).toHaveCount(0);
-  await sender.getByRole("button", { name: "Workspace settings" }).click();
+  await sender.getByRole("link", { name: "Workspace settings" }).click();
   await expect(
     sender.getByRole("heading", { name: "Settings", exact: true }),
   ).toBeVisible();
@@ -241,8 +241,7 @@ test("resumable guided simulation, failure recovery and optional team handoff", 
       data: { name: "Separate setup" },
     })
   ).json();
-  await page.evaluate((id) => localStorage.setItem("workspace", id), other.id);
-  await page.reload();
+  await page.goto(`/w/${other.id}/inbox`);
   await openSetup(page);
   await expect(page.getByLabel("Business profile")).toHaveValue("");
   await expect(

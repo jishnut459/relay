@@ -12,7 +12,7 @@ import { createPreviewRequest, members, user } from "./fixtures";
 // Only the inbox works here, so its button has nowhere to go.
 const navigation = {
   view: "inbox",
-  navigate: () => {},
+  pathTo: () => "/preview/inbox",
   canManageWorkspace: true,
   preview: true,
 };

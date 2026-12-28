@@ -90,11 +90,11 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
   }
   await page.goto("/");
   await page
-    .getByRole("button", { name: "Workspace settings", exact: true })
+    .getByRole("link", { name: "Workspace settings", exact: true })
     .click();
   await page
     .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: "Team", exact: true })
+    .getByRole("link", { name: "Team", exact: true })
     .click();
   await page
     .getByRole("button", { name: "User Management", exact: true })
@@ -216,7 +216,7 @@ test("team routing assigns simulated inbound chats and hands off on timeout", as
   await expect.poll(async () => (await chat(firstPhone))?.status).toBe("open");
   expect((await chat(firstPhone)).assigned_to).toBe(nextAgent.id);
 
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await page.getByRole("link", { name: "Reports", exact: true }).click();
   await expect(page.getByText("Simulator data")).toBeVisible();
   const filteredReport = page.waitForResponse(
     (response) =>

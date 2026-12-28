@@ -166,7 +166,7 @@ test("stale inbox responses cannot undo close or mix selected threads and filter
   );
   await startStale("history");
   await page
-    .getByRole("button", { name: "Workspace settings", exact: true })
+    .getByRole("link", { name: "Workspace settings", exact: true })
     .click();
   await page.getByRole("combobox", { name: "Switch workspace" }).click();
   await page
@@ -174,7 +174,7 @@ test("stale inbox responses cannot undo close or mix selected threads and filter
     .click();
   // Switching keeps the current screen, so go back to the inbox.
   await expect(page.getByText("Separate inbox workspace")).toBeVisible();
-  await page.getByRole("button", { name: "Team Inbox", exact: true }).click();
+  await page.getByRole("link", { name: "Team Inbox", exact: true }).click();
   await page.getByRole("button", { name: /Gamma Customer/ }).click();
   await expect(page.getByLabel("Message history")).toContainText(
     "Other workspace only",

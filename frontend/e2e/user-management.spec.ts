@@ -31,11 +31,11 @@ test("admin invites an agent into a team, manages access and revokes invitations
   expect(connected.ok()).toBeTruthy();
   await page.goto("/");
   await page
-    .getByRole("button", { name: "Workspace settings", exact: true })
+    .getByRole("link", { name: "Workspace settings", exact: true })
     .click();
   await page
     .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: "Team", exact: true })
+    .getByRole("link", { name: "Team", exact: true })
     .click();
   await page
     .getByRole("button", { name: "User Management", exact: true })
@@ -157,11 +157,11 @@ test("admin invites an agent into a team, manages access and revokes invitations
     .toBe(true);
   await page.reload();
   await page
-    .getByRole("button", { name: "Workspace settings", exact: true })
+    .getByRole("link", { name: "Workspace settings", exact: true })
     .click();
   await page
     .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: "Team", exact: true })
+    .getByRole("link", { name: "Team", exact: true })
     .click();
   await page
     .getByRole("button", { name: "User Management", exact: true })

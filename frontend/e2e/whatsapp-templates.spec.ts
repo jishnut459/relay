@@ -96,10 +96,8 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   await api(page.request, `${base}/connection`, "PUT", { mode: "fake" });
 
   async function openPractice() {
-    await page.getByRole("button", { name: "Reports", exact: true }).waitFor();
-    await page
-      .getByRole("button", { name: "Automations", exact: true })
-      .click();
+    await page.getByRole("link", { name: "Reports", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Automations", exact: true }).click();
     await page.getByRole("tab", { name: "Templates" }).click();
     await expect(page.getByText("Simulated review and delivery")).toBeVisible();
   }

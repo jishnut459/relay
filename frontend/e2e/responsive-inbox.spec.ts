@@ -199,9 +199,9 @@ test("a draft survives leaving a chat and visiting another page", async ({
   await expect(row(page, "Another Customer")).not.toContainText("Draft:");
 
   const navigation = page.getByRole("navigation", { name: "Main navigation" });
-  await page.getByRole("button", { name: "Workspace settings" }).click();
+  await page.getByRole("link", { name: "Workspace settings" }).click();
   await expect(page.getByLabel("Shared inbox")).toHaveCount(0);
-  await navigation.getByRole("button", { name: "Team Inbox" }).click();
+  await navigation.getByRole("link", { name: "Team Inbox" }).click();
   await row(page).click();
   await expect(noteBox(page)).toHaveValue("Unsent note text");
   await page.getByRole("button", { name: "Reply", exact: true }).click();
@@ -262,11 +262,11 @@ test("a message still sending cannot be sent twice", async ({ page }) => {
     box.form!.requestSubmit();
   });
 
-  await page.getByRole("button", { name: "Workspace settings" }).click();
+  await page.getByRole("link", { name: "Workspace settings" }).click();
   await expect(page.getByLabel("Shared inbox")).toHaveCount(0);
   await page
     .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "Team Inbox" })
+    .getByRole("link", { name: "Team Inbox" })
     .click();
   await row(page).click();
   // Loading the history is another action, which must not end this one.
@@ -508,7 +508,7 @@ test("late results return to their own chat", async ({ page }) => {
   await page.unroute("**/media");
   const releaseAway = await hold(page, "**/media");
   await (await openChooser(page)).setFiles(png);
-  await page.getByRole("button", { name: "Workspace settings" }).click();
+  await page.getByRole("link", { name: "Workspace settings" }).click();
   await expect(page.getByLabel("Shared inbox")).toHaveCount(0);
   const uploaded = page.waitForResponse(
     (r) => r.request().method() === "POST" && r.url().endsWith("/media"),
@@ -517,7 +517,7 @@ test("late results return to their own chat", async ({ page }) => {
   await (await uploaded).finished();
   await page
     .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "Team Inbox" })
+    .getByRole("link", { name: "Team Inbox" })
     .click();
   await expect(row(page)).toContainText("Draft: Attachment");
   await row(page).click();
@@ -579,7 +579,7 @@ test("changing workspace clears drafts and drops late uploads", async ({
   const release = await hold(page, "**/media");
   await (await openChooser(page)).setFiles(png);
 
-  await page.getByRole("button", { name: "Workspace settings" }).click();
+  await page.getByRole("link", { name: "Workspace settings" }).click();
   for (const name of [second, first]) {
     await page.getByLabel("Switch workspace").click();
     await page.getByRole("option", { name, exact: true }).click();
@@ -587,7 +587,7 @@ test("changing workspace clears drafts and drops late uploads", async ({
   }
   await page
     .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "Team Inbox" })
+    .getByRole("link", { name: "Team Inbox" })
     .click();
   await row(page).click();
   await expect(replyBox(page)).toHaveValue("");
@@ -729,7 +729,7 @@ test("a tablet shows list and chat together", async ({ page }) => {
   }
 
   // The rail shows icons alone, still named and with a tooltip.
-  const contacts = rail(page).getByRole("button", { name: "Contacts" });
+  const contacts = rail(page).getByRole("link", { name: "Contacts" });
   await expect(contacts.getByText("Contacts")).toBeHidden();
   await contacts.hover();
   await expect(page.getByRole("tooltip")).toHaveText("Contacts");
@@ -1031,7 +1031,7 @@ test.describe("device Back", () => {
   test("accepting an invitation leaves no invite link in history", async ({
     page,
   }) => {
-    const { api, name } = await setup(page);
+    const { api, base, name } = await setup(page);
     // The history is under test, so the API's side of the invitation is faked.
     const joined: { id: string } = await api("/workspaces", "POST", {
       name: `Joined ${name}`,
@@ -1051,7 +1051,13 @@ test.describe("device Back", () => {
     await page.getByRole("button", { name: "Accept invitation" }).click();
     await expect(replyBox(page)).toHaveCount(0);
     await expect.poll(() => depth(page)).toBe(0);
-    await expect(page).toHaveURL(`${origin}/`);
+    await expect(page).toHaveURL(`${origin}/w/${joined.id}/inbox`);
+    // Back leads to the inbox from before, now without the used link.
+    await page.goBack();
+    await expect(page).toHaveURL(
+      `${origin}${base.replace("/workspaces", "/w")}/inbox`,
+    );
+    await expect.poll(() => depth(page)).toBe(0);
     await page.goBack();
     await expect(page).toHaveURL("about:blank");
   });
@@ -1124,7 +1130,7 @@ test.describe("device Back", () => {
       if (message.text() === marker) requests = [];
     });
     let sent: string[] | undefined;
-    await page.route("/", async (route) => {
+    await page.route(page.url(), async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 1000));
       sent ??= [...requests];
       await route.continue().catch(() => {}); // Cancelled by a newer reload.
@@ -1196,7 +1202,7 @@ test.describe("device Back", () => {
    */
   async function changeSession(page: Page, drops: number) {
     let reloads = 0;
-    await page.route("/", (route) =>
+    await page.route(page.url(), (route) =>
       ++reloads > drops ? route.continue() : route.abort("aborted"),
     );
     await page.evaluate(() =>
@@ -2545,7 +2551,10 @@ test("turning the screen swaps the header and keeps contact details", async ({
 const bar = (page: Page) =>
   page.getByRole("navigation", { name: "Main navigation" });
 const barButton = (page: Page, name: string) =>
-  bar(page).getByRole("button", { name, exact: true });
+  bar(page).getByRole(name === "More" ? "button" : "link", {
+    name,
+    exact: true,
+  });
 const moreSheet = (page: Page) =>
   page.getByRole("dialog", { name: "More", exact: true });
 const pageTitle = (page: Page, name: string) =>
@@ -2557,7 +2566,7 @@ test.describe("phone navigation", () => {
   test("phone navigation reaches every page", async ({ page }) => {
     await setup(page);
     await page.goto("/");
-    await expect(bar(page).getByRole("button")).toHaveText([
+    await expect(bar(page).locator("a, button")).toHaveText([
       /Inbox$/,
       "Contacts",
       "Automations",
@@ -2568,7 +2577,7 @@ test.describe("phone navigation", () => {
     await expect(barButton(page, "Team Inbox")).toHaveAccessibleDescription(
       "2 unread messages",
     );
-    for (const button of await bar(page).getByRole("button").all()) {
+    for (const button of await bar(page).locator("a, button").all()) {
       const box = (await button.boundingBox())!;
       expect(box.width).toBeGreaterThanOrEqual(44);
       expect(box.height).toBeGreaterThanOrEqual(44);
@@ -2593,15 +2602,15 @@ test.describe("phone navigation", () => {
       ["Workspace settings", "Settings"],
     ]) {
       await barButton(page, "More").click();
-      await expect(moreSheet(page).getByRole("button")).toHaveText([
+      await expect(moreSheet(page).locator("a, button")).toHaveText([
         "Campaigns",
         "Reports",
         "Settings",
         "Close",
       ]);
-      const button = moreSheet(page).getByRole("button", { name, exact: true });
-      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      await button.click();
+      const link = moreSheet(page).getByRole("link", { name, exact: true });
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await link.click();
       await expect(moreSheet(page)).toHaveCount(0);
       await expect(pageTitle(page, title)).toBeVisible();
       await expect(barButton(page, "More")).toHaveAttribute(
@@ -2611,7 +2620,7 @@ test.describe("phone navigation", () => {
       await expect(current).toHaveCount(1);
       await barButton(page, "More").click();
       await expect(
-        moreSheet(page).getByRole("button", { name, exact: true }),
+        moreSheet(page).getByRole("link", { name, exact: true }),
       ).toHaveAttribute("aria-current", "page");
       await page.keyboard.press("Escape");
       await expect(moreSheet(page)).toHaveCount(0);
@@ -2637,7 +2646,7 @@ test.describe("phone navigation", () => {
       "page",
     );
     await barButton(page, "More").click();
-    await expect(moreSheet(page).getByRole("button")).toHaveText([
+    await expect(moreSheet(page).locator("a, button")).toHaveText([
       "Campaigns",
       "Settings",
       "Close",
@@ -2665,6 +2674,10 @@ test.describe("phone navigation", () => {
     await openPage(page, "Campaigns");
     await expect(moreSheet(page)).toHaveCount(0);
     await expect(pageTitle(page, "Campaigns")).toBeVisible();
+    await expect.poll(() => depth(page)).toBe(0);
+    // One Back returns to the inbox, past the entry that the sheet had.
+    await page.goBack();
+    await expect(pageTitle(page, "Team Inbox")).toBeVisible();
     await expect.poll(() => depth(page)).toBe(0);
     await page.goBack();
     await expect(page).toHaveURL("about:blank");
@@ -2841,7 +2854,7 @@ test.describe("phone navigation", () => {
     ]) {
       await page.setViewportSize({ width, height });
       const buttons = await bar(page)
-        .getByRole("button")
+        .locator("a, button")
         .evaluateAll((elements) =>
           elements.map((element) => {
             const button = element.getBoundingClientRect();

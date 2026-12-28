@@ -23,7 +23,7 @@ test("clickable controls show a pointer and a hover state", async ({
   await page.reload();
 
   for (const name of ["Team Inbox", "Automations", "Workspace settings"])
-    await expect(page.getByRole("button", { name, exact: true })).toHaveCSS(
+    await expect(page.getByRole("link", { name, exact: true })).toHaveCSS(
       "cursor",
       "pointer",
     );

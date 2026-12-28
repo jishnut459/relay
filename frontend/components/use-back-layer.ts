@@ -21,6 +21,16 @@ function backStack() {
 /** Stops our own history steps for good, before the page reloads. */
 export const stopBackLayers = () => backStack().stop();
 
+/** Runs a move to another page without our own history steps cancelling it. */
+export const leavePage = (run: () => void) => backStack().leave(run);
+
+/** Tells the stack that the page at `pathname` now shows. */
+export function useLanding(pathname: string) {
+  useLayoutEffect(() => {
+    backStack().landed();
+  }, [pathname]);
+}
+
 let opened = 0;
 
 /**

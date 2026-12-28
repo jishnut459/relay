@@ -122,9 +122,9 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
     /^Unread[23]$/,
   );
   await expect(page.locator(".sidebar .count-badge")).toBeVisible();
-  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await page.getByRole("link", { name: "Reports", exact: true }).click();
   await expect(page.locator(".sidebar .count-badge")).toBeVisible();
-  await page.getByRole("button", { name: "Team Inbox", exact: true }).click();
+  await page.getByRole("link", { name: "Team Inbox", exact: true }).click();
   await showChats(page, "Everyone");
   await page.getByRole("tab", { name: /^Unread/ }).click();
   await expect(priya).toBeVisible();
