@@ -167,12 +167,7 @@ export async function uploadMedia(base: string, file: File): Promise<string> {
 }
 /** How Relay groups templates. Meta never receives it. */
 export type Purpose =
-  | "orders"
-  | "appointments"
-  | "payments"
-  | "offers"
-  | "festivals"
-  | "feedback";
+  "orders" | "appointments" | "payments" | "offers" | "festivals" | "feedback";
 export type Definition = {
   name: string;
   language: string;
@@ -202,6 +197,9 @@ export type Template = {
   category: string;
   version: string;
   simulated: boolean;
+  purpose?: Purpose;
+  /** How often this workspace has sent it. Only the inbox list has it. */
+  uses?: number;
 };
 export type LibraryEntry = Template & {
   id: string;
@@ -215,5 +213,4 @@ export type LibraryEntry = Template & {
   editable: boolean;
   can_retry: boolean;
   deletable?: boolean;
-  purpose?: Purpose;
 };

@@ -5561,6 +5561,23 @@
           },
           "sample_media_id": {
             "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "",
+              "orders",
+              "appointments",
+              "payments",
+              "offers",
+              "festivals",
+              "feedback"
+            ],
+            "description": "Groups templates in Relay. Not sent to Meta."
+          },
+          "uses": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Outbound messages this workspace has sent with this template and language over the current connection mode, excluding failed sends."
           }
         },
         "required": [
@@ -5575,7 +5592,8 @@
           "parameter_format",
           "category",
           "version",
-          "simulated"
+          "simulated",
+          "uses"
         ]
       },
       "TemplateDraftDefinition": {

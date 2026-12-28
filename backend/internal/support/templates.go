@@ -540,5 +540,55 @@ func (s *Server) templates(w http.ResponseWriter, r *http.Request, a actor) {
 	if fail(w, s.setTemplateSamples(r.Context(), a.Workspace, templates)) {
 		return
 	}
-	respond(w, 200, templates)
+	choices, err := s.templateChoices(r.Context(), a.Workspace, account, templates)
+	if fail(w, err) {
+		return
+	}
+	respond(w, 200, choices)
+}
+
+// templateChoice adds what the inbox needs to group and suggest a template.
+type templateChoice struct {
+	Template
+	Purpose string `json:"purpose,omitempty"`
+	// Uses counts this workspace's sends, so the inbox can suggest the usual ones.
+	Uses int `json:"uses"`
+}
+
+func (s *Server) templateChoices(ctx context.Context, workspace string, a templateAccount, templates []Template) ([]templateChoice, error) {
+	type key struct{ name, language string }
+	purposes, uses := map[key]string{}, map[key]int{}
+	var k key
+	var purpose string
+	rows, err := s.Pool.Query(ctx, `SELECT DISTINCT ON (1,2) a.definition->>'name',a.definition->>'language',coalesce(d.definition->>'purpose','')
+		FROM whatsapp_template_attempts a JOIN whatsapp_template_drafts d ON d.workspace_id=a.workspace_id AND d.id=a.draft_id
+		WHERE a.workspace_id=$1 AND a.mode=$2 AND a.waba_id=$3 AND a.state='submitted' ORDER BY 1,2,a.started_at DESC`, workspace, a.Mode, a.WABA)
+	if err != nil {
+		return nil, err
+	}
+	if _, err = pgx.ForEachRow(rows, []any{&k.name, &k.language, &purpose}, func() error {
+		purposes[k] = purpose
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	var count int
+	// Practice sends in the simulator say nothing about a live number's habits.
+	rows, err = s.Pool.Query(ctx, `SELECT template_name,template_language,count(*) FROM messages
+		WHERE workspace_id=$1 AND direction='outbound' AND template_name<>'' AND connection_mode=$2 AND state<>'failed' GROUP BY 1,2`, workspace, a.Mode)
+	if err != nil {
+		return nil, err
+	}
+	if _, err = pgx.ForEachRow(rows, []any{&k.name, &k.language, &count}, func() error {
+		uses[k] = count
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	choices := make([]templateChoice, 0, len(templates))
+	for _, t := range templates {
+		k := key{t.Name, t.Language}
+		choices = append(choices, templateChoice{Template: t, Purpose: purposes[k], Uses: uses[k]})
+	}
+	return choices, nil
 }

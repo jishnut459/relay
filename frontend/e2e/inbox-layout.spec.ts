@@ -207,7 +207,7 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
   await reply.fill("");
   await reply.press("/");
   await expect(
-    page.getByRole("listbox", { name: "Quick replies", exact: true }),
+    page.getByRole("listbox", { name: "Quick replies and templates" }),
   ).toBeVisible();
   await expect(reply).toHaveValue("/");
   await reply.press("Escape");
@@ -218,7 +218,8 @@ test("inbox fills the workspace and keeps assignment activity visible across lay
   await expect(
     page.getByRole("searchbox", { name: "Search approved templates" }),
   ).toBeVisible();
-  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator(".composer-hint")).toHaveCount(0);
   const mode = page.getByRole("group", { name: "Message type" });
   await expect(mode.getByRole("button", { name: "Reply" })).toHaveAttribute(

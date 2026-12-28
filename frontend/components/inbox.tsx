@@ -36,7 +36,9 @@ import { ActiveChatHeader } from "@/components/active-chat-header";
 import { useAgentChatActivity } from "@/components/use-agent-chat-activity";
 import { QuickReplyInput } from "@/components/quick-reply-input";
 import { InboxDialogContent } from "@/components/inbox-dialog";
-import { WhatsAppTemplatePicker } from "@/components/whatsapp-template-picker";
+import { SuggestedTemplates, TemplateMenu } from "@/components/template-menu";
+import { TemplateReply } from "@/components/template-reply";
+import { useApprovedTemplates } from "@/components/use-approved-templates";
 import { useBackLayer } from "@/components/use-back-layer";
 import { useScreen, useTouchSizes } from "@/components/use-screen";
 import { useVisualViewport } from "@/components/use-visual-viewport";
@@ -59,6 +61,18 @@ import {
   type Mode,
   type Sending,
 } from "@/lib/drafts";
+import {
+  acceptFills,
+  closeTemplate,
+  editFill,
+  fillKey,
+  fillState,
+  lastWrote,
+  openTemplate,
+  startFill,
+  templateMessage,
+  unsettledKey,
+} from "@/lib/template-fills";
 import type { useDrafts } from "@/components/use-drafts";
 import { Popover } from "@/components/ui/overlays";
 import { activityText, type AuditEvent } from "@/lib/activity";
@@ -71,6 +85,8 @@ import {
 } from "@/components/ui/dialog";
 import {
   api,
+  uploadMedia,
+  type Template,
   type User,
   type Member,
   type ContactInsights,
@@ -146,6 +162,10 @@ export function Inbox({
     [loading, setLoading] = useState(true),
     [loadingMessages, setLoadingMessages] = useState(false),
     [showTemplates, setShowTemplates] = useState(false),
+    // Why the list opened by itself, as when a template changed meanwhile.
+    [templateNotice, setTemplateNotice] = useState(""),
+    [templateError, setTemplateError] = useState(""),
+    [slashOpen, setSlashOpen] = useState(false),
     [quickRepliesOpen, setQuickRepliesOpen] = useState(false),
     [detailsVisible, setDetailsVisible] = useState(true),
     // The sheet behind "+", which phones have instead of the row of tools.
@@ -194,6 +214,12 @@ export function Inbox({
   const chat = draftStore.drafts[selected] ?? emptyDraft;
   const note = chat.mode === "note";
   const { body, media } = chat[chat.mode];
+  const chatFills = draftStore.fills[selected];
+  const filling = chatFills?.open;
+  // Set when a template was just chosen here, so its first gap takes the focus.
+  const justChosen = useRef(false);
+  const composer = useRef<HTMLDivElement>(null);
+  const templateTrigger = useRef<Element | null>(null);
   // A draft write names its chat, so it stays valid after another one opens.
   const writeDraft = (change: Partial<Content>) =>
     draftStore.update((d) => edit(d, selected, chat.mode, change));
@@ -274,6 +300,9 @@ export function Inbox({
     setHasMore(false);
     setTag("");
     setShowTemplates(false);
+    setTemplateNotice("");
+    setTemplateError("");
+    setSlashOpen(false);
     setQuickRepliesOpen(false);
     setAddOpen(false);
     setEmojiOpen(false);
@@ -301,6 +330,14 @@ export function Inbox({
     `${latestMessage}:${latestActivity}:${messages.length}:${activity.length}`,
   );
   const windowOpen = replyWindow(active?.last_inbound, now).open;
+  // Only a template can reach the customer now, so there is no reply box.
+  const repliesClosed = !!active && !windowOpen;
+  if (repliesClosed && quickRepliesOpen) setQuickRepliesOpen(false);
+  const catalog = useApprovedTemplates(
+    base,
+    inboxRequest,
+    connected && (showTemplates || slashOpen || (repliesClosed && !note)),
+  );
   const uncertain = messages.some((m) => m.state === "uncertain");
   const composerHint = note
     ? "Only your team can see this"
@@ -396,6 +433,7 @@ export function Inbox({
       const keys = recent.map((m) => m.client_key);
       if (accept(draftStore.drafts, selected, keys) !== draftStore.drafts)
         keepCursor(() => draftStore.update((d) => accept(d, selected, keys)));
+      draftStore.updateFills((f) => acceptFills(f, selected, keys));
     };
   });
   const loadMessages = useCallback(async () => {
@@ -549,12 +587,8 @@ export function Inbox({
       throw (e as { status?: number }).status ? e : new Error(noAnswer);
     }
   }
-  /**
-   * The text changed after a send whose response was lost. If that message did
-   * arrive, sending the new text would repeat it, so the person looks again.
-   */
-  async function checkEarlier(id: string, mode: Mode, earlier: Sending) {
-    let arrived = false;
+  /** Whether the server has the message sent with this key. */
+  async function arrived(key: string) {
     try {
       const recent = await inboxRequest<Message[]>(
         `${path}/messages?limit=50`,
@@ -562,12 +596,24 @@ export function Inbox({
         undefined,
         SEND_TIMEOUT,
       );
-      arrived = recent.some((m) => m.client_key === earlier.key);
+      return recent.some((m) => m.client_key === key);
     } catch (e) {
-      draftStore.update((d) => undoStart(d, id, mode, earlier));
       throw (e as { status?: number }).status ? e : new Error(noAnswer);
     }
-    if (!arrived) return;
+  }
+  /**
+   * The text changed after a send whose response was lost. If that message did
+   * arrive, sending the new text would repeat it, so the person looks again.
+   */
+  async function checkEarlier(id: string, mode: Mode, earlier: Sending) {
+    let found = false;
+    try {
+      found = await arrived(earlier.key);
+    } catch (e) {
+      draftStore.update((d) => undoStart(d, id, mode, earlier));
+      throw e;
+    }
+    if (!found) return;
     keepCursor(() =>
       draftStore.update((d) =>
         accept(undoStart(d, id, mode, earlier), id, [earlier.key]),
@@ -588,15 +634,100 @@ export function Inbox({
   }
 
   function openTemplates() {
+    // The sheet behind "+" goes away, and so does whatever was pressed in it.
+    templateTrigger.current = addOpen
+      ? addButton.current
+      : document.activeElement;
     switchComposerMode(false);
     setAddOpen(false);
+    setTemplateNotice("");
     setShowTemplates(true);
+  }
+  function chooseTemplate(template: Template) {
+    justChosen.current = true;
+    setShowTemplates(false);
+    setTemplateNotice("");
+    setTemplateError("");
+    draftStore.updateFills((f) =>
+      openTemplate(
+        f,
+        selected,
+        template,
+        active?.name && active.name !== active.phone ? active.name : "",
+      ),
+    );
+  }
+  function leaveTemplate() {
+    setTemplateError("");
+    draftStore.updateFills((f) => closeTemplate(f, selected));
+  }
+  async function sendTemplate(template: Template) {
+    const id = selected,
+      { version } = template,
+      fill = chatFills?.fills[version];
+    if (!fill || uncertain || !connected || !fillState(template, fill).ready)
+      return;
+    if (!draftStore.claimSend(id, "template")) return;
+    const key = fillKey(fill),
+      earlier = unsettledKey(fill);
+    setTemplateError("");
+    try {
+      // As with replies: other values must not repeat a message that arrived.
+      if (earlier && (await arrived(earlier))) {
+        draftStore.updateFills((f) => acceptFills(f, id, [earlier]));
+        void loadMessages();
+        throw new Error(
+          "Your earlier template was sent after all. Check whether this one is still needed.",
+        );
+      }
+      draftStore.updateFills((f) => startFill(f, id, version, key));
+      await post({ ...templateMessage(template, fill), client_key: key });
+      draftStore.updateFills((f) => acceptFills(f, id, [key]));
+      if (currentSelection(base, id)) timeline.jumpToLatest();
+      void Promise.all([loadMessages(), load(), loadSelected()]);
+    } catch (e) {
+      const { message, status } = e as Error & { status?: number };
+      const changed = status === 409 && message.includes("Template changed");
+      if (changed) {
+        draftStore.updateFills((f) => closeTemplate(f, id));
+        void catalog.refresh();
+      }
+      if (!currentSelection(base, id)) return;
+      if (!changed) return setTemplateError(message);
+      templateTrigger.current = null;
+      setTemplateNotice(
+        "This template changed, so nothing was sent. Choose it again.",
+      );
+      setShowTemplates(true);
+    } finally {
+      draftStore.finishSend(id, "template");
+    }
   }
   function openQuickReplies() {
     switchComposerMode(false);
     setAddOpen(false);
     setQuickRepliesOpen(true);
   }
+  // Listed after the chat's own layer, so Back closes the template first.
+  useBackLayer(!!filling && phone, leaveTemplate, !!filling);
+  const wasFilling = useRef<{ chat: string; open: boolean }>(null);
+  useEffect(() => {
+    const before = wasFilling.current;
+    wasFilling.current = { chat: selected, open: !!filling };
+    justChosen.current = false;
+    // The gaps have gone, and the focus with them. A tap leaves it alone, as
+    // focus on the reply box would open the keyboard.
+    if (before?.chat !== selected || !before.open || filling || showTemplates)
+      return;
+    if (document.activeElement === document.body)
+      (touch
+        ? composer.current?.querySelector<HTMLElement>("button")
+        : (replyInput.current ??
+          composer.current?.querySelector<HTMLElement>(
+            ".composer-closed button",
+          ))
+      )?.focus({ preventScroll: true });
+  }, [selected, filling, showTemplates, touch]);
   function insertEmoji(emoji: string) {
     const input = replyInput.current;
     const start = input?.selectionStart ?? body.length;
@@ -1232,10 +1363,7 @@ export function Inbox({
                                   size="sm"
                                   variant="link"
                                   className="px-0"
-                                  onClick={() => {
-                                    switchComposerMode(false);
-                                    setShowTemplates(true);
-                                  }}
+                                  onClick={openTemplates}
                                 >
                                   Choose another template
                                 </Button>
@@ -1278,36 +1406,24 @@ export function Inbox({
                 </Button>
               )}
             </div>
-            <WhatsAppTemplatePicker
-              request={inboxRequest}
-              key={`${base}:${selected}`}
-              base={base}
+            <TemplateMenu
+              key={`${base}:${selected}:templates`}
+              phone={phone}
               open={showTemplates}
               onOpenChange={setShowTemplates}
-              connected={connected}
-              blocked={uncertain}
-              contactName={
-                active?.name && active.name !== active.phone ? active.name : ""
+              anchor={composer}
+              returnFocus={() =>
+                templateTrigger.current?.isConnected
+                  ? (templateTrigger.current as HTMLElement)
+                  : (composer.current?.querySelector<HTMLElement>(
+                      ".composer-template-trigger",
+                    ) ?? null)
               }
-              onSend={async (template, values, key, extra, media) => {
-                await post({
-                  template: template.name,
-                  language: template.language,
-                  template_version: template.version,
-                  template_extra_values: extra,
-                  media_id: media,
-                  ...(template.parameter_format === "NAMED"
-                    ? { template_named_values: values }
-                    : {
-                        template_values: template.parameters.map(
-                          (field) => values[field],
-                        ),
-                      }),
-                  client_key: key,
-                });
-                if (currentSelection(base, selected)) timeline.jumpToLatest();
-                void Promise.all([loadMessages(), load(), loadSelected()]);
-              }}
+              catalog={catalog}
+              connected={connected}
+              canManage={canManageReplies}
+              notice={templateNotice}
+              onChoose={chooseTemplate}
             />
             <Dialog open={addOpen} onOpenChange={setAddOpen}>
               <InboxDialogContent
@@ -1339,14 +1455,16 @@ export function Inbox({
                     <LayoutTemplate aria-hidden="true" />
                     Message templates
                   </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={openQuickReplies}
-                  >
-                    <Zap aria-hidden="true" />
-                    Quick replies
-                  </button>
+                  {!repliesClosed && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={openQuickReplies}
+                    >
+                      <Zap aria-hidden="true" />
+                      Quick replies
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -1379,9 +1497,51 @@ export function Inbox({
               </InboxDialogContent>
             </Dialog>
             <div
-              className={`message-composer p-4 border-t ${note ? "note-mode" : ""}`}
+              ref={composer}
+              className={`message-composer p-4 border-t ${note && !filling ? "note-mode" : ""}`}
             >
-              {media && (
+              {filling && chatFills.fills[filling.version] && (
+                <TemplateReply
+                  key={`${selected}:${filling.version}`}
+                  base={base}
+                  template={filling}
+                  fill={chatFills.fills[filling.version]}
+                  focusFirst={justChosen.current}
+                  hint={
+                    !connected
+                      ? "WhatsApp is disconnected"
+                      : uncertain
+                        ? "Resolve the earlier uncertain delivery before sending another reply."
+                        : ""
+                  }
+                  error={templateError}
+                  sending={draftStore.isSending(selected, "template")}
+                  onChange={(part) => {
+                    setTemplateError("");
+                    draftStore.updateFills((f) =>
+                      editFill(f, selected, filling.version, part),
+                    );
+                  }}
+                  onUpload={async (file) => {
+                    const media =
+                      inboxRequest === api
+                        ? await uploadMedia(base, file)
+                        : (
+                            await inboxRequest<{ id: string }>(
+                              `${base}/media`,
+                              "POST",
+                              file,
+                            )
+                          ).id;
+                    draftStore.updateFills((f) =>
+                      editFill(f, selected, filling.version, { media }),
+                    );
+                  }}
+                  onClose={leaveTemplate}
+                  onSend={() => void sendTemplate(filling)}
+                />
+              )}
+              {!filling && media && (note || !repliesClosed) && (
                 <div className="composer-attachment mb-2 text-xs text-primary">
                   Attachment ready{" "}
                   <button onClick={() => writeDraft({ media: "" })}>
@@ -1390,6 +1550,7 @@ export function Inbox({
                 </div>
               )}
               <form
+                hidden={!!filling}
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (
@@ -1434,18 +1595,6 @@ export function Inbox({
                   });
                 }}
               >
-                {!note && active && !windowOpen && (
-                  <div className="composer-policy" role="status">
-                    <p>The 24-hour reply window has expired.</p>
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => setShowTemplates(true)}
-                    >
-                      Choose a template
-                    </Button>
-                  </div>
-                )}
                 {phone && !note && composerHint && (
                   <p className="composer-policy">{composerHint}</p>
                 )}
@@ -1480,147 +1629,189 @@ export function Inbox({
                       <p className="composer-team-only">{composerHint}</p>
                     )}
                   </div>
-                  <QuickReplyInput
-                    request={inboxRequest}
-                    key={`${base}:${selected}`}
-                    base={base}
-                    inputRef={replyInput}
-                    note={note}
-                    canManage={canManageReplies}
-                    libraryOpen={quickRepliesOpen}
-                    onLibraryOpenChange={setQuickRepliesOpen}
-                    variables={{
-                      name: active?.name || "",
-                      phone: active?.phone || "",
-                      "operator.first_name": user.email.split("@")[0],
-                    }}
-                    readOnly={false}
-                    value={body}
-                    onChange={(body) => writeDraft({ body })}
-                    onEditAt={(start) =>
-                      draftStore.update((d) =>
-                        editedAt(d, selected, chat.mode, start),
-                      )
-                    }
-                    onInsert={(text, attachment) => {
-                      setShowTemplates(false);
-                      writeDraft({ body: text, media: attachment });
-                    }}
-                  />
-                  <div className="composer-footer flex justify-between items-center gap-3">
-                    <div className="composer-actions">
-                      {phone && (
-                        <Button
-                          ref={addButton}
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label="Add to message"
-                          aria-haspopup="dialog"
-                          onClick={() => setAddOpen(true)}
-                        >
-                          <Plus />
-                        </Button>
+                  {active && repliesClosed && !note ? (
+                    <div className="composer-closed">
+                      <div role="status">
+                        <p className="font-semibold">
+                          {active.last_inbound
+                            ? `${active.name || active.phone} last wrote ${lastWrote(active.last_inbound, now)}`
+                            : `${active.name || active.phone} has not written yet`}
+                        </p>
+                        <p>
+                          {active.last_inbound
+                            ? "After 24 hours WhatsApp only allows an approved template."
+                            : "Until they do, WhatsApp only allows an approved template."}
+                          {(body.trim() || media) &&
+                            " Your unfinished reply is kept for when they write again."}
+                        </p>
+                      </div>
+                      {connected && (
+                        <SuggestedTemplates
+                          catalog={catalog}
+                          canManage={canManageReplies}
+                          onChoose={chooseTemplate}
+                          onAll={openTemplates}
+                        />
                       )}
-                      {!phone && (
-                        <>
-                          <Tooltip content="Quick replies">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label="Quick replies"
-                              aria-expanded={quickRepliesOpen}
-                              disabled={busy}
-                              onClick={openQuickReplies}
-                            >
-                              <Zap size={17} />
-                            </Button>
-                          </Tooltip>
-                          <Tooltip content="Message templates">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              className="composer-template-trigger"
-                              aria-label="Message templates"
-                              aria-expanded={showTemplates}
-                              disabled={busy}
-                              onClick={openTemplates}
-                            >
-                              <LayoutTemplate size={17} />
-                            </Button>
-                          </Tooltip>
-                        </>
-                      )}
-                      {/* Always mounted, so turning the screen keeps a file that is being chosen. */}
-                      <input
-                        ref={fileInput}
-                        id="composer-file"
-                        hidden={phone}
-                        aria-label="Attach file"
-                        type="file"
-                        className="sr-only"
-                        accept="image/png,image/jpeg,application/pdf"
-                        disabled={busy}
-                        onClick={(e) => chooseFile(e.currentTarget)}
+                    </div>
+                  ) : (
+                    <>
+                      <QuickReplyInput
+                        request={inboxRequest}
+                        key={`${base}:${selected}`}
+                        base={base}
+                        inputRef={replyInput}
+                        note={note}
+                        canManage={canManageReplies}
+                        libraryOpen={quickRepliesOpen}
+                        onLibraryOpenChange={setQuickRepliesOpen}
+                        variables={{
+                          name: active?.name || "",
+                          phone: active?.phone || "",
+                          "operator.first_name": user.email.split("@")[0],
+                        }}
+                        readOnly={false}
+                        value={body}
+                        onChange={(body) => writeDraft({ body })}
+                        onEditAt={(start) =>
+                          draftStore.update((d) =>
+                            editedAt(d, selected, chat.mode, start),
+                          )
+                        }
+                        onInsert={(text, attachment) => {
+                          setShowTemplates(false);
+                          writeDraft({ body: text, media: attachment });
+                        }}
+                        // A template cannot be mixed with a file or other text.
+                        templates={connected && !media ? catalog : undefined}
+                        onSlash={setSlashOpen}
+                        onTemplate={(template) => {
+                          writeDraft({ body: "" });
+                          chooseTemplate(template);
+                        }}
                       />
-                      {!phone && (
-                        <>
-                          <label
-                            className="composer-attach"
-                            htmlFor="composer-file"
-                          >
-                            <Paperclip size={17} />
-                          </label>
-                          <Popover.Root
-                            open={emojiOpen}
-                            onOpenChange={setEmojiOpen}
-                          >
-                            <Tooltip content="Add emoji">
-                              <Popover.Trigger
-                                render={
+                      <div className="composer-footer flex justify-between items-center gap-3">
+                        <div className="composer-actions">
+                          {phone && (
+                            <Button
+                              ref={addButton}
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label="Add to message"
+                              aria-haspopup="dialog"
+                              onClick={() => setAddOpen(true)}
+                            >
+                              <Plus />
+                            </Button>
+                          )}
+                          {!phone && (
+                            <>
+                              {!repliesClosed && (
+                                <Tooltip content="Quick replies">
                                   <Button
                                     type="button"
                                     variant="ghost"
                                     size="icon-sm"
-                                    aria-label="Add emoji"
+                                    aria-label="Quick replies"
+                                    aria-expanded={quickRepliesOpen}
+                                    disabled={busy}
+                                    onClick={openQuickReplies}
                                   >
-                                    <Smile size={17} />
+                                    <Zap size={17} />
                                   </Button>
-                                }
-                              />
-                            </Tooltip>
-                            <Popover.Portal>
-                              <Popover.Content
-                                side="top"
-                                align="start"
-                                sideOffset={8}
-                                className="z-60 outline-none"
-                                aria-label="Choose emoji"
+                                </Tooltip>
+                              )}
+                              <Tooltip content="Message templates">
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  className="composer-template-trigger"
+                                  aria-label="Message templates"
+                                  aria-expanded={showTemplates}
+                                  disabled={busy}
+                                  onClick={() =>
+                                    showTemplates
+                                      ? setShowTemplates(false)
+                                      : openTemplates()
+                                  }
+                                >
+                                  <LayoutTemplate size={17} />
+                                </Button>
+                              </Tooltip>
+                            </>
+                          )}
+                          {/* Always mounted, so turning the screen keeps a file that is being chosen. */}
+                          <input
+                            ref={fileInput}
+                            id="composer-file"
+                            hidden={phone}
+                            aria-label="Attach file"
+                            type="file"
+                            className="sr-only"
+                            accept="image/png,image/jpeg,application/pdf"
+                            disabled={busy}
+                            onClick={(e) => chooseFile(e.currentTarget)}
+                          />
+                          {!phone && (
+                            <>
+                              <label
+                                className="composer-attach"
+                                htmlFor="composer-file"
                               >
-                                <EmojiPicker onPick={insertEmoji} />
-                              </Popover.Content>
-                            </Popover.Portal>
-                          </Popover.Root>
-                        </>
-                      )}
-                    </div>
-                    <Button
-                      type="submit"
-                      aria-label={note ? "Add note" : "Send reply"}
-                      disabled={
-                        !canSend(draftState) ||
-                        draftStore.isSending(selected, chat.mode)
-                      }
-                      size="sm"
-                    >
-                      {phone && note ? <Check /> : <Send size={13} />}
-                      <span className="composer-send-label">
-                        {note ? "Add note" : "Send reply"}
-                      </span>
-                    </Button>
-                  </div>
+                                <Paperclip size={17} />
+                              </label>
+                              <Popover.Root
+                                open={emojiOpen}
+                                onOpenChange={setEmojiOpen}
+                              >
+                                <Tooltip content="Add emoji">
+                                  <Popover.Trigger
+                                    render={
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label="Add emoji"
+                                      >
+                                        <Smile size={17} />
+                                      </Button>
+                                    }
+                                  />
+                                </Tooltip>
+                                <Popover.Portal>
+                                  <Popover.Content
+                                    side="top"
+                                    align="start"
+                                    sideOffset={8}
+                                    className="z-60 outline-none"
+                                    aria-label="Choose emoji"
+                                  >
+                                    <EmojiPicker onPick={insertEmoji} />
+                                  </Popover.Content>
+                                </Popover.Portal>
+                              </Popover.Root>
+                            </>
+                          )}
+                        </div>
+                        <Button
+                          type="submit"
+                          aria-label={note ? "Add note" : "Send reply"}
+                          disabled={
+                            !canSend(draftState) ||
+                            draftStore.isSending(selected, chat.mode)
+                          }
+                          size="sm"
+                        >
+                          {phone && note ? <Check /> : <Send size={13} />}
+                          <span className="composer-send-label">
+                            {note ? "Add note" : "Send reply"}
+                          </span>
+                        </Button>
+                      </div>
+                    </>
+                  )}
                 </div>
                 {!phone && composerHint && (
                   <p className="composer-hint text-[10px] text-muted-foreground mt-2">
@@ -1643,7 +1834,11 @@ export function Inbox({
             {...customer}
             conversation={active}
             onAddNote={() => {
-              switchComposerMode(true);
+              // A template or the expired window can hide the text box.
+              flushSync(() => {
+                leaveTemplate();
+                switchComposerMode(true);
+              });
               document
                 .querySelector<HTMLTextAreaElement>(
                   ".message-composer textarea",

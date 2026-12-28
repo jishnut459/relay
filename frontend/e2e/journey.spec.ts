@@ -5,6 +5,8 @@ import {
   conversationStatus,
   openChooser,
   showChats,
+  templateMenu,
+  templateReply,
 } from "./chat-controls";
 import { verifyEmailPreview } from "./email-preview";
 import { test, expect } from "@playwright/test";
@@ -488,16 +490,16 @@ test("order update template values preview and delivery", async ({ page }) => {
   await page
     .getByRole("button", { name: "Message templates", exact: true })
     .click();
-  const picker = page.getByRole("dialog", { name: "Choose a template" });
-  await picker.getByRole("button", { name: /order_update.*en_US/ }).click();
+  await templateMenu(page)
+    .getByRole("button", { name: "Order update English (US)" })
+    .click();
+  const picker = templateReply(page);
   await expect(
     picker.getByRole("button", { name: "Send template" }),
   ).toBeDisabled();
   await page.getByLabel("Template value 1").fill("Aarav");
   await page.getByLabel("Template value 2").fill("ORD-1001");
-  await expect(picker.getByLabel("Message preview")).toContainText(
-    "Hi Aarav, your order ORD-1001 is on its way.",
-  );
+  await expect(picker.getByText("Ready to send.")).toBeVisible();
   await page.screenshot({
     path: "test-results/template-preview-desktop.png",
     fullPage: true,

@@ -30,14 +30,16 @@ function PopoverContent({
   side,
   align,
   sideOffset,
+  anchor,
   ...props
 }: ComponentProps<typeof Primitive.Popup> &
   Pick<
     ComponentProps<typeof Primitive.Positioner>,
-    "side" | "align" | "sideOffset"
+    "side" | "align" | "sideOffset" | "anchor"
   >) {
   return (
     <Primitive.Positioner
+      anchor={anchor}
       side={side}
       align={align}
       sideOffset={sideOffset}

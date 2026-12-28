@@ -1,5 +1,11 @@
 import { createAccount } from "./account";
-import { chooseMore, openTool } from "./chat-controls";
+import {
+  chooseMore,
+  openTool,
+  suggestions,
+  templateMenu,
+  templateReply,
+} from "./chat-controls";
 import { test, expect, type Page, type Locator } from "@playwright/test";
 
 async function setup(page: Page, notes = 0) {
@@ -301,18 +307,21 @@ test("expired replies guide template use and mobile actions remain accessible", 
   });
   await page.reload();
   await page.getByRole("button", { name: /Test Customer/ }).click();
-  await page
-    .getByLabel("Reply message", { exact: true })
-    .fill("Free-form draft");
   await expect(
-    page.getByRole("button", { name: "Send reply", exact: true }),
-  ).toBeDisabled();
-  await expect(
-    page.getByRole("status").filter({ hasText: "reply window has expired" }),
+    page.getByRole("status").filter({ hasText: "only allows an approved" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Choose a template" }).click();
-  const picker = page.getByRole("dialog", { name: "Choose a template" });
-  await picker.getByRole("button", { name: /order_update.*en_US/ }).click();
+  // Nothing typed could be sent, so there is no reply box.
+  const reply = page.getByLabel("Reply message", { exact: true });
+  await expect(reply).toHaveCount(0);
+  const all = page.getByRole("button", { name: "See all" });
+  await all.click();
+  await page.keyboard.press("Escape");
+  await expect(all).toBeFocused();
+  await all.click();
+  await templateMenu(page)
+    .getByRole("button", { name: "Order update English (US)" })
+    .click();
+  const picker = templateReply(page);
   await picker.getByLabel("Template value 1", { exact: true }).fill("Customer");
   await picker
     .getByLabel("Template value 2", { exact: true })
@@ -320,10 +329,10 @@ test("expired replies guide template use and mobile actions remain accessible", 
   await expect(
     picker.getByRole("button", { name: "Send template" }),
   ).toBeEnabled();
-  await picker.getByRole("button", { name: "Close" }).click();
-  await expect(page.getByLabel("Reply message", { exact: true })).toHaveValue(
-    "Free-form draft",
-  );
+  const close = () =>
+    picker.getByRole("button", { name: "Close template" }).click();
+  await close();
+  await expect(suggestions(page)).toBeVisible();
   const templates = page.getByRole("button", {
     name: "Message templates",
     exact: true,
@@ -336,30 +345,30 @@ test("expired replies guide template use and mobile actions remain accessible", 
     page.getByRole("button", { name: "Add note", exact: true }),
   ).toBeEnabled();
   await templates.click();
+  await templateMenu(page)
+    .getByRole("button", { name: "Order update English (US)" })
+    .click();
   await expect(
     picker.getByLabel("Template value 1", { exact: true }),
   ).toHaveValue("Customer");
-  await picker.getByRole("button", { name: "Close" }).click();
+  await close();
   await page.getByRole("button", { name: "Private note", exact: true }).click();
   await expect(page.getByLabel("Private note", { exact: true })).toHaveValue(
     "Team-only update",
   );
   await templates.click();
-  await expect(picker).toBeVisible();
-  await picker.getByRole("button", { name: "Close" }).click();
+  await expect(templateMenu(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(templateMenu(page)).toHaveCount(0);
   for (const [width, height] of [
     [844, 390],
     [390, 844],
     [320, 568],
   ]) {
     await page.setViewportSize({ width, height });
-    await withinViewport(
-      page,
-      page.getByRole("button", { name: "Send reply", exact: true }),
-    );
+    await withinViewport(page, all);
     if (width <= 720) {
-      // The other tools are in the sheet behind "+".
-      for (const name of ["Add to message", "Private note"]) {
+      for (const name of ["See all", "Private note"]) {
         const box = await page
           .getByRole("button", { name, exact: true })
           .boundingBox();

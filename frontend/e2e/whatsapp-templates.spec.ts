@@ -1,4 +1,5 @@
 import { createAccount } from "./account";
+import { suggestions, templateMenu, templateReply } from "./chat-controls";
 import { openPage } from "./navigate";
 import { createHmac, randomUUID } from "node:crypto";
 import {
@@ -297,51 +298,44 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
 
     await agent.goto("/");
     await agent.getByRole("button", { name: /Priya Rao/ }).click();
-    await agent
-      .getByLabel("Reply message")
-      .fill("My unfinished free-form reply");
-    await agent.getByRole("button", { name: "Choose a template" }).click();
-    const picker = agent.getByRole("dialog", { name: "Choose a template" });
-    const search = picker.getByRole("searchbox", {
+    await expect(suggestions(agent).getByRole("button")).toHaveCount(4);
+    await agent.getByRole("button", { name: "See all" }).click();
+    const menu = templateMenu(agent);
+    const search = menu.getByRole("searchbox", {
       name: "Search approved templates",
     });
+    await expect(search).toBeFocused();
     await search.fill("order update");
-    await expect(
-      picker.getByRole("button", { name: /order_update.*en_US/ }),
-    ).toBeVisible();
-    await expect(
-      picker.getByRole("button", { name: /order_update.*en_GB/ }),
-    ).toBeVisible();
+    await expect(menu.getByRole("listitem")).toHaveText([
+      "Order update English (US)",
+      "Order update English (UK)",
+    ]);
     await search.fill("need to reschedule");
-    await expect(
-      picker.getByRole("button", { name: /confirmed_appointment_prompt/ }),
-    ).toBeVisible();
+    await expect(menu.getByRole("listitem")).toHaveText([
+      "Confirmed appointment prompt",
+    ]);
     await search.press("ArrowDown");
     await agent.keyboard.press("Enter");
-    await expect(
-      picker.getByRole("heading", { name: "confirmed_appointment_prompt" }),
-    ).toBeFocused();
+    const picker = templateReply(agent);
+    // The first empty gap, after the ones that filled themselves in.
+    await expect(picker.getByLabel("Header: Topic")).toBeFocused();
     const send = picker.getByRole("button", { name: "Send template" });
     await expect(send).toBeDisabled();
     await picker.getByLabel("Header: Topic").fill("Cleaning");
     await picker.getByLabel("Directions link ending").fill("north wing");
-    await picker.getByRole("button", { name: "Use contact name" }).click();
     await expect(picker.getByLabel("Customer name")).toHaveValue("Priya Rao");
     await picker.getByLabel("Customer name").fill("Priya");
     await picker.getByLabel("Appointment date").fill("Friday at noon");
-    await expect(picker.getByLabel("Message preview")).toContainText(
-      "Hi Priya, this is a reminder about your appointment on Friday at noon.",
-    );
-    await expect(picker.getByLabel("Message preview")).toContainText(
-      "Relay clinic",
-    );
+    await expect(picker).toContainText("this is a reminder about your");
+    await expect(picker).toContainText("Relay clinic");
     await expect(picker.getByText("Sam Rivera")).toHaveCount(0);
     await agent.keyboard.press("Escape");
-    await expect(agent.getByLabel("Reply message")).toHaveValue(
-      "My unfinished free-form reply",
-    );
+    await expect(picker).toHaveCount(0);
     await agent.setViewportSize({ width: 390, height: 700 });
-    await agent.getByRole("button", { name: "Choose a template" }).click();
+    await agent.getByRole("button", { name: "See all" }).click();
+    await menu
+      .getByRole("button", { name: "Confirmed appointment prompt" })
+      .click();
     await expect(picker.getByLabel("Appointment date")).toHaveValue(
       "Friday at noon",
     );
@@ -354,20 +348,16 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
     await expect(message.getByText("read", { exact: true })).toBeVisible();
     await expect(message).toContainText("Visit Cleaning");
     await expect(message).toContainText("[Directions]");
-    await expect(
-      agent.getByRole("button", { name: "Send reply", exact: true }),
-    ).toBeDisabled();
+    await expect(suggestions(agent)).toBeVisible();
     await webhook("Confirm", now(), true);
     await expect(
       agent.locator(".bubble-inbound").filter({ hasText: /Confirm/ }),
     ).toBeVisible();
-    await webhook("Thanks for confirming", now());
+    // The customer wrote, so the reply box is back.
+    await agent.getByLabel("Reply message").fill("See you on Friday");
     await expect(
       agent.getByRole("button", { name: "Send reply", exact: true }),
     ).toBeEnabled();
-    await expect(agent.getByLabel("Reply message")).toHaveValue(
-      "My unfinished free-form reply",
-    );
   } finally {
     await agentContext.close();
   }
@@ -872,9 +862,9 @@ test("an image header template is uploaded, approved and sent with a file", asyn
 
   await page.goto("/");
   await page.getByRole("button", { name: /Mira Shah/ }).click();
-  await page.getByRole("button", { name: "Choose a template" }).click();
-  const picker = page.getByRole("dialog", { name: "Choose a template" });
-  await picker.getByRole("button", { name: /menu_card/ }).click();
+  await page.getByRole("button", { name: "See all" }).click();
+  await templateMenu(page).getByRole("button", { name: "Menu card" }).click();
+  const picker = templateReply(page);
   const send = picker.getByRole("button", { name: "Send template" });
   await expect(send).toBeDisabled();
   await picker.getByLabel("Header file").setInputFiles(file);
