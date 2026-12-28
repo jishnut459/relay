@@ -23,12 +23,18 @@ export const isDynamicLink = (button: TemplateButton) =>
 /** People write numbers with spaces and brackets; Meta wants digits only. */
 export const phoneNumber = (value = "") => value.replace(/[\s().-]/g, "");
 
-/** Turns what was typed into a name Meta accepts. */
-export const templateName = (value: string) =>
-  value
+/** Turns "Order shipped" into a name Meta accepts, or "" without letters. */
+export function templateName(value: string) {
+  const name = value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[\s-]+/g, "_")
-    .replace(/[^a-z0-9_]/g, "");
+    .replace(/[^a-z0-9_]/g, "")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return /[a-z]/.test(name) ? name : "";
+}
 
 /** The same rules the server applies, so problems show before Submit. */
 export function templateChecks(d: Definition): Check[] {
@@ -43,7 +49,7 @@ export function templateChecks(d: Definition): Check[] {
 
   need(
     /^[a-z0-9_]{1,512}$/.test(d.name),
-    "Name the template with lowercase letters, digits and underscores.",
+    "Give the template a short name in English letters.",
   );
   need(/^[a-z]{2,3}(_[A-Z]{2})?$/.test(d.language), "Choose a language.");
 
@@ -53,7 +59,7 @@ export function templateChecks(d: Definition): Check[] {
     if (d.parameter_format === "NAMED")
       need(
         names.every((name) => !/^\d/.test(name)),
-        "Use named variables such as {{customer_name}}, not numbers.",
+        "Choose what each changing part is.",
       );
     else
       need(
@@ -66,43 +72,40 @@ export function templateChecks(d: Definition): Check[] {
   const emoji = /[\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{1F000}-\u{1FAFF}]/u;
   need(
     !emoji.test(d.header) && !/[*_~`]/.test(d.header.replace(variable, "")),
-    "Meta does not allow emoji or formatting characters in the header.",
+    "Meta does not allow emoji or * _ ~ in the title.",
   );
-  need(!emoji.test(d.footer), "Meta does not allow emoji in the footer.");
+  need(!emoji.test(d.footer), "Meta does not allow emoji in the small print.");
 
-  need(
-    !d.header_format || !!d.header_media_id,
-    "Upload a sample file for the header.",
-  );
+  need(!d.header_format || !!d.header_media_id, "Choose a sample file.");
 
   const body = d.body.trim();
   const fields = templateFields(body);
-  need(!!body, "Write the message body.");
-  need(count(d.body) <= 1024, "Keep the body within 1024 characters.");
+  need(!!body, "Write the message.");
+  need(count(d.body) <= 1024, "Keep the message within 1024 characters.");
   need(
     !body.startsWith("{{") && !body.endsWith("}}"),
-    "Add text before and after variables in the body.",
+    "Add a word before and after. Meta rejects messages that start or end with a changing part.",
   );
-  need(wellFormed(body), "Fix the variable brackets in the body.");
-  need(fields.length <= 20, "Use at most 20 variables.");
+  need(wellFormed(body), "Remove the curly brackets from the message.");
+  need(fields.length <= 20, "A message can have 20 changing parts.");
   if (d.parameter_format === "NAMED")
     need(
       [...body.matchAll(variable)].length === fields.length,
-      "Use each variable once.",
+      "The same changing part is used twice. Remove one.",
     );
-  need(fields.every(sample), "Give every variable a sample value.");
+  need(fields.every(sample), "Give every changing part an example.");
 
   const header = [...d.header.matchAll(variable)];
-  need(count(d.header) <= 60, "Keep the header within 60 characters.");
-  need(header.length <= 1, "Use at most one variable in the header.");
-  need(wellFormed(d.header), "Fix the variable brackets in the header.");
+  need(count(d.header) <= 60, "Keep the title within 60 characters.");
+  need(header.length <= 1, "The title can have one changing part.");
+  need(wellFormed(d.header), "Remove the curly brackets from the title.");
   need(
     header.every((match) => sample(`header:${match[1]}`)),
-    "Give the header variable a sample value.",
+    "Give the changing part of the title an example.",
   );
   need(
     count(d.footer) <= 60 && !/[{}\r\n\t]/.test(d.footer),
-    "Keep the footer to 60 characters on one line, without variables.",
+    "Keep the small print to 60 characters on one line, without curly brackets.",
   );
 
   need(d.buttons.length <= 10, "Use at most 10 buttons.");
@@ -112,7 +115,7 @@ export function templateChecks(d: Definition): Check[] {
     used[button.type] = (used[button.type] ?? 0) + 1;
     need(
       used[button.type]! <= limits[button.type],
-      "Use up to 10 quick replies, 2 website, 1 call and 1 copy code button.",
+      "Use up to 10 reply, 2 website, 1 call and 1 copy code button.",
     );
     const label = button.text?.trim() ?? "";
     if (button.type !== "COPY_CODE")
@@ -121,7 +124,7 @@ export function templateChecks(d: Definition): Check[] {
         "Give every button a label of up to 40 characters.",
       );
     if (button.type === "QUICK_REPLY") {
-      need(!replies.has(label), "Give each quick reply a different label.");
+      need(!replies.has(label), "Give each reply button a different label.");
       replies.add(label);
     }
     if (button.type === "URL") {
@@ -129,12 +132,12 @@ export function templateChecks(d: Definition): Check[] {
       const link = url.endsWith("{{1}}") ? url.slice(0, -5) : url;
       need(
         /^https:\/\/[^\s/{}]+[^\s{}]*$/.test(link) && count(url) <= 2000,
-        "Use an https link. A variable {{1}} may only be at the end.",
+        "Give the website button a link that starts with https://.",
       );
       if (isDynamicLink(button))
         need(
           validTemplateValue(button.example),
-          "Give the link variable a sample value.",
+          "Give the end of the link an example.",
         );
     }
     if (button.type === "PHONE_NUMBER")

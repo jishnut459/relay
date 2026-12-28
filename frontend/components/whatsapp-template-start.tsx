@@ -1,135 +1,160 @@
 "use client";
 
-import { Plus } from "lucide-react";
-import { useState } from "react";
-import { InboxDialogContent } from "@/components/inbox-dialog";
+import { useEffect, useRef } from "react";
 import {
-  TemplateCardChat,
+  TemplateMessage,
   TemplatePhone,
 } from "@/components/whatsapp-template-bubble";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import {
-  Dialog,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  MakerBar,
+  MakerBody,
+} from "@/components/whatsapp-template-maker-parts";
+import { Button } from "@/components/ui/button";
+import { useScreen } from "@/components/use-screen";
 import type { Definition } from "@/lib/api";
 import {
+  firstTicks,
+  starterDefinition,
   starterGroups,
   starters,
   type Starter,
 } from "@/lib/whatsapp-template-starters";
 
-const preview = ({ definition }: Starter) => ({
-  header: definition.header,
-  body: definition.body ?? "",
-  footer: definition.footer ?? "",
-  buttons: definition.buttons,
-  values: definition.examples ?? {},
-});
+/** The moment someone chose, and what its message should include. */
+export type Moment = { starter: Starter; ticks: string[] };
 
+/** The two questions before a message is written: when, and what about. */
 export function TemplateStart({
-  onChoose,
-  onCancel,
+  moment,
+  mediaHeaders,
+  onMoment,
+  onDefinition,
+  onBack,
 }: {
-  onChoose: (definition: Partial<Definition>) => void;
-  onCancel: () => void;
+  moment: Moment | null;
+  mediaHeaders: boolean;
+  onMoment: (moment: Moment) => void;
+  onDefinition: (definition: Partial<Definition>) => void;
+  onBack: () => void;
 }) {
-  const [group, setGroup] = useState("");
-  const [viewed, setViewed] = useState<Starter | null>(null);
+  const phone = useScreen() === "phone";
+  const starter = moment?.starter;
+  const definition = moment && starterDefinition(moment.starter, moment.ticks);
+  const preview = {
+    headerFormat: definition?.header_format,
+    body: definition?.body ?? "",
+    footer: definition?.footer ?? "",
+    buttons: definition?.buttons,
+    values: definition?.examples ?? {},
+  };
+
+  // Each question replaces the last, so the focus moves to it.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const label = starter?.label;
+  const asked = useRef(label);
+  useEffect(() => {
+    if (asked.current !== label)
+      heading.current?.focus({ preventScroll: true });
+    asked.current = label;
+  }, [label]);
+
   return (
-    <section aria-labelledby="starting-point" className="space-y-4">
-      {/* Stays in place while the cards scroll. */}
-      <div className="z-15 -mx-2 space-y-4 bg-background px-2 py-3 sm:sticky sm:top-16 in-data-[screen=phone]:static!">
-        <Button variant="outline" size="sm" onClick={onCancel}>
-          Back to templates
-        </Button>
-        <div>
-          <h1 id="starting-point" className="text-2xl font-semibold">
-            Choose a starting point
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            This is what your customer will see. Highlighted words change for
-            each customer.
+    <>
+      <MakerBar title="New template" onBack={onBack}>
+        {!moment && (
+          <Button variant="ghost" onClick={() => onDefinition({})}>
+            Start from blank
+          </Button>
+        )}
+      </MakerBar>
+      <MakerBody
+        // Each question opens at its top.
+        key={label}
+        message={
+          phone ? (
+            moment && <TemplateMessage {...preview} />
+          ) : (
+            <TemplatePhone fill {...preview} />
+          )
+        }
+      >
+        <div className="space-y-1">
+          <h2
+            ref={heading}
+            tabIndex={-1}
+            className="text-2xl font-semibold tracking-tight outline-none"
+          >
+            {moment ? "What should it include?" : "When will you send this?"}
+          </h2>
+          <p className="text-muted-foreground">
+            {moment
+              ? `${moment.starter.label}. The message changes as you choose.`
+              : "Pick the moment. Relay writes the message for you."}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {["", ...starterGroups].map((item) => (
-            <Button
-              key={item}
-              size="sm"
-              variant={group === item ? "default" : "outline"}
-              aria-pressed={group === item}
-              onClick={() => setGroup(item)}
-            >
-              {item || "All"}
-            </Button>
-          ))}
-        </div>
-      </div>
-      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <li className="min-w-0">
-          <Button
-            variant="outline"
-            className="h-full min-h-40 w-full flex-col gap-1 border-2 border-dashed p-4 whitespace-normal"
-            onClick={() => onChoose({})}
-          >
-            <Plus className="size-8" />
-            <span className="font-semibold">Start from blank</span>
-            <span className="text-sm font-normal text-muted-foreground">
-              Write your own message
-            </span>
-          </Button>
-        </li>
-        {starters
-          .filter((item) => !group || item.group === group)
-          .map((item) => (
-            <li key={item.label} className="min-w-0">
-              <Card className="relative h-full gap-0 overflow-hidden p-0 hover:border-foreground/30 hover:shadow-md">
-                <div className="p-3">
-                  <h2 className="font-semibold">
-                    <button
-                      type="button"
-                      className="block w-full truncate text-left after:absolute after:inset-0 after:z-[1]"
-                      onClick={() => setViewed(item)}
+        {moment ? (
+          <fieldset className="grid max-w-md gap-2">
+            <legend className="sr-only">What should it include?</legend>
+            {moment.starter.ticks
+              .filter((tick) => mediaHeaders || !tick.file)
+              .map((tick) => (
+                <label
+                  key={tick.key}
+                  className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border bg-card px-4 py-2 hover:border-foreground/30"
+                >
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-neutral-900"
+                    checked={moment.ticks.includes(tick.key)}
+                    onChange={(e) =>
+                      onMoment({
+                        ...moment,
+                        ticks: e.target.checked
+                          ? [...moment.ticks, tick.key]
+                          : moment.ticks.filter((key) => key !== tick.key),
+                      })
+                    }
+                  />
+                  {tick.label}
+                </label>
+              ))}
+          </fieldset>
+        ) : (
+          starterGroups.map((group) => (
+            <section key={group} aria-label={group} className="space-y-2">
+              <h3 className="text-sm font-semibold text-muted-foreground">
+                {group}
+              </h3>
+              <div className="flex flex-wrap gap-2">
+                {starters
+                  .filter((item) => item.group === group)
+                  .map((item) => (
+                    <Button
+                      key={item.label}
+                      variant="outline"
+                      className="h-11"
+                      onClick={() =>
+                        onMoment({ starter: item, ticks: firstTicks(item) })
+                      }
                     >
                       {item.label}
-                    </button>
-                  </h2>
-                  <p className="text-xs text-muted-foreground">{item.group}</p>
-                </div>
-                <TemplateCardChat {...preview(item)} />
-                <div className="relative z-10 mt-auto border-t p-3">
-                  <Button
-                    size="sm"
-                    className="w-full"
-                    onClick={() => onChoose(item.definition)}
-                  >
-                    Use this
-                  </Button>
-                </div>
-              </Card>
-            </li>
-          ))}
-      </ul>
-      {viewed && (
-        <Dialog open onOpenChange={(open) => !open && setViewed(null)}>
-          <InboxDialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>{viewed.label}</DialogTitle>
-              <DialogDescription>{viewed.group}</DialogDescription>
-            </DialogHeader>
-            <div className="inbox-dialog-body">
-              <TemplatePhone {...preview(viewed)} />
-            </div>
-            <Button onClick={() => onChoose(viewed.definition)}>
-              Use this template
-            </Button>
-          </InboxDialogContent>
-        </Dialog>
+                    </Button>
+                  ))}
+              </div>
+            </section>
+          ))
+        )}
+      </MakerBody>
+      {definition && (
+        <div className="flex shrink-0 justify-end border-t bg-card px-4 py-3">
+          <Button
+            className="max-sm:flex-1"
+            onClick={() => onDefinition(definition)}
+          >
+            Next: check the wording
+          </Button>
+        </div>
       )}
-    </section>
+    </>
   );
 }

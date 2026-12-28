@@ -7,12 +7,48 @@ import { headerFiles } from "@/lib/whatsapp-template-files";
 import { templateText, templateValue } from "@/lib/whatsapp-templates";
 import { formatted, highlight } from "@/components/whatsapp-text";
 
-const icons = {
+export const buttonIcons = {
   QUICK_REPLY: Reply,
   URL: ExternalLink,
   PHONE_NUMBER: Phone,
   COPY_CODE: Copy,
 };
+
+/** The picture, video or document above the message. */
+export function HeaderFile({
+  format,
+  url,
+}: {
+  format?: HeaderFormat;
+  url?: string;
+}) {
+  if (!format) return null;
+  if (format === "IMAGE" && url)
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={url}
+        alt="Header image"
+        className="mb-2 max-h-48 w-full rounded-md object-cover"
+      />
+    );
+  if (format === "VIDEO" && url)
+    return (
+      <video
+        src={url}
+        aria-label="Header video"
+        controls
+        preload="metadata"
+        className="mb-2 max-h-48 w-full rounded-md"
+      />
+    );
+  return (
+    <p className="mb-2 rounded-md bg-slate-100 p-4 text-center text-muted-foreground">
+      {headerFiles[format].label}
+      {url ? " attached" : " header"}
+    </p>
+  );
+}
 
 export function WhatsAppTemplatePreview({
   headerFormat,
@@ -50,29 +86,7 @@ export function WhatsAppTemplatePreview({
       )}
     >
       <div className="rounded-lg rounded-tl-sm bg-white p-3 shadow-xs">
-        {headerFormat === "IMAGE" && mediaUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={mediaUrl}
-            alt="Header image"
-            className="mb-2 max-h-48 w-full rounded-md object-cover"
-          />
-        ) : headerFormat === "VIDEO" && mediaUrl ? (
-          <video
-            src={mediaUrl}
-            aria-label="Header video"
-            controls
-            preload="metadata"
-            className="mb-2 max-h-48 w-full rounded-md"
-          />
-        ) : (
-          headerFormat && (
-            <p className="mb-2 rounded-md bg-slate-100 p-4 text-center text-muted-foreground">
-              {headerFiles[headerFormat].label}
-              {mediaUrl ? " attached" : " header"}
-            </p>
-          )
-        )}
+        <HeaderFile format={headerFormat} url={mediaUrl} />
         {header && (
           <p className="mb-1 break-words font-semibold">
             {header.replace(/\{\{[^}]*\}\}/g, (token) => headerValue || token)}
@@ -89,7 +103,7 @@ export function WhatsAppTemplatePreview({
       </div>
       {buttons.map((button, index) => {
         // Templates from WhatsApp Manager can carry kinds Relay does not know.
-        const Icon = icons[button.type] ?? Reply;
+        const Icon = buttonIcons[button.type] ?? Reply;
         return (
           <p
             key={index}

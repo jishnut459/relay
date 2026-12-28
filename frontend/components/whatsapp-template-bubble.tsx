@@ -1,51 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { WhatsAppTemplatePreview } from "@/components/whatsapp-template-preview";
 import { cn } from "@/lib/utils";
 
 type Preview = ComponentProps<typeof WhatsAppTemplatePreview>;
 
-// The chat wallpaper a template card shows its message on.
+// The chat wallpaper behind a message.
 const wallpaper = "bg-[#efeae2]";
-
-/** The message on a card: shown whole unless it is very long. */
-export function TemplateCardChat(props: Preview) {
-  const box = useRef<HTMLDivElement>(null);
-  const [cut, setCut] = useState(false);
-
-  useEffect(() => {
-    const element = box.current;
-    const message = element?.firstElementChild;
-    if (!element || !message) return;
-    const observer = new ResizeObserver(() =>
-      setCut(element.scrollHeight > element.clientHeight),
-    );
-    observer.observe(element);
-    observer.observe(message);
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <div
-      ref={box}
-      className={cn(
-        "relative max-h-[30rem] flex-1 overflow-hidden [&_img]:max-h-32 [&_video]:max-h-32",
-        wallpaper,
-      )}
-    >
-      {/* inert: the card handles clicks, so a video header must not take focus. */}
-      <div inert>
-        <WhatsAppTemplatePreview {...props} highlighted />
-      </div>
-      {cut && (
-        <p className="absolute inset-x-0 bottom-0 bg-linear-to-t from-[#efeae2] from-40% to-transparent pt-8 pb-2 text-center text-xs text-slate-600">
-          See full message
-        </p>
-      )}
-    </div>
-  );
-}
 
 /** The whole message on the chat wallpaper, without a drawn phone. */
 export function TemplateMessage(props: Preview) {
@@ -56,13 +18,15 @@ export function TemplateMessage(props: Preview) {
   );
 }
 
-/** The whole message on a phone screen. */
-export function TemplatePhone({
+/** A drawn phone with an open chat. */
+export function PhoneFrame({
   fill,
+  children,
   ...props
-}: Preview & {
+}: ComponentProps<"div"> & {
   /** Take the height of the container and scroll a long message inside. */
   fill?: boolean;
+  children: ReactNode;
 }) {
   return (
     <div
@@ -80,10 +44,25 @@ export function TemplatePhone({
           fill ? "min-h-0 flex-1 overflow-auto" : "min-h-72",
           wallpaper,
         )}
-        {...(fill && { tabIndex: 0, role: "group", "aria-label": "Message" })}
+        {...props}
       >
-        <WhatsAppTemplatePreview {...props} highlighted />
+        {children}
       </div>
     </div>
+  );
+}
+
+/** The whole message on a phone screen. */
+export function TemplatePhone({
+  fill,
+  ...props
+}: Preview & { fill?: boolean }) {
+  return (
+    <PhoneFrame
+      fill={fill}
+      {...(fill && { tabIndex: 0, role: "group", "aria-label": "Message" })}
+    >
+      <WhatsAppTemplatePreview {...props} highlighted />
+    </PhoneFrame>
   );
 }

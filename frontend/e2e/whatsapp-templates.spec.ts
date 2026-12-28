@@ -6,6 +6,7 @@ import {
   expect,
   test,
   type APIRequestContext,
+  type Locator,
   type Page,
 } from "@playwright/test";
 
@@ -25,6 +26,29 @@ async function choose(page: Page, name: string, action: string) {
     .getByRole("button", { name: `More for ${name}` })
     .click();
   await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
+const messageBox = (editor: Locator) =>
+  editor.getByRole("textbox", { name: "Message", exact: true });
+
+async function addButton(
+  page: Page,
+  text: string,
+  website?: { link: string; ending?: string },
+) {
+  await page.getByRole("button", { name: "Add button" }).click();
+  const settings = page.getByRole("dialog", { name: "Button", exact: true });
+  if (website) {
+    await settings.getByLabel("When pressed").click();
+    await page.getByRole("option", { name: "Open a website" }).click();
+    await settings.getByLabel("Link", { exact: true }).fill(website.link);
+    await settings.getByLabel(/^The end of the link changes/).check();
+    if (website.ending)
+      await settings.getByLabel("Example of the ending").fill(website.ending);
+  }
+  await settings.getByLabel("Button text").fill(text);
+  await settings.getByRole("button", { name: "Done" }).click();
+  await expect(settings).toHaveCount(0);
 }
 
 test("owner reviews drafts and an agent sends an approved template after expiry", async ({
@@ -83,10 +107,10 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   await openPractice();
   await page.getByRole("button", { name: "New template" }).click();
   await page.getByRole("button", { name: /^Start from blank/ }).click();
-  const editor = page.getByRole("dialog", { name: /WhatsApp template/ });
-  await editor.getByLabel("Template name").fill("unfinished_delivery_draft");
-  await expect(editor.getByLabel("Purpose")).toContainText("Other");
-  await editor.getByLabel("Purpose").click();
+  const editor = page.getByRole("dialog", { name: "Your template" });
+  await editor.getByLabel("Template name").fill("Unfinished delivery draft");
+  await expect(editor.getByLabel("Group")).toContainText("Other");
+  await editor.getByLabel("Group").click();
   await page.getByRole("option", { name: "Orders" }).click();
   await editor.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByText("Template draft saved.")).toBeVisible();
@@ -98,73 +122,66 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   await row(page, "Unfinished delivery draft")
     .getByRole("button", { name: /^Edit/ })
     .click();
-  await expect(editor.getByLabel("Message body")).toHaveValue("");
-  await expect(editor.getByLabel("Purpose")).toContainText("Orders");
+  await expect(messageBox(editor)).toHaveText("");
+  await expect(editor.getByLabel("Group")).toContainText("Orders");
   await editor.getByRole("button", { name: "Back" }).click();
 
   // A promotion is built with buttons, checked, then abandoned on purpose.
   await page.getByRole("button", { name: "New template" }).click();
-  const offer = page.getByRole("listitem").filter({ hasText: "Weekend offer" });
-  // The starting point already looks like the message the customer gets.
-  await expect(
-    offer.getByLabel("Message preview").locator("mark").first(),
-  ).toHaveText("Sam Rivera");
-  await offer.getByRole("button", { name: "Weekend offer" }).click();
-  const phone = page.getByRole("dialog", { name: "Weekend offer" });
-  await expect(phone.getByLabel("Message preview")).toContainText("Sam Rivera");
-  await page.keyboard.press("Escape");
-  await page
-    .getByRole("listitem")
-    .filter({ hasText: "Weekend offer" })
-    .getByRole("button", { name: "Use this" })
-    .click();
+  const start = page.getByRole("dialog", { name: "New template" });
+  await start.getByRole("button", { name: "Special offer" }).click();
+  // The message already looks like the one the customer gets.
+  const preview = start.getByLabel("Message preview");
+  await expect(preview.locator("mark").first()).toHaveText("Priya");
+  await expect(preview).toContainText("until Sunday");
+  await start.getByLabel("Last day").uncheck();
+  await expect(preview).not.toContainText("until Sunday");
+  await start.getByRole("button", { name: "Next: check the wording" }).click();
   const submit = editor.getByRole("button", {
-    name: "Submit for simulated review",
+    name: "Send for simulated review",
   });
-  await expect(editor.getByLabel("Purpose")).toContainText("Offers");
-  await editor.getByRole("button", { name: "Add quick reply" }).click();
-  await editor.getByLabel("Button 1 label").fill("Book now");
-  await editor.getByRole("button", { name: "Add website" }).click();
-  await editor.getByLabel("Button 2 label").fill("See offer");
-  await editor
-    .getByLabel("Button 2 link", { exact: true })
-    .fill("https://example.test/o/{{1}}");
-  const preview = editor.getByLabel("Message preview");
-  await expect(preview).toContainText("Book now");
-  await expect(preview).toContainText("See offer");
+  await expect(submit).toBeEnabled();
+  await expect(editor.getByLabel("Group")).toContainText("Offers");
+  await addButton(page, "Book now");
+  await addButton(page, "See offer", { link: "https://example.test/o/" });
   await expect(submit).toBeDisabled();
   await expect(
-    editor.getByText("Give the link variable a sample value."),
+    editor.getByText("Give the end of the link an example."),
   ).toBeVisible();
-  await editor.getByLabel("Button 2 link example").fill("spring");
+  await editor.getByRole("button", { name: "Button: See offer" }).click();
+  const settings = page.getByRole("dialog", { name: "Button", exact: true });
+  await settings.getByLabel("Example of the ending").fill("spring");
+  await settings.getByRole("button", { name: "Done" }).click();
   await expect(submit).toBeEnabled();
   await editor.getByRole("button", { name: "Back" }).click();
   await page.getByRole("button", { name: "Discard" }).click();
-
-  await page.getByRole("button", { name: "New template" }).click();
-  await page
-    .getByRole("listitem")
-    .filter({ hasText: "Appointment reminder" })
-    .getByRole("button", { name: "Use this" })
-    .click();
+  // Back goes one question at a time and keeps the ticks.
+  await expect(start.getByLabel("Last day")).not.toBeChecked();
+  await start.getByRole("button", { name: "Back" }).click();
+  await start.getByRole("button", { name: "Appointment reminder" }).click();
+  await start.getByLabel("“Confirm” button").uncheck();
+  await start.getByLabel("“Reschedule” button").uncheck();
+  await start.getByRole("button", { name: "Next: check the wording" }).click();
   await editor
     .getByLabel("Template name")
-    .fill("simulate_rejection_appointment");
+    .fill("Simulate rejection appointment");
   await editor.getByLabel("Category").click();
   await page.getByRole("option", { name: "Marketing" }).click();
-  await editor.getByLabel("Header (optional)").fill("Visit {{topic}}");
-  await editor.getByLabel("Fictional example for header Topic").fill("Dental");
-  await editor.getByRole("button", { name: "Add quick reply" }).click();
-  await editor.getByLabel("Button 1 label").fill("Confirm");
-  await editor.getByRole("button", { name: "Add website" }).click();
-  await editor.getByLabel("Button 2 label").fill("Directions");
+  await editor.getByRole("button", { name: "Title", exact: true }).click();
+  const title = editor.getByRole("textbox", { name: "Title", exact: true });
+  await title.fill("Visit Dental");
+  await title.press("ControlOrMeta+ArrowRight");
+  await title.press("ControlOrMeta+Shift+ArrowLeft");
   await editor
-    .getByLabel("Button 2 link", { exact: true })
-    .fill("https://example.test/d/{{1}}");
-  await editor.getByLabel("Button 2 link example").fill("main");
-  await editor
-    .getByRole("button", { name: "Submit for simulated review" })
+    .getByRole("button", { name: "Make selected words change" })
     .click();
+  await editor.getByLabel("What your team calls Detail").fill("Topic");
+  await addButton(page, "Confirm");
+  await addButton(page, "Directions", {
+    link: "https://example.test/d/",
+    ending: "main",
+  });
+  await submit.click();
   const rejected = row(page, "Simulate rejection appointment");
   await expect(rejected.getByText("Rejected", { exact: true })).toBeVisible();
   // The template just submitted is the one on the phone.
@@ -177,23 +194,25 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
       "Meta rejected the original: Simulated rejection for review practice.",
     ),
   ).toBeVisible();
-  await expect(editor.getByLabel("Purpose")).toContainText("Appointments");
+  await expect(editor.getByLabel("Group")).toContainText("Appointments");
   await expect(editor.getByLabel("Template name")).toHaveValue(
-    "simulate_rejection_appointment_v2",
+    "Simulate rejection appointment v2",
   );
-  await expect(
-    editor.getByLabel("Fictional example for Customer name"),
-  ).toHaveValue("Sam Rivera");
+  await expect(editor.getByLabel("Example of Customer name")).toHaveValue(
+    "Priya",
+  );
   await expect(editor.getByLabel("Category")).toContainText("Marketing");
-  await expect(editor.getByLabel("Header (optional)")).toHaveValue(
-    "Visit {{topic}}",
-  );
-  await expect(editor.getByLabel("Button 2 label")).toHaveValue("Directions");
-  await editor.getByLabel("Template name").fill("confirmed_appointment_prompt");
-  await editor.getByLabel("Footer (optional)").fill("Relay clinic");
+  await expect(title).toHaveText("Visit Dental");
+  await expect(editor.getByLabel("Example of Topic")).toHaveValue("Dental");
+  await expect(
+    editor.getByRole("button", { name: "Button: Directions" }),
+  ).toBeVisible();
+  await editor.getByLabel("Template name").fill("Confirmed appointment prompt");
+  await editor.getByRole("button", { name: "Small print" }).click();
   await editor
-    .getByRole("button", { name: "Submit for simulated review" })
-    .click();
+    .getByRole("textbox", { name: "Small print" })
+    .fill("Relay clinic");
+  await submit.click();
   await expect(named(page, "Confirmed appointment prompt")).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -310,7 +329,7 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
       "Order update English (US)",
       "Order update English (UK)",
     ]);
-    await search.fill("need to reschedule");
+    await search.fill("need to change it");
     await expect(menu.getByRole("listitem")).toHaveText([
       "Confirmed appointment prompt",
     ]);
@@ -328,7 +347,7 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
     await picker.getByLabel("Appointment date").fill("Friday at noon");
     await expect(picker).toContainText("this is a reminder about your");
     await expect(picker).toContainText("Relay clinic");
-    await expect(picker.getByText("Sam Rivera")).toHaveCount(0);
+    await expect(picker.getByText("Tuesday at 10 am")).toHaveCount(0);
     await agent.keyboard.press("Escape");
     await expect(picker).toHaveCount(0);
     await agent.setViewportSize({ width: 390, height: 700 });
@@ -581,9 +600,9 @@ test("each language keeps its own status and actions", async ({ page }) => {
 
   // Both act on Hindi although the phone shows English.
   await row(page, "Sale").getByRole("button", { name: /^Fix/ }).click();
-  const editor = page.getByRole("dialog", { name: /WhatsApp template/ });
-  await expect(editor.getByLabel("Message body")).toHaveValue("सेल।");
-  await expect(editor.getByLabel("Template name")).toHaveValue("sale_v2");
+  const editor = page.getByRole("dialog", { name: "Your template" });
+  await expect(messageBox(editor)).toHaveText("सेल।");
+  await expect(editor.getByLabel("Template name")).toHaveValue("Sale v2");
   await expect(editor).toContainText("Invalid format");
   await editor.getByRole("button", { name: "Back" }).click();
   await choose(page, "Sale", "Delete Hindi");
@@ -601,10 +620,10 @@ test("each language keeps its own status and actions", async ({ page }) => {
   await row(page, "Welcome")
     .getByRole("button", { name: "Edit Welcome English (US)" })
     .click();
-  await expect(editor.getByLabel("Message body")).toHaveValue("Welcome.");
+  await expect(messageBox(editor)).toHaveText("Welcome.");
   await editor.getByRole("button", { name: "Back" }).click();
   await choose(page, "Welcome", "Edit Hindi");
-  await expect(editor.getByLabel("Message body")).toHaveValue("स्वागत है।");
+  await expect(messageBox(editor)).toHaveText("स्वागत है।");
   await editor.getByRole("button", { name: "Back" }).click();
   await named(page, "Flow from manager").click();
   await expect(phone).toContainText("Fill in");
@@ -797,18 +816,16 @@ test("an image header template is uploaded, approved and sent with a file", asyn
   await openLibrary(page);
   await page.getByRole("button", { name: "New template" }).click();
   await page.getByRole("button", { name: /^Start from blank/ }).click();
-  const editor = page.getByRole("dialog", { name: /WhatsApp template/ });
+  const editor = page.getByRole("dialog", { name: "Your template" });
   await editor.getByLabel("Template name").fill("Menu Card");
-  await expect(editor.getByLabel("Template name")).toHaveValue("menu_card");
-  await editor.getByLabel("Message body").fill("Our *menu* is attached.");
-  await editor.getByLabel("Header type").click();
-  await page.getByRole("option", { name: "Image" }).click();
+  await expect(editor.getByText("Meta gets it as menu_card")).toBeVisible();
+  await messageBox(editor).fill("Our *menu* is attached.");
+  await editor.getByRole("button", { name: "Picture" }).click();
   const submit = editor.getByRole("button", {
-    name: "Submit for simulated review",
+    name: "Send for simulated review",
   });
   await expect(submit).toBeDisabled();
   await editor.getByLabel("Sample file").setInputFiles(file);
-  await expect(editor.getByText("Sample uploaded.")).toBeVisible();
   await expect(editor.getByRole("img", { name: "Header image" })).toBeVisible();
   await submit.click();
   const phone = customerPhone(page);
@@ -883,10 +900,8 @@ test("an image header template is uploaded, approved and sent with a file", asyn
   // The approved template is copied, then deleted.
   await openLibrary(page);
   await choose(page, "Menu card", "Duplicate");
-  await expect(editor.getByLabel("Template name")).toHaveValue("menu_card_v2");
-  await expect(editor.getByLabel("Message body")).toHaveValue(
-    "Our *menu* is attached.",
-  );
+  await expect(editor.getByLabel("Template name")).toHaveValue("Menu card v2");
+  await expect(messageBox(editor)).toHaveText("Our *menu* is attached.");
   await editor.getByRole("button", { name: "Back" }).click();
   await named(page, "Menu card").click();
   await expect(phone.locator("strong")).toHaveText("menu");

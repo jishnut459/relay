@@ -17,7 +17,7 @@ import {
   templateRows,
   valuesFor,
 } from "./whatsapp-template-rows.ts";
-import { starters } from "./whatsapp-template-starters.ts";
+import { starterDefinition, starters } from "./whatsapp-template-starters.ts";
 
 let ids = 0;
 const entry = (overrides = {}) => ({
@@ -215,6 +215,9 @@ test("a customer name replaces only the name samples", () => {
 });
 
 test("every starter has a known purpose", () => {
-  for (const { definition, group } of starters)
-    assert.equal(purposes[definition.purpose], group);
+  for (const starter of starters)
+    assert.equal(
+      purposes[starterDefinition(starter, []).purpose],
+      starter.group,
+    );
 });

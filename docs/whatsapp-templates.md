@@ -2,7 +2,7 @@
 
 [Issue #123](https://github.com/jishnut459/whatsapp-saas/issues/123) tracks this follow-on to [live onboarding acceptance #111](https://github.com/jishnut459/whatsapp-saas/issues/111).
 
-Owners and administrators build templates in **Automations → Templates**, starting blank or from a starter. A template is Utility or Marketing, with a text body, optional text header (one variable), footer and up to 10 buttons: quick reply, website, call and copy code (Marketing only). Incomplete drafts can be saved; submission needs fictional examples for every variable. The library shows Meta’s assigned category, review status and available rejection reason. Existing approved templates from WhatsApp Manager are available in the inbox when their parts are among these, including the previously supported positional definitions. A header can instead be an image (PNG or JPEG), document (PDF, both up to 5 MiB) or video (MP4, up to 16 MiB). The builder uploads a sample, which Relay sends to Meta through the Resumable Upload API (needs `META_APP_ID`; without it these header types are disabled for live connections). Each send attaches a file as `media_id`, either a new upload or the sample. Video cannot be sent as a normal reply. The library explains which other formats the inbox cannot send.
+Owners and administrators build templates in **Automations → Templates**, as described under [Making a template](#making-a-template). A template is Utility or Marketing, with a text body, optional text header (one variable), footer and up to 10 buttons: quick reply, website, call and copy code (Marketing only). Incomplete drafts can be saved; submission needs fictional examples for every variable. The library shows Meta’s assigned category, review status and available rejection reason. Existing approved templates from WhatsApp Manager are available in the inbox when their parts are among these, including the previously supported positional definitions. A header can instead be an image (PNG or JPEG), document (PDF, both up to 5 MiB) or video (MP4, up to 16 MiB). The builder uploads a sample, which Relay sends to Meta through the Resumable Upload API (needs `META_APP_ID`; without it these header types are disabled for live connections). Each send attaches a file as `media_id`, either a new upload or the sample. Video cannot be sent as a normal reply. The library explains which other formats the inbox cannot send.
 
 ## Templates screen
 
@@ -12,7 +12,25 @@ Names are grouped by purpose, with one phone beside them that shows the chosen m
 - **Fix** opens a copy of a rejected template and shows Meta's reason. The rejected one stays listed.
 - **Status filters** count names. A template Meta paused or disabled appears under All.
 
-`purpose` is an optional part of a draft: `orders`, `appointments`, `payments`, `offers`, `festivals` or `feedback`. Starters set it, and the form has a **Purpose** field. Relay never sends it to Meta. Templates without one appear under **Other**: those made in WhatsApp Manager, and those submitted before this field existed, because a submitted template cannot be edited.
+`purpose` is an optional part of a draft: `orders`, `appointments`, `payments`, `offers`, `festivals` or `feedback`. Ready-made messages set it, and it can be changed under **Group**. Relay never sends it to Meta. Templates without one appear under **Other**: those made in WhatsApp Manager, and those submitted before this field existed, because a submitted template cannot be edited.
+
+## Making a template
+
+**New template** asks two questions and then opens the message itself. **Start from blank** skips the questions.
+
+1. **When will you send this?** Moments such as "Order shipped", grouped by purpose.
+2. **What should it include?** Each tick changes the message. Parts that also need a link or a file start unticked.
+3. **Make it yours.** Click any part of the message and type.
+
+In the message:
+
+- Words that change for each customer are highlighted. Select words and press **Make selected words change** to add one. The words become the example Meta requires. Relay guesses whether they are a name, order number, amount or date, and the owner can change that. For anything else, the owner names it for the team.
+- Backspace removes a changing part whole. Undo and redo work, and pasted text loses its formatting.
+- Title, picture, video, PDF, small print and buttons are added only when wanted. Pressing a button on the message opens its settings. A link may end in a part that changes.
+- The person types a normal name such as "Order shipped". Relay sends Meta `order_shipped`.
+- The first problem is shown beside **Send to Meta for review**, which waits until none is left. **Save draft** always works.
+
+Relay still stores variables as `{{order_number}}`. An older draft, or a copy of a template, with numbered variables opens with names instead. The original template does not change. The editor lives in `frontend/components/message-editor.tsx`, and its rules in `frontend/lib/template-editing.ts`.
 
 ## Using a template in a chat
 

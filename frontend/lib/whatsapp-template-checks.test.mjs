@@ -8,7 +8,11 @@ import {
   phoneNumber,
   templateName,
 } from "./whatsapp-template-checks.ts";
-import { starters } from "./whatsapp-template-starters.ts";
+import {
+  firstTicks,
+  starterDefinition,
+  starters,
+} from "./whatsapp-template-starters.ts";
 
 const base = {
   name: "order_update",
@@ -134,14 +138,34 @@ test("quick replies are kept together and crowded buttons are flagged", () => {
   assert.equal(desktopHidden([1, 2, 3, 4].map((i) => reply(`${i}`))), true);
 });
 
-test("every starter passes the checks", () => {
+test("every starter passes the checks with any set of ticks", () => {
   const groups = {};
   for (const starter of starters) {
-    const definition = { ...base, examples: {}, ...starter.definition };
-    assert.deepEqual(templateChecks(definition), [], starter.label);
     groups[starter.group] = (groups[starter.group] ?? 0) + 1;
+    const keys = starter.ticks.map((tick) => tick.key);
+    assert.equal(new Set(keys).size, keys.length, starter.label);
+    for (let set = 0; set < 2 ** keys.length; set++) {
+      const chosen = keys.filter((_, i) => set & (1 << i));
+      const definition = {
+        ...base,
+        ...starterDefinition(starter, chosen),
+      };
+      // What the owner still has to add is all that may be missing.
+      if (definition.header_format) definition.header_media_id = "sample";
+      definition.buttons = definition.buttons.map((button) =>
+        button.type === "URL" ? { ...button, url: "https://a.test" } : button,
+      );
+      const label = `${starter.label}: ${chosen}`;
+      assert.deepEqual(templateChecks(definition), [], label);
+      assert.doesNotMatch(definition.body, / {2}|undefined| \./, label);
+    }
+    const first = {
+      ...base,
+      ...starterDefinition(starter, firstTicks(starter)),
+    };
+    assert.deepEqual(templateChecks(first), [], `${starter.label} as offered`);
     if (["Offers", "Festivals"].includes(starter.group))
-      assert.equal(definition.category, "MARKETING", starter.label);
+      assert.equal(first.category, "MARKETING", starter.label);
   }
   assert.deepEqual(Object.keys(groups).sort(), [
     "Appointments",
@@ -244,5 +268,7 @@ test("a phone number may be written with spaces and punctuation", () => {
 
 test("a typed template name becomes a valid one", () => {
   assert.equal(templateName("Order Ready-Test!"), "order_ready_test");
-  assert.equal(templateName("order_"), "order_");
+  assert.equal(templateName(" Order – shipped_ "), "order_shipped");
+  assert.equal(templateName("Café menu"), "cafe_menu");
+  assert.equal(templateName("ऑर्डर 5"), "");
 });

@@ -1,12 +1,9 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Plus, RefreshCw, Search } from "lucide-react";
-import {
-  startDraft,
-  TemplateBuilder,
-  type Draft,
-} from "@/components/whatsapp-template-builder";
+import { startDraft, type Draft } from "@/components/whatsapp-template-builder";
+import { TemplateMaker } from "@/components/whatsapp-template-maker";
 import {
   TemplateFilters,
   TemplateNames,
@@ -16,7 +13,6 @@ import {
   TemplateSheet,
   TemplateStage,
 } from "@/components/whatsapp-template-stage";
-import { TemplateStart } from "@/components/whatsapp-template-start";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -93,14 +89,12 @@ export function WhatsAppTemplateLibrary({
   if (phone && status === "approved") setStatus("");
   const searchOpen = !phone || searching || !!search;
   const [customer, setCustomer] = useState("Priya");
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [reason, setReason] = useState("");
+  /** The template being made. Without a draft, the questions come first. */
+  const [making, setMaking] = useState<{
+    draft?: Draft;
+    reason?: string;
+  } | null>(null);
   const [retrying, setRetrying] = useState("");
-  const [choosing, setChoosing] = useState(false);
-  // The starting points replace the library, so each opens at its top.
-  useLayoutEffect(() => {
-    window.scrollTo(0, 0);
-  }, [choosing]);
   const [doomed, setDoomed] = useState<LibraryEntry | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -135,27 +129,30 @@ export function WhatsAppTemplateLibrary({
   const shown = shownEntry(rows, selected, status);
   const shownRow = shown && rows.find((row) => row.entries.includes(shown));
 
-  function open(next: Draft, why = "") {
+  function make(draft?: Draft, reason?: string) {
     setNotice("");
-    setReason(why);
-    setDraft(next);
+    setMaking({ draft, reason });
   }
 
-  function duplicate(entry: LibraryEntry, why?: string) {
+  const nameTaken = (name: string, language: string) =>
+    entries.some((item) => item.name === name && item.language === language);
+
+  function nextVersion(name: string, language: string) {
     let suffix = 2;
-    let name: string;
+    let next: string;
     do {
-      name = `${entry.name.slice(0, 490)}_v${suffix++}`;
-    } while (
-      entries.some(
-        (item) => item.name === name && item.language === entry.language,
-      )
-    );
-    open(startDraft({ ...entryDefinition(entry), name }), why);
+      next = `${name.slice(0, 490)}_v${suffix++}`;
+    } while (nameTaken(next, language));
+    return next;
+  }
+
+  function duplicate(entry: LibraryEntry, reason?: string) {
+    const name = nextVersion(entry.name, entry.language);
+    make(startDraft({ ...entryDefinition(entry), name }), reason);
   }
 
   function editDraft(entry: LibraryEntry) {
-    open({
+    make({
       id: entry.draft_id!,
       revision: entry.revision!,
       definition: entryDefinition(entry),
@@ -244,17 +241,6 @@ export function WhatsAppTemplateLibrary({
     ? "Refresh simulated catalog"
     : "Refresh from Meta";
 
-  if (choosing)
-    return (
-      <TemplateStart
-        onCancel={() => setChoosing(false)}
-        onChoose={(definition) => {
-          setChoosing(false);
-          open(startDraft(definition));
-        }}
-      />
-    );
-
   return (
     <>
       <div className="template-library">
@@ -288,7 +274,7 @@ export function WhatsAppTemplateLibrary({
               <Button
                 size={phone ? "icon" : undefined}
                 aria-label="New template"
-                onClick={() => setChoosing(true)}
+                onClick={() => make()}
               >
                 <Plus size={16} /> {!phone && "New template"}
               </Button>
@@ -408,19 +394,22 @@ export function WhatsAppTemplateLibrary({
           </DialogContent>
         </Dialog>
       )}
-      {draft && (
-        <TemplateBuilder
+      {making && (
+        <TemplateMaker
           base={base}
-          initial={draft}
+          initial={making.draft}
+          reason={making.reason}
           simulated={!!library?.simulated}
           mediaHeaders={!!library?.media_headers}
           connected={!!library?.connected}
-          reason={reason}
-          onClose={() => setDraft(null)}
+          freeName={({ name = "" }) =>
+            name && nameTaken(name, "en_US") ? nextVersion(name, "en_US") : name
+          }
+          onClose={() => setMaking(null)}
           onSaved={(id, message) => {
             setSelected(id);
             if (message) {
-              setDraft(null);
+              setMaking(null);
               setNotice(message);
               setSearch("");
               setStatus("");
