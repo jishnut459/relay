@@ -1,6 +1,14 @@
 "use client";
 
-import { MoreHorizontal } from "lucide-react";
+import {
+  Copy,
+  MoreHorizontal,
+  Pencil,
+  RotateCw,
+  Trash2,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu } from "@/components/ui/overlays";
 import type { LibraryEntry } from "@/lib/api";
@@ -24,6 +32,14 @@ export const actionLabels: Record<TemplateAction, string> = {
   retry: "Check and retry",
   duplicate: "Duplicate",
   delete: "Delete",
+};
+
+const actionIcons: Record<TemplateAction, LucideIcon> = {
+  fix: Wrench,
+  edit: Pencil,
+  retry: RotateCw,
+  duplicate: Copy,
+  delete: Trash2,
 };
 
 const filters: [StatusFilter, string][] = [
@@ -197,20 +213,24 @@ function TemplateName({
             <DropdownMenu.Content
               align="end"
               sideOffset={4}
-              className="thread-dropdown template-menu"
+              className="thread-dropdown template-actions-menu"
             >
-              {menu.map(({ action, entry }) => (
-                <DropdownMenu.Item
-                  key={`${action}:${entry.id}:${entry.language}`}
-                  className="thread-menu-item"
-                  data-action={action}
-                  disabled={busy && action === "retry"}
-                  onClick={() => onAction(action, entry)}
-                >
-                  {actionLabels[action]}
-                  {suffix(entry)}
-                </DropdownMenu.Item>
-              ))}
+              {menu.map(({ action, entry }) => {
+                const Icon = actionIcons[action];
+                return (
+                  <DropdownMenu.Item
+                    key={`${action}:${entry.id}:${entry.language}`}
+                    className="thread-menu-item"
+                    data-action={action}
+                    disabled={busy && action === "retry"}
+                    onClick={() => onAction(action, entry)}
+                  >
+                    <Icon size={16} aria-hidden="true" />
+                    {actionLabels[action]}
+                    {suffix(entry)}
+                  </DropdownMenu.Item>
+                );
+              })}
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>

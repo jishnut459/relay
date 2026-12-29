@@ -1425,8 +1425,31 @@
   color: var(--color-foreground);
 }
 .template-sheet-actions [data-action="delete"],
-.template-menu [data-action="delete"] {
+.template-actions-menu [data-action="delete"] {
   color: #a4231a;
+}
+/* The "⋯" menu on a template: one action per line. */
+.template-actions-menu {
+  min-width: 148px;
+  max-width: calc(100vw - 32px);
+  max-height: var(--available-height);
+  overflow-y: auto;
+  padding: 4px;
+}
+.template-actions-menu .thread-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  font-size: 14px;
+}
+.template-actions-menu .thread-menu-item > svg {
+  flex: none;
+}
+@media (pointer: coarse) {
+  .template-actions-menu .thread-menu-item {
+    min-height: 44px;
+  }
 }
 .template-stage {
   display: flex;
