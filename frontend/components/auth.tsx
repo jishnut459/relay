@@ -10,6 +10,7 @@ import {
   EyeOff,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { api, type User, type InvitationPreview } from "@/lib/api";
@@ -426,8 +427,9 @@ export function Auth({
               </p>
             )}
             <Button type="submit" disabled={busy} className="w-full">
+              {busy && <Spinner />}
               {busy ? "Please wait…" : submitLabels[mode]}
-              <ChevronRight size={16} />
+              {!busy && <ChevronRight size={16} />}
             </Button>
           </form>
           <div className="mt-5 flex flex-col gap-2 items-center">

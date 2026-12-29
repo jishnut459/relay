@@ -8,7 +8,7 @@ Owners and administrators build templates in **Automations → Templates**, as d
 
 Names are grouped by purpose, with one phone beside them that shows the chosen message. On phones the message slides up over the list, and the device's Back closes it. Templates with the same name share one entry, with a language switch. When languages differ in status, the label names the one that needs attention, such as "Rejected · Hindi", and the "⋯" menu lists each action per language.
 
-- **See it as** changes the customer's name in the preview only. Nothing is saved or sent.
+- **The phone** shows each variable's saved sample.
 - **Fix** opens a copy of a rejected template and shows Meta's reason. The rejected one stays listed.
 - **Status filters** count names. A template Meta paused or disabled appears under All.
 

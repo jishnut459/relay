@@ -2831,7 +2831,7 @@ test.describe("phone navigation", () => {
     // A phone opens the template at once, from its top.
     const name = start.getByRole("button", { name: "Order feedback" });
     await name.click();
-    const editor = page.getByRole("dialog", { name: "Edit template" });
+    const editor = page.getByRole("dialog", { name: "Create template" });
     await expect(editor.getByLabel("Message preview")).toBeInViewport();
     await expect.poll(() => depth(page)).toBe(2);
 

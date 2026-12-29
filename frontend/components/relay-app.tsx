@@ -13,6 +13,7 @@ import { flushSync } from "react-dom";
 import { Building2, ChevronRight } from "lucide-react";
 import { Auth, notifySessionChange } from "@/components/auth";
 import { CreateWorkspace } from "@/components/create-workspace";
+import { AppSkeleton } from "@/components/loading";
 import { MobileNavigation } from "@/components/mobile-navigation";
 import {
   RelayContext,
@@ -122,6 +123,7 @@ function Relay({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const [user, setUser] = useState<User | null>(null),
     [loading, setLoading] = useState(true),
+    [leaving, setLeaving] = useState(false),
     // Null until the first list arrives.
     [workspaces, setWorkspaces] = useState<Workspace[] | null>(null),
     [listFailed, setListFailed] = useState(false),
@@ -291,10 +293,16 @@ function Relay({ children }: { children: ReactNode }) {
     window.scrollTo(0, 0);
   }, [view]);
   // The menu needs the list too: without it, its links have nowhere to lead.
-  if (loading || (user && !workspaces && !listFailed))
+  const opening = loading || (!!user && !workspaces && !listFailed);
+  // The entry page may lead to signing in or to an invitation instead.
+  if (opening && !leaving && (path.workspace || (user && !invite)))
+    return <AppSkeleton inbox={view === "inbox"} chat={!!path.item} />;
+  if (opening || leaving)
     return (
       <main className="grid min-h-screen place-items-center text-sm text-muted-foreground">
-        Opening your workspace…
+        <p role="status" className="skeleton">
+          {leaving ? "Signing out…" : "Opening your workspace…"}
+        </p>
       </main>
     );
   if (!user)
@@ -364,7 +372,7 @@ function Relay({ children }: { children: ReactNode }) {
             // A new page load drops everything held for this account. An unused
             // email link still works after it.
             stopBackLayers();
-            setLoading(true);
+            setLeaving(true);
             location.replace(`/${emailLink.current}`);
           })
         }

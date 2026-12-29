@@ -130,6 +130,7 @@
   font-size: 11px;
   font-weight: 500;
   line-height: 1.25;
+  text-align: center;
   white-space: normal;
   color: var(--secondary-text);
   border: 1px solid transparent;
@@ -1237,7 +1238,7 @@
 .workspace-shell[data-screen="phone"] {
   .template-library,
   .template-groups,
-  .template-group ul {
+  .template-group :is(ul, .template-group-list) {
     grid-template-columns: minmax(0, 1fr);
   }
   .template-group {
@@ -1310,7 +1311,7 @@
   font-size: 17px;
   font-weight: 600;
 }
-.template-group ul {
+.template-group :is(ul, .template-group-list) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px 14px;
@@ -1319,7 +1320,7 @@
   .template-group[data-many] {
     grid-column: span 2;
   }
-  .template-group[data-many] ul {
+  .template-group[data-many] :is(ul, .template-group-list) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -1327,7 +1328,7 @@
   .template-group[data-more] {
     grid-column: span 3;
   }
-  .template-group[data-more] ul {
+  .template-group[data-more] :is(ul, .template-group-list) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
@@ -1507,16 +1508,6 @@
   gap: 8px 12px;
   color: var(--color-muted-foreground);
   font-size: 14px;
-}
-.template-view label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.template-view input {
-  width: 116px;
-  background: #fdeeb5;
-  color: var(--color-foreground);
 }
 .template-languages {
   display: inline-flex;
@@ -2782,5 +2773,37 @@
 @media (prefers-reduced-motion: reduce) {
   .message-composer .proofread-button[data-hint] {
     animation: none;
+  }
+}
+
+/* Loading. The wait matches the one in ui/skeleton.tsx. */
+.skeleton {
+  pointer-events: none;
+  animation: skeleton-appear 0s 0.2s backwards;
+}
+.skeleton[data-now] {
+  animation: none;
+}
+.bone {
+  background: #e6e6e4;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bone {
+    animation: bone-pulse 1.8s ease-in-out infinite;
+  }
+}
+@media (forced-colors: active) {
+  .bone {
+    border: 1px solid GrayText;
+  }
+}
+@keyframes skeleton-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes bone-pulse {
+  50% {
+    opacity: 0.45;
   }
 }

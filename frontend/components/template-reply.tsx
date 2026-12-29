@@ -11,6 +11,7 @@ import { FileText, MapPin, Paperclip, Send, X } from "lucide-react";
 import { useTouchKeyboard } from "@/components/use-screen";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/skeleton";
 import { formatted, highlight } from "@/components/whatsapp-text";
 import type { Template } from "@/lib/api";
 import { fillState, oneLine, type Fill } from "@/lib/template-fills";
@@ -311,7 +312,7 @@ export function TemplateReply({
                 : "Tab or Enter moves to the next gap")}
         </p>
         <Button type="submit" size="sm" disabled={!canSend}>
-          <Send size={13} />
+          {sending ? <Spinner /> : <Send size={13} />}
           {sending ? "Sending…" : "Send template"}
         </Button>
       </div>

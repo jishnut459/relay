@@ -6,6 +6,7 @@ import { api, type Team } from "@/lib/api";
 import { defaultHours, type Window } from "@/lib/availability";
 import { parsePasted, rowProblems } from "@/lib/invite-rows";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Select, SelectItem } from "@/components/ui/select";
 import {
@@ -280,6 +281,7 @@ export function AddUsers({
               (role === "agent" && !teamIDs.length)
             }
           >
+            {busy && <Spinner />}
             {busy
               ? "Sending…"
               : filled.length > 1

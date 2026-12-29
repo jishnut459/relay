@@ -5,6 +5,7 @@ import { useState } from "react";
 import { InboxDialogContent } from "@/components/inbox-dialog";
 import type { Run } from "@/components/relay-context";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogHeader,
@@ -148,6 +149,7 @@ export function FakeMessage({
             </p>
           )}
           <Button disabled={busy}>
+            {busy && <Spinner />}
             {busy ? "Receiving…" : "Receive message"}
           </Button>
         </form>

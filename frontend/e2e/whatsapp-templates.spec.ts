@@ -108,7 +108,11 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   await openPractice();
   await page.getByRole("button", { name: "Create template" }).click();
   await page.getByRole("button", { name: /^Start from blank/ }).click();
-  const editor = page.getByRole("dialog", { name: "Edit template" });
+  // A saved draft is edited; anything else is still being created.
+  const editor = page.getByRole("dialog", {
+    name: /^(Create|Edit) template$/,
+  });
+  await expect(editor).toHaveAccessibleName("Create template");
   await nameBox(editor).fill("Unfinished delivery draft");
   await expect(nameBox(editor)).toHaveValue("unfinished_delivery_draft");
   await expect(editor.getByLabel("Group")).toContainText("Other");
@@ -124,6 +128,7 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
   await row(page, "Unfinished delivery draft")
     .getByRole("button", { name: /^Edit/ })
     .click();
+  await expect(editor).toHaveAccessibleName("Edit template");
   await expect(messageBox(editor)).toHaveValue("");
   await expect(editor.getByLabel("Group")).toContainText("Orders");
   await editor.getByRole("button", { name: "Back" }).click();
@@ -471,11 +476,8 @@ test("template names sit beside one phone", async ({ page }) => {
     "aria-pressed",
     "true",
   );
-  await expect(message).toContainText("Dear Priya, order ORD-1042");
-  await phone.getByLabel("See it as").fill("Asha");
-  await expect(message).toContainText("Dear Asha,");
-  await phone.getByLabel("See it as").fill("");
-  await expect(message).toContainText("Dear Sam Rivera,");
+  await expect(message).toContainText("Dear Sam Rivera, order ORD-1042");
+  await expect(phone.getByRole("textbox")).toHaveCount(0);
   await expect(
     phone.getByRole("button", { name: /Duplicate|Delete|Send/ }),
   ).toHaveCount(0);
@@ -485,7 +487,6 @@ test("template names sit beside one phone", async ({ page }) => {
   await expect(named(page, "Order update")).toHaveCount(1);
   await expect(named(page, "Order update")).toBeFocused();
   await expect(message).toContainText("Hi");
-  await expect(phone.getByLabel("See it as")).toHaveCount(0);
   await phone.getByRole("button", { name: "English (UK)" }).click();
   await expect(message).toContainText("Hello");
 
@@ -594,7 +595,9 @@ test("each language keeps its own status and actions", async ({ page }) => {
 
   // Both act on Hindi although the phone shows English.
   await row(page, "Sale").getByRole("button", { name: /^Fix/ }).click();
-  const editor = page.getByRole("dialog", { name: "Edit template" });
+  const editor = page.getByRole("dialog", {
+    name: /^(Create|Edit) template$/,
+  });
   await expect(messageBox(editor)).toHaveValue("सेल।");
   await expect(nameBox(editor)).toHaveValue("sale_v2");
   await expect(editor).toContainText("Invalid format");
@@ -642,6 +645,40 @@ test("each language keeps its own status and actions", async ({ page }) => {
   await expect(page.getByRole("tab", { name: "Quick replies" })).toBeVisible();
 });
 
+test("submitting says so, and refreshing clears the result", async ({
+  page,
+}) => {
+  await templateWorkspace(page, "template-progress");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/template-drafts/*/submit", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await openLibrary(page);
+  await page.getByRole("button", { name: "Create template" }).click();
+  await page.getByRole("button", { name: "Start from blank" }).click();
+  const editor = page.getByRole("dialog", { name: "Create template" });
+  await nameBox(editor).fill("slow_submit");
+  await messageBox(editor).fill("Your request is resolved.");
+  await editor
+    .getByRole("button", { name: "Submit for simulated review" })
+    .click();
+  await expect(
+    editor.getByRole("button", { name: "Submitting…" }),
+  ).toBeDisabled();
+  await expect(
+    editor.getByRole("button", { name: "Save draft" }),
+  ).toBeDisabled();
+  release();
+
+  const result = page.getByText("Submitted for simulated review.");
+  await expect(result).toBeVisible();
+  await page.getByRole("button", { name: "Refresh simulated catalog" }).click();
+  await expect(result).toHaveCount(0);
+  await expect(named(page, "Slow submit")).toBeVisible();
+});
+
 test("a template slides up over the list on a phone", async ({ page }) => {
   await templateWorkspace(page, "template-phone");
   const long = "x".repeat(200);
@@ -656,6 +693,7 @@ test("a template slides up over the list on a phone", async ({ page }) => {
       name: "sale",
       language: "en_US",
       body: "Hi {{customer_name}}, come to our sale.",
+      examples: { customer_name: "Asha" },
       purpose: "offers",
     }),
     providerEntry({
@@ -710,12 +748,9 @@ test("a template slides up over the list on a phone", async ({ page }) => {
   await named(page, "Sale").click();
   await expect(sheet.getByLabel("Message preview")).toContainText("सेल।");
   await expect(sheet.getByRole("button", { name: "Fix" })).toBeVisible();
-  // Focusing the text field would raise the phone's keyboard.
-  await expect(sheet.getByLabel("See it as")).toBeVisible();
   await expect(sheet.getByRole("group", { name: "Message" })).toBeFocused();
   await sheet.getByRole("button", { name: "English (US)" }).click();
   await expect(sheet.getByRole("button", { name: "Fix" })).toHaveCount(0);
-  await sheet.getByLabel("See it as").fill("Asha");
   await expect(sheet.getByLabel("Message preview")).toContainText("Hi Asha,");
 
   // The device's Back closes the message and stays on the page.
@@ -810,7 +845,7 @@ test("an image header template is uploaded, approved and sent with a file", asyn
   await openLibrary(page);
   await page.getByRole("button", { name: "Create template" }).click();
   await page.getByRole("button", { name: /^Start from blank/ }).click();
-  const editor = page.getByRole("dialog", { name: "Edit template" });
+  const editor = page.getByRole("dialog", { name: "Create template" });
   await nameBox(editor).fill("Menu Card");
   await expect(nameBox(editor)).toHaveValue("menu_card");
   await messageBox(editor).fill("Our *menu* is attached.");
@@ -983,7 +1018,7 @@ test("a location template is saved with a usual place and sent with it", async (
   await openLibrary(page);
   await page.getByRole("button", { name: "Create template" }).click();
   await page.getByRole("button", { name: "Start from blank" }).click();
-  const editor = page.getByRole("dialog", { name: "Edit template" });
+  const editor = page.getByRole("dialog", { name: "Create template" });
   await nameBox(editor).fill("pickup_place");
   await messageBox(editor).fill("Hi {{1}}, your order is ready to collect.");
   await sample(editor, "1").fill("Priya");

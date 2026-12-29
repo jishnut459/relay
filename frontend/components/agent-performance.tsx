@@ -5,6 +5,8 @@ import { ArrowDown, ArrowUp, ArrowUpDown, RefreshCw } from "lucide-react";
 import { api, type Team } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Bone, Loading } from "@/components/ui/skeleton";
+import { TableBones } from "@/components/loading";
 import { Input } from "@/components/ui/input";
 import { Select, SelectItem } from "@/components/ui/select";
 
@@ -90,11 +92,18 @@ function resolvedTrend(now: number, before: number | null) {
   return `${Math.abs(now - before)} ${now > before ? "more" : "fewer"} than the previous period`;
 }
 
+const tileLabels = [
+  "Waiting for a reply now",
+  "Median first reply",
+  "Resolved",
+  "Missed replies",
+] as const;
+
 function tiles(report: Report) {
   const { team } = report;
   return [
     {
-      label: "Waiting for a reply now",
+      label: tileLabels[0],
       value: team.waiting,
       detail:
         team.longest_wait_seconds === null
@@ -103,7 +112,7 @@ function tiles(report: Report) {
       warn: team.waiting > 0,
     },
     {
-      label: "Median first reply",
+      label: tileLabels[1],
       value: elapsed(team.first_reply_seconds),
       detail: replyTrend(
         team.first_reply_seconds,
@@ -111,12 +120,12 @@ function tiles(report: Report) {
       ),
     },
     {
-      label: "Resolved",
+      label: tileLabels[2],
       value: team.resolved,
       detail: resolvedTrend(team.resolved, team.previous_resolved),
     },
     {
-      label: "Missed replies",
+      label: tileLabels[3],
       value: report.agents.reduce((total, a) => total + a.unanswered, 0),
       detail: "moved on or closed with no reply",
     },
@@ -348,8 +357,26 @@ export function AgentPerformance({ base }: { base: string }) {
         </p>
       )}
       <p role="status" className="text-sm empty:sr-only">
-        {loading ? (report ? "Refreshing report…" : "Loading report…") : ""}
+        {loading && report ? "Refreshing report…" : ""}
       </p>
+      {loading && !report && (
+        <Loading label="Loading report…" className="space-y-5">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {tileLabels.map((label) => (
+              <div key={label} className="rounded-xl border bg-white p-4">
+                <p className="text-sm text-muted-foreground">{label}</p>
+                <Bone className="my-1.5 h-5 w-14" />
+                <Bone className="my-1 h-2 w-3/4" />
+              </div>
+            ))}
+          </div>
+          <TableBones
+            headings={columns.map(([, label]) => label)}
+            headingClass="h-12 px-4"
+            rowClass="h-[45px]"
+          />
+        </Loading>
+      )}
       {report && (
         <>
           <div

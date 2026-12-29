@@ -4,7 +4,6 @@ import {
   entryKey,
   filterRows,
   groupRows,
-  hasCustomerName,
   plainName,
   primaryAction,
   purposes,
@@ -188,30 +187,24 @@ test("Meta's codes read as words and sentences stay as written", () => {
   assert.equal(statusText(entry({ status: "PAUSED" })), "Paused");
 });
 
-test("a customer name replaces only the name samples", () => {
-  const item = entry({
-    header: "For {{first_name}}",
-    header_parameter: "first_name",
-    body: "Hi {{customer_name}}, {{first_name}}: {{order_number}} {{1}}",
-    examples: {
-      customer_name: "Sam Rivera",
-      first_name: "Sam",
-      order_number: "ORD-1042",
-      1: "one",
-      "header:first_name": "Sam",
-    },
-  });
-  const { values, headerValue } = valuesFor(item, "Priya Rao");
-  assert.equal(values.customer_name, "Priya Rao");
-  assert.equal(values.first_name, "Priya");
-  assert.equal(values.order_number, "ORD-1042");
-  assert.equal(values[1], "one");
-  assert.equal(headerValue, "Priya");
-  const blank = valuesFor(item, "  ");
-  assert.equal(blank.values.customer_name, "Sam Rivera");
-  assert.equal(blank.headerValue, "Sam");
-  assert.equal(hasCustomerName(item), true);
-  assert.equal(hasCustomerName(entry({ body: "Hi {{1}}, hello." })), false);
+test("the preview shows the saved samples for names and numbers alike", () => {
+  const examples = { customer_name: "Sam Rivera", "header:first_name": "Sam" };
+  assert.deepEqual(
+    valuesFor(
+      entry({
+        header: "For {{first_name}}",
+        header_parameter: "first_name",
+        body: "Hi {{customer_name}}, hello.",
+        examples,
+      }),
+    ),
+    { values: examples, headerValue: "Sam" },
+  );
+  assert.deepEqual(
+    valuesFor(entry({ body: "Hi {{1}}, hello.", examples: { 1: "Priya" } })),
+    { values: { 1: "Priya" }, headerValue: "" },
+  );
+  assert.deepEqual(valuesFor(entry()), { values: {}, headerValue: "" });
 });
 
 test("every starter has a known purpose", () => {

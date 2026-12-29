@@ -14,6 +14,7 @@ import { Onboarding, OnboardingThread } from "@/components/onboarding";
 import { useRelay } from "@/components/relay-context";
 import { closeItem, openItem, replaceItem } from "@/components/screen-link";
 import { Button } from "@/components/ui/button";
+import { InboxSkeleton } from "@/components/loading";
 import { UpcomingSection } from "@/components/upcoming-section";
 import { UserManagement } from "@/components/user-management";
 import { api, type Conversation } from "@/lib/api";
@@ -111,11 +112,7 @@ export function InboxScreen() {
       </section>
     );
   if (selected === undefined)
-    return (
-      <p role="status" className="m-auto py-16 text-sm text-muted-foreground">
-        Opening chat…
-      </p>
-    );
+    return <InboxSkeleton label="Opening chat…" chat />;
   return (
     <Inbox
       key={`${workspace.id}:${onboardingConversation}`}

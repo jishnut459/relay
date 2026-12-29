@@ -8,6 +8,8 @@ import { matchingReplies, type QuickReply } from "@/lib/quick-replies";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Loading, Spinner } from "@/components/ui/skeleton";
+import { QuickReplyBones } from "@/components/loading";
 import { Select, SelectItem } from "@/components/ui/select";
 
 type Draft = {
@@ -468,6 +470,7 @@ export function QuickReplyBody({
               Back
             </Button>
             <Button type="submit" disabled={saving}>
+              {saving && <Spinner />}
               {saving ? "Saving…" : "Save"}
             </Button>
           </div>
@@ -495,8 +498,10 @@ export function QuickReplyBody({
               </Button>
             </div>
           ))}
-          {loading ? (
-            <p role="status">Loading quick responses…</p>
+          {loading && !replies.length ? (
+            <Loading label="Loading quick responses…">
+              <QuickReplyBones />
+            </Loading>
           ) : cards.length ? (
             <div className="quick-response-cards">
               {cards.map((reply) => (
