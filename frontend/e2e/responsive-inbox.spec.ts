@@ -2819,30 +2819,24 @@ test.describe("phone navigation", () => {
     expect(await scrollTop()).toBe(50);
   });
 
-  test("Back goes through a new template one question at a time", async ({
+  test("Back goes from a new template to the list it came from", async ({
     page,
   }) => {
     await setup(page);
     await page.setViewportSize({ width: 390, height: 440 });
     await page.goto("/");
     await openPage(page, "Automations");
-    await page.getByRole("button", { name: "New template" }).click();
-    const start = page.getByRole("dialog", { name: "New template" });
-    // The last moment is far down, but its message is shown from the top.
-    await start.getByRole("button", { name: "Order feedback" }).click();
-    await expect(start.getByLabel("Message preview")).toBeInViewport({
-      ratio: 1,
-    });
-    await start.getByLabel("Order number").check();
-    await start
-      .getByRole("button", { name: "Next: check the wording" })
-      .click();
-    const editor = page.getByRole("dialog", { name: "Your template" });
-    const message = editor.getByRole("textbox", { name: "Message" });
-    await expect(message).toBeInViewport({ ratio: 1 });
+    await page.getByRole("button", { name: "Create template" }).click();
+    const start = page.getByRole("dialog", { name: "Create template" });
+    // A phone opens the template at once, from its top.
+    const name = start.getByRole("button", { name: "Order feedback" });
+    await name.click();
+    const editor = page.getByRole("dialog", { name: "Edit template" });
+    await expect(editor.getByLabel("Message preview")).toBeInViewport();
     await expect.poll(() => depth(page)).toBe(2);
 
     // Changes are not lost without asking.
+    const message = editor.getByRole("textbox", { name: "Body", exact: true });
     await message.press("ControlOrMeta+End");
     await page.keyboard.type(" Thanks.");
     await page.goBack();
@@ -2851,22 +2845,18 @@ test.describe("phone navigation", () => {
     await expect.poll(() => depth(page)).toBe(3);
     await page.goBack();
     await expect(discard).toHaveCount(0);
-    await expect(message).toContainText("Thanks.");
+    await expect(message).toHaveValue(/Thanks\.$/);
     await expect.poll(() => depth(page)).toBe(2);
     await page.goBack();
     await discard.getByRole("button", { name: "Discard" }).click();
 
-    await expect(start.getByLabel("Order number")).toBeChecked();
-    await expect.poll(() => depth(page)).toBe(2);
-    await page.goBack();
-    await expect(
-      start.getByRole("heading", { name: "When will you send this?" }),
-    ).toBeVisible();
+    await expect(name).toBeInViewport();
+    await expect(name).toBeFocused();
     await expect.poll(() => depth(page)).toBe(1);
     await page.goBack();
     await expect(start).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "New template" }),
+      page.getByRole("button", { name: "Create template" }),
     ).toBeVisible();
   });
 

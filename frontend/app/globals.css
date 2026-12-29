@@ -1081,6 +1081,18 @@
   font-weight: 600;
   text-align: center;
 }
+.template-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  span {
+    flex-basis: 100%;
+    color: var(--color-muted-foreground);
+    font-size: 13px;
+    line-height: 1.4;
+  }
+}
 .template-file {
   display: flex;
   flex-wrap: wrap;

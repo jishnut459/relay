@@ -6,29 +6,24 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type KeyboardEvent,
-  type ReactNode,
   type RefObject,
 } from "react";
-import { Eye, Smile, X } from "lucide-react";
+import { flushSync } from "react-dom";
+import { Plus, Smile } from "lucide-react";
 import {
-  MessageEditor,
-  type MessageEditorHandle,
-} from "@/components/message-editor";
-import {
-  PhoneFrame,
   TemplateMessage,
   TemplatePhone,
 } from "@/components/whatsapp-template-bubble";
-import { ButtonSettings } from "@/components/whatsapp-template-button-settings";
+import { ButtonRows } from "@/components/whatsapp-template-button-rows";
+import {
+  Field,
+  RequiredNote,
+  Section,
+} from "@/components/whatsapp-template-fields";
 import {
   MakerBar,
   MakerBody,
 } from "@/components/whatsapp-template-maker-parts";
-import {
-  buttonIcons,
-  HeaderFile,
-} from "@/components/whatsapp-template-preview";
 import { useScreen } from "@/components/use-screen";
 import { Button } from "@/components/ui/button";
 import {
@@ -41,6 +36,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectItem } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import {
   api,
   uploadMedia,
@@ -49,28 +45,31 @@ import {
   type Purpose,
 } from "@/lib/api";
 import {
-  fieldFor,
-  fieldFromLabel,
-  keepPlain,
-  kindOf,
-  kinds,
-  makeChanging,
-  namedDefinition,
-  renameField,
-  type Kind,
+  chosenWords,
+  formatOf,
+  nextVariable,
+  samplePrefix,
+  tidy,
+  tidyCaret,
+  type TextPart,
 } from "@/lib/template-editing";
-import { plainName, purposes } from "@/lib/whatsapp-template-rows";
-import { headerFileProblem, headerFiles } from "@/lib/whatsapp-template-files";
+import { purposes } from "@/lib/whatsapp-template-rows";
+import {
+  headerFileProblem,
+  headerFiles,
+  isFile,
+} from "@/lib/whatsapp-template-files";
 import {
   desktopHidden,
   orderButtons,
   templateChecks,
   templateName,
+  type Check,
 } from "@/lib/whatsapp-template-checks";
 import {
   languageLabel,
   languages,
-  templateFieldLabel,
+  placeFields,
   templateFields,
   templateValue,
 } from "@/lib/whatsapp-templates";
@@ -100,54 +99,35 @@ export function startDraft(definition: Partial<Definition> = {}): Draft {
   };
 }
 
-/** The parts of a message that can hold changing words. */
-const parts = {
-  header: { prefix: "header:", most: 1 },
-  body: { prefix: "", most: 20 },
-} as const;
-type PartName = keyof typeof parts;
+const parts = ["header", "body"] as const;
 
-const mediaPills: Record<HeaderFormat, string> = {
-  IMAGE: "Picture",
+const mediaChoices: Record<HeaderFormat, string> = {
+  IMAGE: "Image",
   VIDEO: "Video",
-  DOCUMENT: "PDF document",
+  DOCUMENT: "Document",
+  LOCATION: "Location",
 };
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="space-y-3">
-      <h3 className="text-sm font-semibold text-muted-foreground">{title}</h3>
-      {children}
-    </section>
-  );
-}
+const styles = [
+  ["Bold", "*", "B", "font-bold"],
+  ["Italic", "_", "I", "italic"],
+  ["Strikethrough", "~", "S", "line-through"],
+] as const;
 
-/** What a changing part is called in the inbox. Saved when the field is left. */
-function PartLabel({
-  field,
-  disabled,
-  onRename,
-}: {
-  field: string;
-  disabled: boolean;
-  onRename: (label: string) => void;
-}) {
-  const [typed, setTyped] = useState<string | null>(null);
-  const save = () => {
-    if (typed !== null) onRename(typed);
-    setTyped(null);
-  };
-  return (
-    <Input
-      aria-label={`What your team calls ${templateFieldLabel(field)}`}
-      value={typed ?? templateFieldLabel(field)}
-      maxLength={40}
-      disabled={disabled}
-      onChange={(e) => setTyped(e.target.value)}
-      onBlur={save}
-      onKeyDown={(e) => e.key === "Enter" && save()}
-    />
-  );
+const problemKey = ({ field, message }: Check) => `${field}: ${message}`;
+
+/** Types into a field, as one step that Undo can take back. */
+function typeInto(
+  element: HTMLInputElement | HTMLTextAreaElement,
+  text: string,
+  start: number,
+  end: number,
+) {
+  element.focus();
+  element.setSelectionRange(start, end);
+  if (document.execCommand("insertText", false, text)) return;
+  element.setRangeText(text, start, end, "end");
+  element.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 export function TemplateBuilder({
@@ -176,45 +156,37 @@ export function TemplateBuilder({
   onClose: () => void;
   onSaved: (id: string, notice?: string) => void;
 }) {
-  const [draft, setDraft] = useState(() => ({
-    ...initial,
-    definition: namedDefinition(initial.definition),
-  }));
+  const [draft, setDraft] = useState(initial);
   const { definition } = draft;
   const [saved, setSaved] = useState(() => JSON.stringify(definition));
-  const [name, setName] = useState(() =>
-    definition.name ? plainName(definition.name) : "",
-  );
   const [otherLanguage, setOtherLanguage] = useState(
     !Object.hasOwn(languages, definition.language),
   );
-  const [titleOpen, setTitleOpen] = useState(!!definition.header);
-  const [footerOpen, setFooterOpen] = useState(!!definition.footer);
-  const [settings, setSettings] = useState<number | null>(null);
-  const [viewing, setViewing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [hint, setHint] = useState("");
   const [emoji, setEmoji] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  // What the last Submit found. A fixed problem goes at once, and a new one
+  // waits for the next Submit.
+  const [found, setFound] = useState<string[]>([]);
   const phone = useScreen() === "phone";
-  const editors = {
-    header: useRef<MessageEditorHandle>(null),
-    body: useRef<MessageEditorHandle>(null),
-  };
-  // The part whose words were selected last.
-  const active = useRef<PartName>("body");
-  const partsList = useRef<HTMLUListElement>(null);
+  const header = useRef<HTMLInputElement>(null);
+  const body = useRef<HTMLTextAreaElement>(null);
+  // A field nobody has been in reports a caret at its start.
+  const visited = useRef(new Set<Element>());
+  const picked = useRef("");
+  const form = useRef<HTMLDivElement>(null);
   const format = definition.header_format;
-  const problems = templateChecks(definition);
-  const blocking = problems.filter(({ level }) => level === "error");
-  const promotional = problems.some(({ level }) => level === "warning");
-  const dirty = JSON.stringify(definition) !== saved;
-  const example = (part: PartName, field: string) =>
-    templateValue(definition.examples, parts[part].prefix + field);
-  const changing = (["header", "body"] as const).flatMap((part) =>
-    templateFields(definition[part]).map((field) => ({ part, field })),
+  const place = definition.usual_place ?? {};
+  const checks = templateChecks(definition);
+  const problems = checks.filter(
+    (check) => check.level === "error" && found.includes(problemKey(check)),
   );
+  const errorsOf = (field: string) =>
+    problems.filter((check) => check.field === field).map((c) => c.message);
+  const promotional = checks.some(({ level }) => level === "warning");
+  const dirty = JSON.stringify(definition) !== saved;
 
   useEffect(() => {
     if (!dirty) return;
@@ -259,70 +231,79 @@ export function TemplateBuilder({
       },
     }));
 
-  function makeSelectedChange() {
-    const part = active.current;
-    const editor = editors[part].current;
-    if (!editor) return setHint("Select words in the message first.");
-    const { start, end } = editor.selection();
-    const made = makeChanging(definition[part], start, end, parts[part].most);
-    if ("problem" in made) return setHint(made.problem);
-    editor.apply(made.text, made.end);
-    setExample(parts[part].prefix + made.field, made.example);
+  /** Numbers the variables in order once someone is done with a text. */
+  function tidyUp(element: HTMLInputElement | HTMLTextAreaElement) {
+    const next = tidy(definition);
+    if (next === definition) return;
+    const caret = tidyCaret(element.value, element.selectionStart ?? 0);
+    flushSync(() => setDraft({ ...draft, definition: next }));
+    element.setSelectionRange(caret, caret);
   }
 
-  /** Puts text around the selected words of the message. */
-  function insert(before: string, after = "") {
-    const editor = editors.body.current!;
-    const { start, end } = editor.selection();
-    const { body } = definition;
-    editor.apply(
-      body.slice(0, start) +
-        before +
-        body.slice(start, end) +
-        after +
-        body.slice(end),
-      start + before.length,
-      end + before.length,
+  function selected(element: HTMLInputElement | HTMLTextAreaElement) {
+    const end = element.value.length;
+    return visited.current.has(element)
+      ? chosenWords(
+          element.value,
+          element.selectionStart ?? end,
+          element.selectionEnd ?? end,
+        )
+      : { start: end, end, words: "" };
+  }
+
+  function addVariable(part: TextPart) {
+    const element = (part === "header" ? header : body).current!;
+    const { start, end, words } = selected(element);
+    const field = nextVariable(definition, part);
+    typeInto(element, `{{${field}}}`, start, end);
+    // Words that were chosen become the sample. An old one never comes back.
+    setExample(
+      samplePrefix[part] + field,
+      /[{}\r\n\t]/.test(words) ? "" : words,
     );
   }
 
-  function rename(part: PartName, field: string, to: string) {
-    if (!to || to === field) return;
-    const { prefix } = parts[part];
-    // The old example stays, so Undo can bring the old part back.
-    edit({
-      [part]: renameField(definition[part], field, to),
-      examples: {
-        ...definition.examples,
-        [prefix + to]: example(part, field),
-      },
-    });
+  function style(mark: string) {
+    const element = body.current!;
+    const { start, end, words } = selected(element);
+    if (!words) {
+      setHint("Select the words to style first.");
+      return element.focus();
+    }
+    typeInto(element, mark + words + mark, start, end);
   }
 
-  const others = (part: PartName, field: string) =>
-    templateFields(definition[part]).filter((item) => item !== field);
-
-  function showPart(part: PartName, field: string) {
-    const index = changing.findIndex(
-      (item) => item.part === part && item.field === field,
-    );
-    partsList.current
-      ?.querySelectorAll("li")
-      [index]?.querySelector("input")
-      ?.focus();
-  }
-
-  function chooseHeader(next: HeaderFormat | "TITLE" | null) {
-    setTitleOpen(next === "TITLE");
+  function chooseMedia(next: string) {
+    if (next === (format ?? "")) return;
     edit({
       header: "",
       header_media_id: undefined,
-      header_format: next === "TITLE" || !next ? undefined : next,
+      header_format: (next as HeaderFormat) || undefined,
+      usual_place: undefined,
     });
   }
 
+  function jump() {
+    const first = form.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"]',
+    );
+    first?.scrollIntoView({ block: "center" });
+    first?.focus({ preventScroll: true });
+  }
+
+  function submit() {
+    const errors = checks.filter(({ level }) => level === "error");
+    flushSync(() => {
+      setFound(errors.map(problemKey));
+      setHint("");
+    });
+    if (errors.length) jump();
+    else void save(true);
+  }
+
   async function upload(file: File) {
-    const problem = headerFileProblem(format!, file);
+    if (!isFile(format)) return;
+    const problem = headerFileProblem(format, file);
     if (problem) return setError(problem);
     setBusy(true);
     setError("");
@@ -340,10 +321,12 @@ export function TemplateBuilder({
     setError("");
     try {
       const examples = Object.fromEntries(
-        changing.map(({ part, field }) => [
-          parts[part].prefix + field,
-          example(part, field),
-        ]),
+        parts.flatMap((part) =>
+          templateFields(definition[part]).map((field) => {
+            const key = samplePrefix[part] + field;
+            return [key, templateValue(definition.examples, key)];
+          }),
+        ),
       );
       const path = `${base}/template-drafts`;
       const result = await api<Draft>(
@@ -352,6 +335,7 @@ export function TemplateBuilder({
         {
           ...definition,
           buttons: orderButtons(definition.buttons),
+          parameter_format: formatOf(definition),
           examples,
           revision: draft.revision,
         },
@@ -392,488 +376,499 @@ export function TemplateBuilder({
   const preview = {
     headerFormat: format,
     mediaUrl,
+    place,
     header: definition.header,
-    headerValue: headerField && example("header", headerField),
+    headerValue:
+      headerField &&
+      templateValue(definition.examples, `header:${headerField}`),
     body: definition.body,
     footer: definition.footer,
     buttons: orderButtons(definition.buttons),
     values: definition.examples,
   };
 
-  const editor = (part: PartName, label: string, placeholder: string) => (
-    <MessageEditor
-      ref={editors[part]}
-      value={definition[part]}
-      examples={(field) => example(part, field)}
-      label={label}
-      placeholder={placeholder}
-      multiline={part === "body"}
-      disabled={busy}
-      className={part === "header" ? "mb-2 font-semibold" : "min-h-10"}
-      onChange={(text) => edit({ [part]: text })}
-      onSelect={() => {
-        active.current = part;
-      }}
-      onPart={(field) => showPart(part, field)}
-    />
-  );
-
-  const message = (
-    <div
-      role="group"
-      aria-label="Message to edit"
-      className="space-y-1 p-3 text-sm text-slate-900 max-md:text-base"
-    >
-      <div className="rounded-lg rounded-tl-sm bg-white p-3 shadow-xs">
-        {format && (
-          <div className="mb-2 space-y-1">
-            {mediaUrl && <HeaderFile format={format} url={mediaUrl} />}
-            <label className="block cursor-pointer rounded-md border border-dashed border-slate-400 p-3 text-center focus-within:outline-2 focus-within:outline-sky-600 hover:bg-slate-50">
-              {mediaUrl ? "Change the sample file" : "Choose a sample file"}
-              <input
-                key={format}
-                type="file"
-                className="sr-only"
-                aria-label="Sample file"
-                accept={headerFiles[format].accept}
-                disabled={busy}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) void upload(file);
-                }}
-              />
-              <span className="block text-xs text-slate-600">
-                {headerFiles[format].hint}
-              </span>
-            </label>
-          </div>
-        )}
-        {titleOpen && editor("header", "Title", "Your title")}
-        {editor("body", "Message", "Write your message here")}
-        {footerOpen && (
-          <textarea
-            aria-label="Small print"
-            placeholder="Your small print"
-            value={definition.footer}
-            maxLength={60}
-            rows={Math.ceil(definition.footer.length / 36) || 1}
-            disabled={busy}
-            className="mt-2 block w-full resize-none rounded-sm bg-transparent text-xs text-slate-600 outline-2 outline-offset-4 outline-transparent placeholder:text-slate-500 hover:outline-sky-200 focus:outline-sky-600 max-md:text-base"
-            onChange={(e) =>
-              edit({ footer: e.target.value.replace(/[\r\n\t]+/g, " ") })
-            }
-            onKeyDown={(e: KeyboardEvent) =>
-              e.key === "Enter" && e.preventDefault()
-            }
-          />
-        )}
-      </div>
-      {definition.buttons
-        .map((button, index) => ({ button, index }))
-        // Replies come first, as in the message Meta gets.
-        .sort(
-          (a, b) =>
-            Number(a.button.type !== "QUICK_REPLY") -
-            Number(b.button.type !== "QUICK_REPLY"),
-        )
-        .map(({ button, index }) => {
-          const Icon = buttonIcons[button.type];
-          const text =
-            button.type === "COPY_CODE" ? "Copy offer code" : button.text;
-          return (
-            <button
-              key={index}
-              type="button"
-              aria-label={`Button: ${text || "no text yet"}`}
-              disabled={busy}
-              className="flex min-h-9 w-full items-center justify-center gap-2 rounded-lg bg-white p-2 font-medium break-all text-[#0a6cd6] shadow-xs hover:bg-slate-50"
-              onClick={() => setSettings(index)}
-            >
-              <Icon size={14} className="shrink-0" />
-              {text || "Button"}
-            </button>
-          );
-        })}
-    </div>
-  );
-
-  const pill = (
-    label: string,
-    on: boolean,
-    change: () => void,
-    off = false,
-  ) => (
-    <Button
-      key={label}
-      variant={on ? "default" : "outline"}
-      aria-pressed={on}
-      disabled={busy || off}
-      onClick={change}
-    >
-      {label}
-    </Button>
-  );
-
-  // Keeps the words in the message selected while a control is pressed.
-  const keepSelection = {
+  // Keeps the caret in the text while a control beside it is pressed.
+  const keepCaret = {
     onMouseDown: (event: React.MouseEvent) => event.preventDefault(),
   };
+  const addVariableTo = (part: TextPart) => (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="font-semibold"
+      aria-label={`Add variable to ${part}`}
+      disabled={
+        busy ||
+        (part === "header" && templateFields(definition.header).length > 0)
+      }
+      {...keepCaret}
+      onClick={() => addVariable(part)}
+    >
+      <Plus size={14} /> Add variable
+    </Button>
+  );
+  const samples = parts
+    .map((part) => ({ part, fields: templateFields(definition[part]) }))
+    .filter(({ fields }) => fields.length > 0);
 
   return (
     <>
-      <MakerBar title="Your template" disabled={busy} onBack={leave}>
-        <Button
-          variant={viewing ? "default" : "outline"}
-          aria-pressed={viewing}
-          onClick={() => setViewing(!viewing)}
-        >
-          <Eye size={16} /> Preview
-        </Button>
-      </MakerBar>
+      <MakerBar title="Edit template" disabled={busy} onBack={leave} />
       <MakerBody
         message={
-          <>
-            {viewing ? (
-              phone ? (
-                <TemplateMessage {...preview} />
-              ) : (
-                <TemplatePhone fill {...preview} />
-              )
-            ) : phone ? (
-              <div className="rounded-xl bg-[#efeae2]">{message}</div>
-            ) : (
-              <PhoneFrame fill>{message}</PhoneFrame>
-            )}
-            {!viewing && (
-              <div
-                role="toolbar"
-                aria-label="Wording"
-                className="flex shrink-0 flex-wrap items-center gap-2"
-                {...keepSelection}
-              >
-                <Button
-                  className="w-full"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={makeSelectedChange}
-                >
-                  Make selected words change
-                </Button>
-                {(
-                  [
-                    ["Bold", "*", "B", "font-bold"],
-                    ["Italic", "_", "I", "italic"],
-                    ["Strikethrough", "~", "S", "line-through"],
-                  ] as const
-                ).map(([label, mark, letter, style]) => (
-                  <Button
-                    key={label}
-                    variant="outline"
-                    size="icon"
-                    aria-label={label}
-                    title={label}
-                    disabled={busy}
-                    onClick={() => insert(mark, mark)}
-                  >
-                    <span className={style}>{letter}</span>
-                  </Button>
-                ))}
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label="Emoji"
-                  disabled={busy}
-                  onClick={() => setEmoji(true)}
-                >
-                  <Smile size={16} />
-                </Button>
-                <span className="ml-auto text-xs text-muted-foreground">
-                  {[...definition.body].length}/1024
-                </span>
-              </div>
-            )}
-            <p role="status" className="shrink-0 text-sm text-amber-800">
-              {hint}
-            </p>
-          </>
+          phone ? (
+            <TemplateMessage {...preview} />
+          ) : (
+            <TemplatePhone fill {...preview} />
+          )
         }
       >
-        <div className="space-y-1">
-          <h2 className="text-2xl font-semibold tracking-tight">
-            Make it yours
-          </h2>
-          <p className="text-muted-foreground">
-            Click any part of the message and type.
-          </p>
-        </div>
-        {reason && (
-          <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm break-words text-red-800">
-            Meta rejected the original: {reason} Change the wording, then send
-            this copy.
-          </p>
-        )}
-        {promotional && (
-          <div className="space-y-2 rounded-xl bg-amber-100 p-4 text-sm text-amber-950">
-            <p>
-              <strong className="block">This reads like an offer</strong>
-              Meta may treat it as Marketing, which can change what you pay.
+        <div ref={form} className="space-y-4">
+          {reason && (
+            <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm break-words text-red-800">
+              Meta rejected the original: {reason} Change the wording, then
+              submit this copy.
             </p>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              onClick={() => edit({ category: "MARKETING" })}
+          )}
+          <RequiredNote />
+          <Section title="Template name and language">
+            <Field
+              label="Template name"
+              required
+              length={definition.name.length}
+              limit={512}
+              errors={errorsOf("name")}
             >
-              Make it Marketing
-            </Button>
-          </div>
-        )}
-        <Section title="Words that change for each customer">
-          {changing.length ? (
-            <ul ref={partsList} className="space-y-3">
-              {changing.map(({ part, field }, index) => {
-                const label = templateFieldLabel(field);
-                const where = part === "header" ? "title" : "message";
-                return (
-                  <li
-                    // The name changes while the row is in use.
-                    key={index}
-                    aria-label={`${label} in the ${where}`}
-                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border bg-card p-3 sm:max-md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+              {(control) => (
+                <Input
+                  {...control}
+                  aria-required
+                  value={definition.name}
+                  maxLength={512}
+                  placeholder="order_confirmed"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  disabled={busy}
+                  onChange={(e) => {
+                    // A keyboard still composing a word must not be interrupted.
+                    const { isComposing } = e.nativeEvent as InputEvent;
+                    const { value, selectionStart } = e.target;
+                    const name = isComposing ? value : templateName(value);
+                    flushSync(() => edit({ name }));
+                    if (!isComposing)
+                      e.target.setSelectionRange(
+                        selectionStart,
+                        selectionStart,
+                      );
+                  }}
+                  onCompositionEnd={(e) =>
+                    edit({ name: templateName(e.currentTarget.value) })
+                  }
+                />
+              )}
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label="Category"
+                required
+                hint={
+                  definition.category === "UTILITY"
+                    ? "For a customer’s request or transaction."
+                    : "For offers and news."
+                }
+              >
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={definition.category}
+                    disabled={busy}
+                    className="w-full"
+                    onValueChange={(category) =>
+                      edit({ category: category as Definition["category"] })
+                    }
                   >
-                    <Input
-                      aria-label={`Example of ${label}`}
-                      placeholder={`Example of ${label.toLowerCase()}`}
-                      value={example(part, field)}
-                      maxLength={1024}
+                    <SelectItem value="UTILITY">Utility</SelectItem>
+                    <SelectItem value="MARKETING">Marketing</SelectItem>
+                  </Select>
+                )}
+              </Field>
+              <div className="space-y-2">
+                <Field label="Language" required>
+                  {(control) => (
+                    <Select
+                      {...control}
+                      value={otherLanguage ? "other" : definition.language}
                       disabled={busy}
-                      onChange={(e) =>
-                        setExample(parts[part].prefix + field, e.target.value)
-                      }
-                    />
-                    <div className="max-sm:col-span-2 max-sm:row-start-2 md:max-lg:col-span-2 md:max-lg:row-start-2">
-                      <Select
-                        className="w-full"
-                        aria-label={`What ${label} is`}
-                        value={kindOf(field)}
+                      className="w-full"
+                      onValueChange={(language) => {
+                        setOtherLanguage(language === "other");
+                        edit({
+                          language: language === "other" ? "" : language,
+                        });
+                      }}
+                    >
+                      {Object.keys(languages).map((language) => (
+                        <SelectItem key={language} value={language}>
+                          {languageLabel(language)}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value="other">Other language code</SelectItem>
+                    </Select>
+                  )}
+                </Field>
+                {otherLanguage && (
+                  <Field
+                    label="Meta language code"
+                    required
+                    errors={errorsOf("language")}
+                  >
+                    {(control) => (
+                      <Input
+                        {...control}
+                        aria-required
+                        value={definition.language}
+                        placeholder="zh_TW"
+                        maxLength={16}
                         disabled={busy}
-                        onValueChange={(kind) =>
-                          kind !== kindOf(field) &&
-                          rename(
-                            part,
-                            field,
-                            fieldFor(kind as Kind, others(part, field)),
-                          )
+                        onChange={(e) => edit({ language: e.target.value })}
+                      />
+                    )}
+                  </Field>
+                )}
+              </div>
+              <Field label="Group" hint="Only your team sees this.">
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={definition.purpose ?? ""}
+                    disabled={busy}
+                    className="w-full"
+                    onValueChange={(purpose) =>
+                      edit({ purpose: (purpose as Purpose) || undefined })
+                    }
+                  >
+                    <SelectItem value="">Other</SelectItem>
+                    {Object.entries(purposes).map(([purpose, label]) => (
+                      <SelectItem key={purpose} value={purpose}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            </div>
+            {promotional && (
+              <div className="space-y-2 rounded-xl bg-amber-100 p-4 text-sm text-amber-950">
+                <p>
+                  <strong className="block">This reads like an offer</strong>
+                  Meta may treat it as Marketing, which can change what you pay.
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => edit({ category: "MARKETING" })}
+                >
+                  Make it Marketing
+                </Button>
+              </div>
+            )}
+          </Section>
+          <Section
+            title="Content"
+            hint="Add a header, body and footer for your template."
+          >
+            <Field
+              label="Media sample"
+              hint={
+                !mediaHeaders && "Files need the Meta app ID to be configured."
+              }
+            >
+              {(control) => (
+                <Select
+                  {...control}
+                  value={format ?? ""}
+                  disabled={busy}
+                  className="w-full"
+                  onValueChange={chooseMedia}
+                >
+                  <SelectItem value="">None</SelectItem>
+                  {(Object.keys(mediaChoices) as HeaderFormat[]).map((item) => (
+                    <SelectItem
+                      key={item}
+                      value={item}
+                      disabled={
+                        !mediaHeaders && isFile(item) && item !== format
+                      }
+                    >
+                      {mediaChoices[item]}
+                    </SelectItem>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            {isFile(format) && (
+              <Field
+                label="Sample file"
+                required
+                errors={errorsOf("file")}
+                hint={headerFiles[format].hint}
+              >
+                {(control) => (
+                  <div className="relative rounded-md border border-dashed border-slate-400 p-4 text-center focus-within:outline-2 focus-within:outline-ring hover:bg-accent/40 has-aria-invalid:border-destructive">
+                    {mediaUrl
+                      ? "Change the sample file"
+                      : "Choose a sample file"}
+                    <input
+                      {...control}
+                      key={format}
+                      type="file"
+                      aria-required
+                      className="absolute inset-0 cursor-pointer opacity-0"
+                      accept={headerFiles[format].accept}
+                      disabled={busy}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (file) void upload(file);
+                      }}
+                    />
+                  </div>
+                )}
+              </Field>
+            )}
+            {format === "LOCATION" && (
+              <fieldset className="grid gap-4 rounded-lg border p-3">
+                <legend className="px-1 text-sm font-medium">
+                  Usual place
+                  <span className="font-normal text-muted-foreground">
+                    {" "}
+                    · Optional
+                  </span>
+                </legend>
+                <p className="text-sm text-muted-foreground">
+                  Your team chooses the place each time they send. Save your
+                  shop here and Relay fills it in for them. Meta does not get
+                  it.
+                </p>
+                {placeFields.map(({ key, label, max }) => (
+                  <Field
+                    key={key}
+                    label={label}
+                    errors={errorsOf(key)}
+                    hint={
+                      key === "location.position" &&
+                      "In Google Maps, right-click the place, or touch and hold it on a phone. Then copy the two numbers."
+                    }
+                  >
+                    {(control) => (
+                      <Input
+                        {...control}
+                        value={templateValue(place, key)}
+                        maxLength={max}
+                        placeholder={
+                          {
+                            "location.name": "Relay Bakes",
+                            "location.address": "MG Road, Kochi",
+                          }[key] ?? "9.9312, 76.2673"
                         }
-                      >
-                        {Object.entries(kinds).map(([kind, text]) => (
-                          <SelectItem key={kind} value={kind}>
-                            {text}
-                          </SelectItem>
-                        ))}
-                      </Select>
-                    </div>
+                        disabled={busy}
+                        onChange={(e) =>
+                          edit({
+                            usual_place: { ...place, [key]: e.target.value },
+                          })
+                        }
+                      />
+                    )}
+                  </Field>
+                ))}
+              </fieldset>
+            )}
+            {!format && (
+              <Field
+                label="Header"
+                length={[...definition.header].length}
+                limit={60}
+                errors={errorsOf("header")}
+              >
+                {(control) => (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      {...control}
+                      ref={header}
+                      className="min-w-48 flex-1"
+                      value={definition.header}
+                      placeholder="Add a short line of text"
+                      disabled={busy}
+                      onChange={(e) => edit({ header: e.target.value })}
+                      onFocus={(e) => visited.current.add(e.target)}
+                      onBlur={(e) => tidyUp(e.target)}
+                    />
+                    {addVariableTo("header")}
+                  </div>
+                )}
+              </Field>
+            )}
+            <Field
+              label="Body"
+              required
+              length={[...definition.body].length}
+              limit={1024}
+              errors={errorsOf("body")}
+              hint={hint}
+            >
+              {(control) => (
+                <div className="rounded-md border border-input shadow-xs focus-within:border-ring focus-within:ring-1 focus-within:ring-ring has-aria-invalid:border-destructive">
+                  <Textarea
+                    {...control}
+                    ref={body}
+                    aria-required
+                    className="min-h-28 rounded-b-none border-0 shadow-none focus-visible:outline-none"
+                    value={definition.body}
+                    placeholder="Hi {{1}}, your order {{2}} is ready."
+                    disabled={busy}
+                    onChange={(e) => edit({ body: e.target.value })}
+                    onFocus={(e) => visited.current.add(e.target)}
+                    onBlur={(e) => tidyUp(e.target)}
+                  />
+                  <div
+                    role="toolbar"
+                    aria-label="Text style"
+                    className="flex flex-wrap items-center gap-1 border-t p-1"
+                  >
                     <Button
                       variant="ghost"
                       size="icon"
-                      aria-label={`Stop changing ${label}`}
-                      title="Keep these words the same for everyone"
+                      aria-label="Emoji"
+                      title="Emoji"
                       disabled={busy}
-                      onClick={() =>
-                        edit({
-                          [part]: keepPlain(
-                            definition[part],
-                            field,
-                            example(part, field),
-                          ),
-                        })
-                      }
+                      {...keepCaret}
+                      onClick={() => setEmoji(true)}
                     >
-                      <X size={16} />
+                      <Smile size={16} />
                     </Button>
-                    {kindOf(field) === "other" && (
-                      <label className="col-span-full space-y-1 text-sm">
-                        <span className="text-muted-foreground">
-                          What your team sees when filling it in
-                        </span>
-                        <PartLabel
-                          field={field}
-                          disabled={busy}
-                          onRename={(typed) => {
-                            if (typed === label) return;
-                            const to = fieldFromLabel(
-                              typed,
-                              others(part, field),
-                            );
-                            if (to) rename(part, field, to);
-                            else setHint("Name it in English letters.");
-                          }}
-                        />
-                      </label>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="text-sm">None yet.</p>
-          )}
-          <p className="text-sm text-muted-foreground">
-            To add one, select words in the message and press “Make selected
-            words change”. The words become the example Meta asks for, so never
-            use a real customer’s details.
-          </p>
-        </Section>
-        <Section title="Add or remove">
-          <div className="flex flex-wrap gap-2">
-            {pill("Title", titleOpen, () =>
-              chooseHeader(titleOpen ? null : "TITLE"),
-            )}
-            {(Object.keys(mediaPills) as HeaderFormat[]).map((item) =>
-              pill(
-                mediaPills[item],
-                format === item,
-                () => chooseHeader(format === item ? null : item),
-                !mediaHeaders && format !== item,
-              ),
-            )}
-            {pill("Small print", footerOpen, () => {
-              setFooterOpen(!footerOpen);
-              edit({ footer: "" });
-            })}
-            <Button
-              variant="outline"
-              disabled={busy || definition.buttons.length >= 10}
-              onClick={() => {
-                edit({
-                  buttons: [
-                    ...definition.buttons,
-                    { type: "QUICK_REPLY", text: "" },
-                  ],
-                });
-                setSettings(definition.buttons.length);
-              }}
+                    {styles.map(([label, mark, letter, look]) => (
+                      <Button
+                        key={label}
+                        variant="ghost"
+                        size="icon"
+                        aria-label={label}
+                        title={label}
+                        disabled={busy}
+                        {...keepCaret}
+                        onClick={() => style(mark)}
+                      >
+                        <span className={look}>{letter}</span>
+                      </Button>
+                    ))}
+                    <span className="ml-auto">{addVariableTo("body")}</span>
+                  </div>
+                </div>
+              )}
+            </Field>
+            <Field
+              label="Footer"
+              length={[...definition.footer].length}
+              limit={60}
+              errors={errorsOf("footer")}
             >
-              Add button
-            </Button>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            A message has a title or one file, not both. Press a button in the
-            message to change it.
-            {!mediaHeaders && " Files need the Meta app ID to be configured."}
-            {desktopHidden(definition.buttons) &&
-              " These buttons will not show on WhatsApp desktop."}
-          </p>
-        </Section>
-        <Section title="Name and language">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1 text-sm">
-              <span>Template name</span>
-              <Input
-                value={name}
-                maxLength={100}
-                placeholder="Order shipped"
-                disabled={busy}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  edit({ name: templateName(e.target.value) });
-                }}
-              />
-              <span className="block text-xs text-muted-foreground">
-                {definition.name
-                  ? `Meta gets it as ${definition.name}`
-                  : "Your team finds the message by this name."}
-              </span>
-            </label>
-            <div className="space-y-1 text-sm">
-              <label htmlFor="template-language">Language</label>
-              <Select
-                id="template-language"
-                value={otherLanguage ? "other" : definition.language}
-                disabled={busy}
-                className="w-full"
-                onValueChange={(language) => {
-                  setOtherLanguage(language === "other");
-                  edit({ language: language === "other" ? "" : language });
-                }}
-              >
-                {Object.keys(languages).map((language) => (
-                  <SelectItem key={language} value={language}>
-                    {languageLabel(language)}
-                  </SelectItem>
-                ))}
-                <SelectItem value="other">Other language code</SelectItem>
-              </Select>
-              {otherLanguage && (
+              {(control) => (
                 <Input
-                  aria-label="Meta language code"
-                  value={definition.language}
-                  placeholder="e.g. zh_TW"
-                  maxLength={16}
+                  {...control}
+                  value={definition.footer}
+                  placeholder="Add a short line of text"
                   disabled={busy}
-                  onChange={(e) => edit({ language: e.target.value })}
+                  onChange={(e) => edit({ footer: e.target.value })}
                 />
               )}
-            </div>
-            <div className="space-y-1 text-sm">
-              <label htmlFor="template-purpose">Group</label>
-              <Select
-                id="template-purpose"
-                value={definition.purpose ?? ""}
-                disabled={busy}
-                className="w-full"
-                onValueChange={(purpose) =>
-                  edit({ purpose: (purpose as Purpose) || undefined })
-                }
-              >
-                <SelectItem value="">Other</SelectItem>
-                {Object.entries(purposes).map(([purpose, label]) => (
-                  <SelectItem key={purpose} value={purpose}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </Select>
-            </div>
-            <div className="space-y-1 text-sm">
-              <label htmlFor="template-category">Category</label>
-              <Select
-                id="template-category"
-                value={definition.category}
-                disabled={busy}
-                className="w-full"
-                onValueChange={(category) =>
-                  edit({ category: category as Definition["category"] })
-                }
-              >
-                <SelectItem value="UTILITY">Utility</SelectItem>
-                <SelectItem value="MARKETING">Marketing</SelectItem>
-              </Select>
-              <span className="block text-xs text-muted-foreground">
-                {definition.category === "UTILITY"
-                  ? "For a customer’s request or transaction."
-                  : "For offers and news."}
-              </span>
-            </div>
-          </div>
-        </Section>
+            </Field>
+          </Section>
+          {samples.length > 0 && (
+            <Section
+              title="Variable samples"
+              hint="Meta needs a sample for every variable to review your template. Do not use real customer details."
+            >
+              {samples.map(({ part, fields }) => (
+                <div key={part} className="space-y-3">
+                  <h3 className="text-sm font-medium">
+                    {part === "header" ? "Header" : "Body"}
+                  </h3>
+                  {fields.map((field) => {
+                    const key = samplePrefix[part] + field;
+                    return (
+                      <Field
+                        key={key}
+                        label={`Sample for {{${field}}} in the ${part}`}
+                        visibleLabel={
+                          <code className="rounded-sm bg-amber-100 px-1.5 py-0.5 break-all">{`{{${field}}}`}</code>
+                        }
+                        required
+                        errors={errorsOf(`sample.${key}`)}
+                      >
+                        {(control) => (
+                          <Input
+                            {...control}
+                            aria-required
+                            value={templateValue(definition.examples, key)}
+                            placeholder={`Enter content for {{${field}}}`}
+                            maxLength={1024}
+                            disabled={busy}
+                            onChange={(e) => setExample(key, e.target.value)}
+                          />
+                        )}
+                      </Field>
+                    );
+                  })}
+                </div>
+              ))}
+            </Section>
+          )}
+          <Section
+            title="Buttons"
+            hint="Optional. Let customers reply, visit your website or call you."
+          >
+            <ButtonRows
+              buttons={definition.buttons}
+              disabled={busy}
+              errorsOf={errorsOf}
+              onChange={(buttons) => edit({ buttons })}
+            />
+            {[
+              ...errorsOf("buttons"),
+              ...(desktopHidden(definition.buttons)
+                ? ["These buttons will not show on WhatsApp desktop."]
+                : []),
+            ].map((note) => (
+              <p key={note} className="text-sm text-amber-800">
+                {note}
+              </p>
+            ))}
+          </Section>
+        </div>
       </MakerBody>
       <footer className="flex shrink-0 flex-wrap items-center gap-3 border-t bg-card px-4 py-3">
-        <div className="min-w-0 flex-1 basis-60 text-sm">
+        <div role="status" className="min-w-0 flex-1 basis-60 text-sm">
           {error ? (
-            <p role="alert" className="text-red-700">
+            <p role="alert" className="text-destructive">
               {error}
             </p>
-          ) : (
-            <p
-              role="status"
-              className={blocking.length ? "text-amber-800" : "text-green-700"}
+          ) : problems.length > 0 ? (
+            <button
+              type="button"
+              className="min-h-9 font-medium text-destructive underline underline-offset-2 max-md:min-h-11"
+              onClick={jump}
             >
-              {blocking.length
-                ? `${blocking[0].message}${blocking.length > 1 ? ` (${blocking.length - 1} more to fix)` : ""}`
-                : connected
-                  ? "No problems found."
-                  : "Connect WhatsApp to send this for review."}
-            </p>
+              {problems.length === 1
+                ? "1 thing to fix"
+                : `${problems.length} things to fix`}
+            </button>
+          ) : (
+            !connected && (
+              <p className="text-amber-800">
+                Connect WhatsApp to submit this for review.
+              </p>
+            )
           )}
         </div>
         <div className="flex flex-wrap gap-2 max-sm:w-full">
@@ -886,33 +881,32 @@ export function TemplateBuilder({
           </Button>
           <Button
             className="max-sm:flex-1"
-            disabled={busy || !connected || blocking.length > 0}
-            onClick={() => void save(true)}
+            disabled={busy || !connected}
+            onClick={submit}
           >
-            {simulated
-              ? "Send for simulated review"
-              : "Send to Meta for review"}
+            {simulated ? "Submit for simulated review" : "Submit for review"}
           </Button>
         </div>
       </footer>
-      {settings !== null && definition.buttons[settings] && (
-        <ButtonSettings
-          buttons={definition.buttons}
-          index={settings}
-          category={definition.category}
-          onChange={(buttons) => edit({ buttons })}
-          onClose={() => setSettings(null)}
-        />
-      )}
-      <Dialog open={emoji} onOpenChange={setEmoji}>
-        <DialogContent className="sm:max-w-fit">
+      <Dialog
+        open={emoji}
+        onOpenChange={setEmoji}
+        onOpenChangeComplete={(open) => {
+          const element = body.current;
+          if (open || !element || !picked.current) return;
+          const { start, end } = selected(element);
+          typeInto(element, picked.current, start, end);
+          picked.current = "";
+        }}
+      >
+        <DialogContent className="sm:max-w-fit" finalFocus={body}>
           <DialogHeader>
             <DialogTitle>Emoji</DialogTitle>
           </DialogHeader>
           <EmojiPicker
-            onPick={(picked) => {
+            onPick={(chosen) => {
+              picked.current = chosen;
               setEmoji(false);
-              insert(picked);
             }}
           />
         </DialogContent>

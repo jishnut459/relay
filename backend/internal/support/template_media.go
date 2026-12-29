@@ -100,11 +100,22 @@ func (s *Server) uploadPhoneMedia(ctx context.Context, phone, token, contentType
 }
 
 // setTemplateSamples points each media-header template at the sample this
-// workspace uploaded for it, so an agent may choose to send that file.
+// workspace uploaded for it, so an agent may choose to send that file, and
+// gives each location header the place this workspace saved for it.
 func (s *Server) setTemplateSamples(ctx context.Context, workspace string, templates []Template) error {
 	for i := range templates {
 		t := &templates[i]
 		if t.HeaderFormat == "" {
+			continue
+		}
+		if t.HeaderFormat == locationHeader {
+			err := s.Pool.QueryRow(ctx, `SELECT definition->'usual_place' FROM whatsapp_template_drafts
+				WHERE workspace_id=$1 AND definition->>'name'=$2 AND definition->>'language'=$3 AND definition->>'header_format'=$4
+				AND definition ? 'usual_place' ORDER BY updated_at DESC LIMIT 1`,
+				workspace, t.Name, t.Language, t.HeaderFormat).Scan(&t.Place)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
 			continue
 		}
 		err := s.Pool.QueryRow(ctx, `SELECT definition->>'header_media_id' FROM whatsapp_template_drafts

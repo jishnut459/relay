@@ -693,7 +693,7 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 		} else {
 			account := templateAccount{Mode: mode, WABA: waba, Phone: phoneID, Secret: secret}
 			definition, values, extra, e = s.validateQueuedTemplate(ctx, j.Args.Workspace, account, template, language, version, body, valuesJSON, extraJSON)
-			if e == nil && (definition.HeaderFormat != "") != (mediaID != nil) {
+			if _, file := templateMedia[definition.HeaderFormat]; e == nil && file != (mediaID != nil) {
 				e = templateChanged
 			}
 		}

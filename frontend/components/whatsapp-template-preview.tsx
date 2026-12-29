@@ -1,28 +1,59 @@
 "use client";
 
-import { Copy, ExternalLink, Phone, Reply } from "lucide-react";
-import type { HeaderFormat, TemplateButton } from "@/lib/api";
+import { Copy, ExternalLink, MapPin, Phone, Reply } from "lucide-react";
+import type { HeaderFormat, Place, TemplateButton } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { headerFiles } from "@/lib/whatsapp-template-files";
-import { templateText, templateValue } from "@/lib/whatsapp-templates";
+import {
+  templateText,
+  templateValue,
+  variables,
+} from "@/lib/whatsapp-templates";
 import { formatted, highlight } from "@/components/whatsapp-text";
 
-export const buttonIcons = {
+const buttonIcons = {
   QUICK_REPLY: Reply,
   URL: ExternalLink,
   PHONE_NUMBER: Phone,
   COPY_CODE: Copy,
 };
 
-/** The picture, video or document above the message. */
-export function HeaderFile({
+/** A drawn map. It stands for any place, so nothing loads from outside. */
+function PlaceCard({ place }: { place: Place }) {
+  return (
+    <div className="mb-2">
+      <div className="relative grid h-28 place-items-center overflow-hidden rounded-md bg-[#e4ebe0]">
+        <span className="absolute inset-x-0 top-1/2 h-2 -rotate-6 bg-white" />
+        <span className="absolute inset-y-0 left-1/4 w-2 rotate-12 bg-white" />
+        <span className="absolute inset-y-0 right-1/4 w-2 -rotate-6 bg-white" />
+        <MapPin
+          size={32}
+          aria-hidden="true"
+          className="relative fill-red-600 text-white"
+        />
+      </div>
+      <p className="mt-1 font-semibold break-words">
+        {templateValue(place, "location.name") || "Place name"}
+      </p>
+      <p className="text-xs break-words text-muted-foreground">
+        {templateValue(place, "location.address") || "Address"}
+      </p>
+    </div>
+  );
+}
+
+/** The picture, video, document or map above the message. */
+function HeaderMedia({
   format,
   url,
+  place = {},
 }: {
   format?: HeaderFormat;
   url?: string;
+  place?: Place;
 }) {
   if (!format) return null;
+  if (format === "LOCATION") return <PlaceCard place={place} />;
   if (format === "IMAGE" && url)
     return (
       // eslint-disable-next-line @next/next/no-img-element
@@ -53,6 +84,7 @@ export function HeaderFile({
 export function WhatsAppTemplatePreview({
   headerFormat,
   mediaUrl,
+  place,
   header = "",
   headerValue = "",
   body,
@@ -63,6 +95,8 @@ export function WhatsAppTemplatePreview({
 }: {
   headerFormat?: HeaderFormat;
   mediaUrl?: string;
+  /** What a location header shows. */
+  place?: Place;
   header?: string;
   headerValue?: string;
   body: string;
@@ -73,7 +107,7 @@ export function WhatsAppTemplatePreview({
   highlighted?: boolean;
 }) {
   const shown = highlighted
-    ? body.replace(/\{\{([a-z_]+|[1-9][0-9]?)\}\}/g, (token, field: string) =>
+    ? body.replace(variables, (token, field: string) =>
         highlight(templateValue(values, field) || token),
       )
     : templateText(body, values);
@@ -86,7 +120,7 @@ export function WhatsAppTemplatePreview({
       )}
     >
       <div className="rounded-lg rounded-tl-sm bg-white p-3 shadow-xs">
-        <HeaderFile format={headerFormat} url={mediaUrl} />
+        <HeaderMedia format={headerFormat} url={mediaUrl} place={place} />
         {header && (
           <p className="mb-1 break-words font-semibold">
             {header.replace(/\{\{[^}]*\}\}/g, (token) => headerValue || token)}

@@ -1,10 +1,14 @@
-import type { HeaderFormat } from "./api";
+import type { FileFormat, HeaderFormat } from "./api";
 
 const megabyte = 1 << 20;
 
+/** Whether a header is a file, rather than text or a map. */
+export const isFile = (format?: HeaderFormat): format is FileFormat =>
+  !!format && format !== "LOCATION";
+
 /** Why a chosen file cannot be a header, or "" when it can. */
 export function headerFileProblem(
-  format: HeaderFormat,
+  format: FileFormat,
   file: { type: string; size: number },
 ): string {
   const { accept, hint, limit } = headerFiles[format];
@@ -14,7 +18,7 @@ export function headerFileProblem(
 }
 
 export const headerFiles: Record<
-  HeaderFormat,
+  FileFormat,
   { label: string; accept: string; hint: string; limit: number }
 > = {
   IMAGE: {

@@ -1,165 +1,75 @@
 import type { Definition, TemplateButton } from "./api";
-import {
-  contactNameFor,
-  templateFields,
-  templateValue,
-} from "./whatsapp-templates.ts";
+import { templateFields, variables } from "./whatsapp-templates.ts";
 
-const token = /\{\{([a-z_]+|[1-9][0-9]?)\}\}/g;
+/** The parts of a message that can hold variables, and their sample keys. */
+export const samplePrefix = { header: "header:", body: "" } as const;
+export type TextPart = keyof typeof samplePrefix;
 
-/** What a changing word stands for. Each kind becomes a name Meta accepts. */
-export type Kind = "name" | "order" | "amount" | "date" | "other";
+type Texts = Pick<Definition, TextPart>;
+const isNumber = (field: string) => /^\d/.test(field);
+const allFields = ({ header, body }: Texts) =>
+  templateFields(`${header}\n${body}`);
 
-export const kinds: Record<Kind, string> = {
-  name: "Customer name (fills itself in)",
-  order: "Order number",
-  amount: "Amount",
-  date: "Date or time",
-  other: "Something else",
-};
+/** Meta takes numbers or names, never both. The text says which. */
+export const formatOf = (texts: Texts): Definition["parameter_format"] =>
+  allFields(texts).some(isNumber) ? "POSITIONAL" : "NAMED";
 
-// The inbox fills in each of the customer's names by itself.
-const fieldNames: Record<Kind, string[]> = {
-  name: ["customer_name", "contact_name", "full_name"],
-  order: ["order_number"],
-  amount: ["amount"],
-  date: ["date"],
-  other: ["detail"],
-};
-
-export function kindOf(field: string): Kind {
-  if (contactNameFor(field, "x")) return "name";
-  if (/(^|_)(order|invoice|booking)(_|$)/.test(field)) return "order";
-  if (/(^|_)(amount|total|price|balance)(_|$)/.test(field)) return "amount";
-  if (/(^|_)(date|day|time)(_|$)/.test(field)) return "date";
-  return "other";
+/** The variable to add next: a number, or a name where names are in use. */
+export function nextVariable(texts: Texts, part: TextPart) {
+  const used = templateFields(texts[part]);
+  if (allFields(texts).some((field) => !isNumber(field))) {
+    if (!used.includes("variable")) return "variable";
+    for (const letter of "bcdefghijklmnopqrstuvwxyz")
+      if (!used.includes(`variable_${letter}`)) return `variable_${letter}`;
+  }
+  return String(Math.max(0, ...used.filter(isNumber).map(Number)) + 1);
 }
 
-/** A first guess from the words themselves and what stands before them. */
-export function guessKind(words: string, before: string): Kind {
-  if (/(^|\s)(hi|hello|hey|dear|hola|नमस्ते|வணக்கம்)[\s,]*$/i.test(before))
-    return "name";
-  if (/[₹$€£]|\brs\b/i.test(words)) return "amount";
-  if (
-    /(sun|mon|tues|wednes|thurs|fri|satur)day|\b(today|tomorrow|noon|morning|evening)\b|\d\s*(am|pm)\b|\d[:/]\d\d|\d\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s*\d/i.test(
-      words,
-    )
-  )
-    return "date";
-  if (/#|\d{3}/.test(words)) return "order";
-  return "other";
+/** Replaces numbers by their place in the text, so {{1}}, {{3}} closes up. */
+function renumbered(text: string, order: string[]) {
+  return text.replace(variables, (token, field: string) =>
+    order.includes(field) ? `{{${order.indexOf(field) + 1}}}` : token,
+  );
 }
 
-/** Meta wants every name used once, so a second one gets a letter. */
-function unused(names: string[], taken: string[]) {
-  const free = names.find((name) => !taken.includes(name));
-  if (free) return free;
-  for (const letter of "bcdefghijklmnopqrstuvwxyz")
-    if (!taken.includes(`${names[0]}_${letter}`))
-      return `${names[0]}_${letter}`;
-  return names[0];
-}
-
-export const fieldFor = (kind: Kind, taken: string[]) =>
-  unused(fieldNames[kind], taken);
-
-/** Turns "Table number" into a field name, or "" without English letters. */
-export function fieldFromLabel(label: string, taken: string[]) {
-  const name = label
-    .toLowerCase()
-    .replace(/[^a-z]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-  return name && unused([name], taken);
-}
-
-export type Piece = { text: string; field?: string };
-
-/** Splits a message into plain text and changing words. */
-export const pieces = (text: string): Piece[] =>
-  text
-    .split(/(\{\{(?:[a-z_]+|[1-9][0-9]?)\}\})/)
-    .filter(Boolean)
-    .map((part) => ({ text: part, field: templateFields(part)[0] }))
-    .map((part) =>
-      part.field === undefined || part.text !== `{{${part.field}}}`
-        ? { text: part.text }
-        : part,
-    );
-
-export type Changed = {
-  text: string;
-  field: string;
-  example: string;
-  /** Where the changing word ends. */
-  end: number;
-};
-
-/** Makes the selected words change for each customer, or says why not. */
-export function makeChanging(
-  text: string,
-  start: number,
-  end: number,
-  most: number,
-): Changed | { problem: string } {
-  // Spaces and formatting marks around the words stay in the message.
-  while (start < end && /[\s*_~]/.test(text[start])) start++;
-  while (end > start && /[\s*_~]/.test(text[end - 1])) end--;
-  if (start >= end) return { problem: "Select words in the message first." };
-  const example = text.slice(start, end);
-  for (const match of text.matchAll(token))
-    if (match.index < end && match.index + match[0].length > start)
-      return { problem: "Part of that already changes. Select plain words." };
-  if (/[\n\t{}]/.test(example))
-    return { problem: "Select words on one line, without brackets." };
-  const taken = templateFields(text);
-  if (taken.length >= most)
-    return {
-      problem:
-        most === 1
-          ? "The title can have one changing part."
-          : `A message can have ${most} changing parts.`,
-    };
-  const field = fieldFor(guessKind(example, text.slice(0, start)), taken);
-  const mark = `{{${field}}}`;
-  return {
-    text: text.slice(0, start) + mark + text.slice(end),
-    field,
-    example,
-    end: start + mark.length,
-  };
-}
-
-export const renameField = (text: string, from: string, to: string) =>
-  text.replaceAll(`{{${from}}}`, () => `{{${to}}}`);
-
-/** Puts the example back as ordinary words. */
-export const keepPlain = (text: string, field: string, example: string) =>
-  text.replaceAll(`{{${field}}}`, () => example);
+const outOfOrder = (fields: string[]) =>
+  fields.every(isNumber) &&
+  fields.some((field, index) => field !== String(index + 1));
 
 /**
- * A draft with numbered variables, as named ones. Drafts are not in use
- * anywhere yet, and names tell the team what to type.
+ * Numbers each part's variables 1, 2, 3 in reading order, with their samples.
  */
-export function namedDefinition(definition: Definition): Definition {
-  if (definition.parameter_format === "NAMED") return definition;
-  const examples: Record<string, string> = {};
-  const rewrite = (text: string, prefix: string) => {
-    const taken: string[] = [];
-    return text.replace(token, (_, old: string, at: number) => {
-      const example = templateValue(definition.examples, prefix + old);
-      const field = fieldFor(guessKind(example, text.slice(0, at)), taken);
-      taken.push(field);
-      examples[prefix + field] = example;
-      return `{{${field}}}`;
+export function tidy<T extends Texts & Pick<Definition, "examples">>(
+  definition: T,
+): T {
+  let next = definition;
+  for (const part of ["header", "body"] as const) {
+    const order = templateFields(definition[part]);
+    if (!outOfOrder(order)) continue;
+    const prefix = samplePrefix[part];
+    const examples = { ...next.examples };
+    order.forEach((field, index) => {
+      examples[`${prefix}${index + 1}`] =
+        definition.examples[prefix + field] ?? "";
     });
-  };
-  return {
-    ...definition,
-    parameter_format: "NAMED",
-    header: rewrite(definition.header, "header:"),
-    body: rewrite(definition.body, ""),
-    examples,
-  };
+    next = { ...next, [part]: renumbered(definition[part], order), examples };
+  }
+  return next;
+}
+
+/** Where a caret belongs once the text around it was tidied. */
+export function tidyCaret(text: string, caret: number) {
+  const order = templateFields(text);
+  return outOfOrder(order)
+    ? renumbered(text.slice(0, caret), order).length
+    : caret;
+}
+
+/** Splits chosen words from the spaces around them. */
+export function chosenWords(text: string, start: number, end: number) {
+  while (start < end && /\s/.test(text[start])) start++;
+  while (end > start && /\s/.test(text[end - 1])) end--;
+  return { start, end, words: text.slice(start, end) };
 }
 
 const ending = "{{1}}";

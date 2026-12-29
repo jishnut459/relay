@@ -2,7 +2,7 @@
 
 [Issue #123](https://github.com/jishnut459/whatsapp-saas/issues/123) tracks this follow-on to [live onboarding acceptance #111](https://github.com/jishnut459/whatsapp-saas/issues/111).
 
-Owners and administrators build templates in **Automations → Templates**, as described under [Making a template](#making-a-template). A template is Utility or Marketing, with a text body, optional text header (one variable), footer and up to 10 buttons: quick reply, website, call and copy code (Marketing only). Incomplete drafts can be saved; submission needs fictional examples for every variable. The library shows Meta’s assigned category, review status and available rejection reason. Existing approved templates from WhatsApp Manager are available in the inbox when their parts are among these, including the previously supported positional definitions. A header can instead be an image (PNG or JPEG), document (PDF, both up to 5 MiB) or video (MP4, up to 16 MiB). The builder uploads a sample, which Relay sends to Meta through the Resumable Upload API (needs `META_APP_ID`; without it these header types are disabled for live connections). Each send attaches a file as `media_id`, either a new upload or the sample. Video cannot be sent as a normal reply. The library explains which other formats the inbox cannot send.
+Owners and administrators build templates in **Automations → Templates**, as described under [Making a template](#making-a-template). A template is Utility or Marketing, with a text body, optional text header (one variable), footer and up to 10 buttons: quick reply, website, call and copy code (Marketing only). Incomplete drafts can be saved; submission needs fictional examples for every variable. The library shows Meta’s assigned category, review status and available rejection reason. Existing approved templates from WhatsApp Manager are available in the inbox when their parts are among these, including the previously supported positional definitions. A header can instead be a location, or an image (PNG or JPEG), document (PDF, both up to 5 MiB) or video (MP4, up to 16 MiB). The builder uploads a sample, which Relay sends to Meta through the Resumable Upload API (needs `META_APP_ID`; without it these header types are disabled for live connections). Each send attaches a file as `media_id`, either a new upload or the sample. Video cannot be sent as a normal reply. The library explains which other formats the inbox cannot send.
 
 ## Templates screen
 
@@ -16,25 +16,24 @@ Names are grouped by purpose, with one phone beside them that shows the chosen m
 
 ## Making a template
 
-**New template** asks two questions and then opens the message itself. **Start from blank** skips the questions.
+**Create template** shows ready-made templates by name, grouped by purpose, with the chosen one on a phone. **Use this template** opens it in the editor. On a phone, pressing a name opens it at once. **Start from blank** opens an empty one.
 
-1. **When will you send this?** Moments such as "Order shipped", grouped by purpose.
-2. **What should it include?** Each tick changes the message. Parts that also need a link or a file start unticked.
-3. **Make it yours.** Click any part of the message and type.
+The editor follows WhatsApp Manager: fields on one side, and a phone that shows the result. The phone is a preview only.
 
-In the message:
+- **Variables** are written as `{{1}}` or `{{customer_name}}`. A template uses numbers or names, never both, which is Meta's rule. **Add variable** inserts the next number, or a name where names are in use. Selected words become its sample. When a field is left, its numbers close up to 1, 2, 3 and the samples move along.
+- **Samples** are required for every variable before a template is submitted. Meta states no limit on variables, and neither does Relay.
+- **Media sample** adds an image, video, document or location instead of a text header.
+- **Submit for review** shows every problem at once, each under its field, with a count that leads to the first. Nothing is reported while someone types. **Save draft** always works.
 
-- Words that change for each customer are highlighted. Select words and press **Make selected words change** to add one. The words become the example Meta requires. Relay guesses whether they are a name, order number, amount or date, and the owner can change that. For anything else, the owner names it for the team.
-- Backspace removes a changing part whole. Undo and redo work, and pasted text loses its formatting.
-- Title, picture, video, PDF, small print and buttons are added only when wanted. Pressing a button on the message opens its settings. A link may end in a part that changes.
-- The person types a normal name such as "Order shipped". Relay sends Meta `order_shipped`.
-- The first problem is shown beside **Send to Meta for review**, which waits until none is left. **Save draft** always works.
+The rules live in `frontend/lib/whatsapp-template-checks.ts` and `frontend/lib/template-editing.ts`. The server applies the same rules.
 
-Relay still stores variables as `{{order_number}}`. An older draft, or a copy of a template, with numbered variables opens with names instead. The original template does not change. The editor lives in `frontend/components/message-editor.tsx`, and its rules in `frontend/lib/template-editing.ts`.
+### Location header
+
+The template only tells Meta that there is a map. Each send names the place: a name, an address and a position such as `9.9312, 76.2673`. An optional **Usual place**, saved as `usual_place` in the draft, starts filled in for the team and can be changed for each customer. It is not sent to Meta with the template.
 
 ## Using a template in a chat
 
-Press **Message templates**, or type `/` in an empty reply box, and choose a name. The message takes the place of the reply box, with a gap for each value. The customer's name fills itself in. Tab or Enter moves to the next gap, and **Send template** stays off until every gap is filled, including a header file, link ending or coupon code. Enter never sends from a gap.
+Press **Message templates**, or type `/` in an empty reply box, and choose a name. The message takes the place of the reply box, with a gap for each value. The customer's name fills itself in. A numbered gap shows its sample, such as “e.g. Priya”. Tab or Enter moves to the next gap, and **Send template** stays off until every gap is filled, including a header file, link ending or coupon code. Enter never sends from a gap.
 
 - Closing the template brings back any typed reply. What was typed into the gaps stays with that chat until the page is reloaded, and is never shown in another chat.
 - 24 hours after the customer last wrote, the reply box is replaced by three suggested templates and **See all**. Suggestions are the workspace's most-sent templates, then the first approved ones. Private notes stay available, and an unfinished reply is kept.
@@ -52,7 +51,7 @@ All routes below are scoped to `/api/v1/workspaces/{workspace}`. The full contra
 | `PUT /template-drafts/{draft}` | Owner/admin replaces an editable draft with its current revision. A stale revision or an active submission returns 409. |
 | `POST /template-drafts/{draft}/submit` | Owner/admin validates and submits a saved revision. A 204 means Meta acknowledged the submission or it was reconciled. Read the library for the actual review outcome. |
 | `GET /templates` | Workspace members receive approved, sendable definitions and their versions, with `purpose` and `uses`. `uses` counts this workspace's sends in the current connection mode, without failed ones. Examples remain in the management library. |
-| `POST /conversations/{conversation}/messages` | Queue the chosen name, language and `template_version`, with `template_named_values` keyed by name or ordered `template_values` for positional fields. Header and button values go in `template_extra_values` (`header`, `button.<index>`). Existing positional callers can omit the version. The server renders the body and checks conversation access and the selected definition. |
+| `POST /conversations/{conversation}/messages` | Queue the chosen name, language and `template_version`, with `template_named_values` keyed by name or ordered `template_values` for positional fields. Header and button values go in `template_extra_values` (`header`, `button.<index>`, `location.name`, `location.address`, `location.position`). Existing positional callers can omit the version. The server renders the body and checks conversation access and the selected definition. |
 
 The outbox checks the current account, approval and definition before dispatch. A changed or revoked template leaves a failed message in the timeline and prompts the agent to choose a template again. A provider send with an uncertain outcome uses the existing delivery reconciliation workflow.
 
@@ -67,6 +66,8 @@ No new environment variables are required. The connected token needs `whatsapp_b
 **Delete** (`DELETE …/template-library/{entry}`) removes one language only: Meta is called with both `hsm_id` and `name`, because a name alone deletes every language. Meta blocks an approved name for 30 days. A draft that was never submitted is removed locally. If Meta cannot confirm the deletion, the template stays listed and the delete can be retried. Disabled templates and the simulator's built-in templates cannot be deleted. No migration.
 
 ## Migration and rollback
+
+Location headers and the usual place need no migration: they are part of the existing `definition` and `template_extra` data. The previous version cannot submit or send them. Before rolling back, let queued location messages finish; it marks any left as failed. Drafts with a location header have to be made again or left alone until the new version returns.
 
 The purpose needs no migration: it is stored in the existing `definition` data. To roll back, deploy the previous version. It ignores a saved purpose, and removes it when a draft is saved again.
 
@@ -84,7 +85,7 @@ Use [the local simulator](local-mvp.md) and run `npm run test:e2e -- e2e/whatsap
 
 ## Live Meta acceptance
 
-Status is pending. Not yet verified against Meta: the copy-code send component (`sub_type: copy_code`, `coupon_code`), a website button variable on a named template, media header samples and sends, and a named header variable at send time. Use a build from #123 only after the #111 live onboarding evidence and with an authorized Meta business account and test recipient.
+Status is pending. Not yet verified against Meta: the copy-code send component (`sub_type: copy_code`, `coupon_code`), a website button variable on a named template, media header samples and sends, location headers, and a named header variable at send time. Use a build from #123 only after the #111 live onboarding evidence and with an authorized Meta business account and test recipient.
 
 1. Save and reload an incomplete Utility draft. Add a complete definition and fictional examples, submit, and record the resulting Meta status and category. Verify an approved result and the rejection reason for a rejected fixture if available.
 2. Create a second text template directly in the same WABA’s WhatsApp Manager. Refresh Relay’s library and verify that the external template and its language appear when approved.

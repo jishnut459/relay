@@ -34,156 +34,183 @@ test.beforeEach(async ({ page, context, baseURL }) => {
 });
 
 const start = (page: Page) =>
-  page.getByRole("dialog", { name: "New template" });
+  page.getByRole("dialog", { name: "Create template" });
 const editor = (page: Page) =>
-  page.getByRole("dialog", { name: "Your template" });
-const message = (page: Page) =>
-  editor(page).getByRole("textbox", { name: "Message", exact: true });
-const change = (page: Page) =>
-  editor(page).getByRole("button", { name: "Make selected words change" });
+  page.getByRole("dialog", { name: "Edit template" });
+const body = (page: Page) =>
+  editor(page).getByRole("textbox", { name: "Body", exact: true });
+const sample = (page: Page, field: string, part = "body") =>
+  editor(page).getByLabel(`Sample for {{${field}}} in the ${part}`);
+const add = (page: Page, part = "body") =>
+  editor(page).getByRole("button", { name: `Add variable to ${part}` });
+const preview = (page: Page) => editor(page).getByLabel("Message preview");
+const submit = (page: Page) =>
+  editor(page).getByRole("button", { name: "Submit for simulated review" });
 
 async function blank(page: Page) {
-  await page.getByRole("button", { name: "New template" }).click();
+  await page.getByRole("button", { name: "Create template" }).click();
   await start(page).getByRole("button", { name: "Start from blank" }).click();
-  await message(page).click();
+  await expect(body(page)).toHaveValue("");
 }
 
-/** Selects words with the keyboard, counted from the end of the message. */
+/** Selects letters with the keyboard, counted from the end of the message. */
 async function selectBack(page: Page, skip: number, letters: number) {
-  await message(page).press("ControlOrMeta+End");
+  await body(page).press("ControlOrMeta+End");
   for (let i = 0; i < skip; i++) await page.keyboard.press("ArrowLeft");
   for (let i = 0; i < letters; i++)
     await page.keyboard.press("Shift+ArrowLeft");
 }
 
-test("a message is typed, its words made to change, and undone", async ({
+test("variables are numbered, keep their samples and can be undone", async ({
   page,
 }) => {
   await blank(page);
-  await page.keyboard.type("Hi Mira, order #77 is here.");
-  await page.keyboard.press("Enter");
-  await page.keyboard.type("See you");
-  const text = () => message(page).evaluate((el) => el.textContent);
-  expect(await text()).toBe("Hi Mira, order #77 is here.\nSee you");
-  await expect(change(page)).toBeEnabled();
-  await change(page).click();
-  await expect(
-    editor(page).getByText("Select words in the message first."),
-  ).toBeVisible();
-
-  // "#77", with the keyboard only.
-  await selectBack(page, 17, 3);
-  await change(page).focus();
-  await page.keyboard.press("Enter");
-  const chips = message(page).locator("[data-field]");
-  await expect(chips).toHaveText(["#77"]);
-  await expect(editor(page).getByLabel("What Order number is")).toContainText(
-    "Order number",
+  await body(page).click();
+  await page.keyboard.type("Hi ");
+  await add(page).click();
+  // The caret stays after the variable, so typing goes on there.
+  await page.keyboard.type(", order ");
+  await add(page).click();
+  await page.keyboard.type(" costs ₹50 today.");
+  await selectBack(page, 7, 3);
+  await add(page).click();
+  await expect(body(page)).toHaveValue(
+    "Hi {{1}}, order {{2}} costs {{3}} today.",
   );
-  // The caret stays after the new part, so typing goes on there.
-  await page.keyboard.type("!");
-  expect(await text()).toBe("Hi Mira, order #77! is here.\nSee you");
-
+  // Chosen words become the sample.
+  await expect(sample(page, "3")).toHaveValue("₹50");
   await page.keyboard.press("ControlOrMeta+z");
-  await page.keyboard.press("ControlOrMeta+z");
-  await expect(chips).toHaveCount(0);
-  expect(await text()).toBe("Hi Mira, order #77 is here.\nSee you");
+  await expect(body(page)).toHaveValue(
+    "Hi {{1}}, order {{2}} costs ₹50 today.",
+  );
   await page.keyboard.press("ControlOrMeta+Shift+z");
-  await expect(chips).toHaveText(["#77"]);
 
-  // Backspace removes a changing part whole.
-  await selectBack(page, 17, 0);
-  await page.keyboard.press("Backspace");
-  await expect(chips).toHaveCount(0);
-  expect(await text()).toBe("Hi Mira, order  is here.\nSee you");
-  await page.keyboard.press("ControlOrMeta+z");
-
-  // The example is edited beside the message, and can become plain again.
-  await chips.click();
-  const example = editor(page).getByLabel("Example of Order number");
-  await expect(example).toBeFocused();
-  await example.fill("#1042");
-  await expect(chips).toHaveText(["#1042"]);
-  await editor(page).getByLabel("What Order number is").click();
-  await page.getByRole("option", { name: "Something else" }).click();
-  await editor(page).getByLabel("What your team calls Detail").fill("Parcel");
-  await page.keyboard.press("Tab");
-  await expect(editor(page).getByLabel("Example of Parcel")).toHaveValue(
-    "#1042",
+  await sample(page, "1").fill("Priya");
+  await sample(page, "2").fill("1042");
+  await expect(preview(page).locator("mark")).toHaveText([
+    "Priya",
+    "1042",
+    "₹50",
+  ]);
+  // Without {{1}} the others close up once the field is left.
+  await body(page).fill("Hi there, order {{2}} costs {{3}} today.");
+  await sample(page, "3").click();
+  await expect(body(page)).toHaveValue(
+    "Hi there, order {{1}} costs {{2}} today.",
   );
+  await expect(sample(page, "1")).toHaveValue("1042");
+  await expect(sample(page, "2")).toHaveValue("₹50");
+  await expect(sample(page, "3")).toHaveCount(0);
+
+  // The header has its own numbers, and only one.
+  await add(page, "header").click();
+  await expect(
+    editor(page).getByRole("textbox", { name: "Header", exact: true }),
+  ).toHaveValue("{{1}}");
+  await expect(add(page, "header")).toBeDisabled();
+
+  // Where names are in use, another name is added.
   await editor(page)
-    .getByRole("button", { name: "Stop changing Parcel" })
-    .click();
-  await expect(chips).toHaveCount(0);
-  expect(await text()).toBe("Hi Mira, order #1042 is here.\nSee you");
+    .getByRole("textbox", { name: "Header", exact: true })
+    .fill("");
+  await body(page).fill("Hi {{customer_name}}, thanks");
+  await add(page).click();
+  await expect(body(page)).toHaveValue(
+    "Hi {{customer_name}}, thanks{{variable}}",
+  );
 });
 
-test("pasted text is plain and formatting wraps the words", async ({
+test("styles and emoji go where the caret is, and show in the preview", async ({
   page,
 }) => {
   await blank(page);
-  await page.evaluate(() =>
-    navigator.clipboard.write([
-      new ClipboardItem({
-        "text/html": new Blob(["<b>Big</b><img src=x><p>news</p>"], {
-          type: "text/html",
-        }),
-        "text/plain": new Blob(["Big\r\nnews today"], { type: "text/plain" }),
-      }),
-    ]),
-  );
-  await page.keyboard.press("ControlOrMeta+v");
-  await expect(message(page)).toHaveText("Big\nnews today", {
-    useInnerText: true,
-  });
-  await expect(message(page).locator("b, img, p")).toHaveCount(0);
-  await page.keyboard.press("ControlOrMeta+Shift+ArrowLeft");
+  await body(page).fill("Big news today.");
   await editor(page).getByRole("button", { name: "Bold" }).click();
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type(".");
-  expect(await message(page).evaluate((el) => el.textContent)).toBe(
-    "Big\nnews *today*.",
-  );
-  await editor(page).getByRole("button", { name: "Preview" }).click();
   await expect(
-    editor(page).getByLabel("Message preview").locator("strong"),
-  ).toHaveText("today");
+    editor(page).getByText("Select the words to style first."),
+  ).toBeVisible();
+  await selectBack(page, 1, 5);
+  await editor(page).getByRole("button", { name: "Bold" }).click();
+  await expect(body(page)).toHaveValue("Big news *today*.");
+  await expect(preview(page).locator("strong")).toHaveText("today");
+  await body(page).press("ControlOrMeta+Home");
+  await editor(page).getByRole("button", { name: "Emoji" }).click();
+  const picker = page.getByRole("dialog", { name: "Emoji" });
+  await picker.getByPlaceholder("Search emoji").fill("party popper");
+  await picker.getByRole("gridcell", { name: "party popper" }).click();
+  await expect(picker).toHaveCount(0);
+  await expect(body(page)).toHaveValue("🎉Big news *today*.");
+  await expect(body(page)).toBeFocused();
 });
 
-test("an input method can compose words next to a changing part", async ({
+test("Submit shows every problem under its field, and nothing before", async ({
   page,
 }) => {
   await blank(page);
-  await page.keyboard.type("Dear Mira");
-  await selectBack(page, 0, 4);
-  await change(page).click();
-  const blocked = editor(page).getByText(/start or end with a changing part/);
-  await editor(page).getByLabel("Template name").fill("नमस्ते");
+  await body(page).fill("{{1}} and {{name}} total {{2}}");
+  const wrong = editor(page).locator('[aria-invalid="true"]');
+  await expect(wrong).toHaveCount(0);
+  await submit(page).click();
+  const name = editor(page).getByRole("textbox", { name: "Template name" });
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleDescription("Enter a template name.");
+  await expect(sample(page, "2")).toHaveCSS(
+    "border-color",
+    await editor(page)
+      .getByText("Add a sample for {{2}}.")
+      .evaluate((el) => getComputedStyle(el).color),
+  );
+  await expect(body(page)).toHaveAccessibleDescription(
+    /not both\..*can’t start.*can’t end/,
+  );
+  await expect(sample(page, "2")).toHaveAccessibleDescription(
+    "Add a sample for {{2}}.",
+  );
   await expect(
-    editor(page).getByText(/short name in English letters/),
+    editor(page).getByRole("button", { name: "7 things to fix" }),
   ).toBeVisible();
-  await editor(page).getByLabel("Template name").fill("Namaste");
-  await expect(blocked).toBeVisible();
 
-  // The way Hindi keyboards send text: a word that changes while it is typed.
-  await message(page).press("ControlOrMeta+End");
-  const keyboard = await page.context().newCDPSession(page);
-  for (const text of ["न", "नम", "नमस्", "नमस्ते"])
-    await keyboard.send("Input.imeSetComposition", {
-      text,
-      selectionStart: text.length,
-      selectionEnd: text.length,
-    });
-  await keyboard.send("Input.insertText", { text: "नमस्ते" });
-  await expect(message(page)).toHaveText("Dear Miraनमस्ते");
-  await page.keyboard.type(" जी");
-  await expect(message(page)).toHaveText("Dear Miraनमस्ते जी");
-  await expect(message(page).locator("[data-field]")).toHaveText(["Mira"]);
-  await expect(blocked).toHaveCount(0);
-  await expect(editor(page).getByText("No problems found.")).toBeVisible();
+  // Each goes once it is right. A new one waits for the next Submit.
+  await name.fill("Order Total");
+  await expect(name).toHaveValue("order_total");
+  await expect(name).toHaveAttribute("aria-invalid", "false");
+  await body(page).fill("Hi {{1}}, thanks {{2");
+  await expect(wrong).toHaveCount(1);
+  await sample(page, "1").fill("Priya");
+  await expect(wrong).toHaveCount(0);
+  await submit(page).click();
+  await expect(body(page)).toBeFocused();
+  await expect(body(page)).toHaveAccessibleDescription(/not closed/);
+  await editor(page).getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Template draft saved.")).toBeVisible();
 });
 
-test("the questions and the editor fit every screen", async ({ page }) => {
+test("a keyboard that composes words can type the name and the body", async ({
+  page,
+}) => {
+  await blank(page);
+  const keyboard = await page.context().newCDPSession(page);
+  const compose = async (words: string[]) => {
+    for (const text of words)
+      await keyboard.send("Input.imeSetComposition", {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length,
+      });
+    await keyboard.send("Input.insertText", { text: words.at(-1)! });
+  };
+  const name = editor(page).getByRole("textbox", { name: "Template name" });
+  await name.click();
+  await compose(["O", "Or", "Order"]);
+  await expect(name).toHaveValue("order");
+  await body(page).click();
+  await compose(["न", "नम", "नमस्", "नमस्ते"]);
+  await page.keyboard.type(" जी");
+  await expect(body(page)).toHaveValue("नमस्ते जी");
+  await expect(preview(page)).toContainText("नमस्ते जी");
+});
+
+test("the list and the editor fit every screen", async ({ page }) => {
   const fits = () =>
     page.evaluate(
       () =>
@@ -196,28 +223,26 @@ test("the questions and the editor fit every screen", async ({ page }) => {
     );
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 760 });
-    await page.getByRole("button", { name: "New template" }).click();
-    expect(await fits(), `moments at ${width}`).toBeTruthy();
+    await page.getByRole("button", { name: "Create template" }).click();
+    expect(await fits(), `list at ${width}`).toBeTruthy();
     await page.screenshot({ path: `test-results/new-template-1-${width}.png` });
-    await start(page).getByRole("button", { name: "Order shipped" }).click();
-    await expect(
-      start(page).getByRole("heading", { name: "What should it include?" }),
-    ).toBeFocused();
-    expect(await fits(), `ticks at ${width}`).toBeTruthy();
+    await start(page).getByRole("button", { name: "Special offer" }).click();
+    const use = start(page).getByRole("button", { name: "Use this template" });
+    await expect(use.or(submit(page))).toBeInViewport({ ratio: 1 });
+    if (await use.isVisible()) await use.click();
+    await expect(submit(page)).toBeInViewport({ ratio: 1 });
+    await expect(preview(page)).toBeInViewport();
     await page.screenshot({ path: `test-results/new-template-2-${width}.png` });
-    await start(page)
-      .getByRole("button", { name: "Next: check the wording" })
-      .click();
-    await expect(message(page)).toBeInViewport();
-    await expect(
-      editor(page).getByRole("button", { name: "Send for simulated review" }),
-    ).toBeInViewport({ ratio: 1 });
+    await editor(page).getByLabel("Media sample").click();
+    await page.getByRole("option", { name: "Location" }).click();
+    await editor(page).getByRole("button", { name: "Add button" }).click();
+    await submit(page).click();
     expect(await fits(), `editor at ${width}`).toBeTruthy();
     await page.screenshot({ path: `test-results/new-template-3-${width}.png` });
-    // Escape steps back like the Back button.
+    // Escape leaves like the Back button.
     await page.keyboard.press("Escape");
-    await expect(start(page).getByLabel("Order number")).toBeVisible();
-    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Discard" }).click();
+    await expect(start(page)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(start(page)).toHaveCount(0);
   }

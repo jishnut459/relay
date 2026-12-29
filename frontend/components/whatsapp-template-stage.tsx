@@ -43,6 +43,7 @@ function preview(base: string, entry: LibraryEntry, customer: string) {
     mediaUrl: entry.sample_media_id
       ? `/api/v1${base}/media/${entry.sample_media_id}`
       : undefined,
+    place: entry.usual_place,
     header: entry.header,
     body: entry.body,
     footer: entry.footer,
