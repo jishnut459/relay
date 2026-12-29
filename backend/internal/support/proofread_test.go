@@ -109,7 +109,9 @@ func TestProofreadPermissionsLimitsAndFailures(t *testing.T) {
 	owner := &testClient{t: t, url: server.URL}
 	owner.request("POST", "/api/v1/workspaces/00000000-0000-0000-0000-000000000001/proofread", map[string]string{"text": "hi"}, 401)
 	owner.login("proofread-owner@example.test")
-	path := "/api/v1/workspaces/" + owner.workspace("Proofread") + "/proofread"
+	wid, unpaid := owner.workspace("Proofread"), owner.workspace("Without Proofread")
+	path := "/api/v1/workspaces/" + wid + "/proofread"
+	other := "/api/v1/workspaces/" + unpaid + "/proofread"
 	input := map[string]string{"text": "Your package are ready."}
 
 	// Off until a model address is set.
@@ -119,6 +121,18 @@ func TestProofreadPermissionsLimitsAndFailures(t *testing.T) {
 	owner.request("POST", path, input, 404)
 
 	s.Proofreader = NewProofreader(model(t, map[string]string{"Your package are ready.": "Your package is ready."}).URL)
+	// Off for every workspace until an operator turns it on, also for owners.
+	if got := string(owner.request("GET", path, nil, 200)); !strings.Contains(got, `"enabled":false`) {
+		t.Fatal(got)
+	}
+	owner.request("POST", path, input, 403)
+	if _, e := pool.Exec(context.Background(), `UPDATE workspaces SET proofread=true WHERE id=$1`, wid); e != nil {
+		t.Fatal(e)
+	}
+	if got := string(owner.request("GET", other, nil, 200)); !strings.Contains(got, `"enabled":false`) {
+		t.Fatal(got)
+	}
+	owner.request("POST", other, input, 403)
 	if got := string(owner.request("GET", path, nil, 200)); !strings.Contains(got, `"enabled":true`) {
 		t.Fatal(got)
 	}

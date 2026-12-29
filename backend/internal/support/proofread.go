@@ -36,14 +36,32 @@ func NewProofreader(url string) *Proofreader {
 	return &Proofreader{URL: strings.TrimRight(url, "/"), slots: make(chan struct{}, proofreadWaiting), limit: identity.NewRateLimiter(20, time.Minute)}
 }
 
-func (s *Server) proofreadStatus(w http.ResponseWriter, _ *http.Request, _ actor) {
-	respond(w, 200, map[string]bool{"enabled": s.Proofreader != nil && s.Proofreader.URL != ""})
+// proofreadAllowed reports whether an operator turned Proofread on for the
+// workspace. It is a paid extra, so nobody in the workspace can do so.
+func (s *Server) proofreadAllowed(ctx context.Context, workspace string) (allowed bool, e error) {
+	e = s.Pool.QueryRow(ctx, `SELECT proofread FROM workspaces WHERE id=$1`, workspace).Scan(&allowed)
+	return
+}
+
+func (s *Server) proofreadStatus(w http.ResponseWriter, r *http.Request, a actor) {
+	allowed, e := s.proofreadAllowed(r.Context(), a.Workspace)
+	if !fail(w, e) {
+		respond(w, 200, map[string]bool{"enabled": allowed && s.Proofreader != nil && s.Proofreader.URL != ""})
+	}
 }
 
 func (s *Server) proofread(w http.ResponseWriter, r *http.Request, a actor) {
 	p := s.Proofreader
 	if p == nil || p.URL == "" {
 		problem(w, 404, "Proofread is not set up")
+		return
+	}
+	allowed, e := s.proofreadAllowed(r.Context(), a.Workspace)
+	if fail(w, e) {
+		return
+	}
+	if !allowed {
+		problem(w, 403, "Proofread is not turned on for this workspace")
 		return
 	}
 	var in struct {

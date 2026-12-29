@@ -16,7 +16,11 @@ The API rejects a correction that changes a number, link, email address, emoji o
 line stays as it was, and the agent is told. These checks cannot catch every
 change in meaning. English is the only language it corrects.
 
-Proofread is off, and the icon hidden, while `PROOFREAD_URL` is empty.
+Proofread is a paid extra. The icon appears only when both are true:
+
+- The server has a model, set with `PROOFREAD_URL`.
+- An operator turned it on for the workspace. It is off for every workspace at first,
+  and owners cannot turn it on themselves.
 
 ## Turn it on for staging
 
@@ -50,12 +54,33 @@ From the repository root on the host:
 3. Set `PROOFREAD_URL=http://proofread:8080` in `deploy/.env.live`, then run
    **Deploy staging** again so the API reads it.
 
-To turn it off, empty `PROOFREAD_URL` and deploy again. Then stop the model with
-the command in step 2, using `down` in place of `up -d --wait`.
-
 With two processors on a laptop, one short correction took about 1.3 seconds and the
 last of four at once about 4.8 seconds. A fifth person at the same moment is asked
 to try again. Measure this on the host before relying on it.
+
+## Choose who has it
+
+Billing is not built yet, so an operator does this by hand. The workspace number is
+in its address: `/w/123456/inbox` is workspace 123456. On the host:
+
+```sh
+docker compose --env-file deploy/.env.live -f deploy/compose.live.yaml exec -T postgres \
+  psql -U whatsapp -d whatsapp -c \
+  "UPDATE workspaces SET proofread=true WHERE number=123456 RETURNING number, name"
+```
+
+It should print one workspace. The icon appears when its people reload the page. Use
+`false` to turn it off. To list who has it:
+
+```sh
+docker compose --env-file deploy/.env.live -f deploy/compose.live.yaml exec -T postgres \
+  psql -U whatsapp -d whatsapp -c "SELECT number, name FROM workspaces WHERE proofread"
+```
+
+## Turn it off for everyone
+
+Empty `PROOFREAD_URL` and deploy again. Then stop the model with
+the command in step 2, using `down` in place of `up -d --wait`.
 
 ## Try it locally
 
@@ -68,5 +93,6 @@ docker run --rm -p 127.0.0.1:8181:8080 -v "$PWD/deploy/state/models:/models:ro" 
 PROOFREAD_URL=http://host.docker.internal:8181 docker compose up --build -d
 ```
 
-`host.docker.internal` works in Docker Desktop. The browser tests use fixed answers
+`host.docker.internal` works in Docker Desktop. Turn Proofread on for your workspace
+with the same SQL, through `docker compose exec postgres psql -U whatsapp -d whatsapp`. The browser tests use fixed answers
 and need no model.

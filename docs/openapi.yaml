@@ -2887,7 +2887,7 @@
     "/api/v1/workspaces/{workspace}/proofread": {
       "get": {
         "operationId": "proofreadStatus",
-        "summary": "Whether Proofread is set up",
+        "summary": "Whether this workspace has Proofread",
         "description": "All workspace members may read.",
         "security": [
           {
@@ -2938,7 +2938,7 @@
       "post": {
         "operationId": "proofread",
         "summary": "Correct the spelling and grammar of a message",
-        "description": "All workspace members may use it, up to 20 times a minute each. Nothing is saved, sent or logged. A line whose correction could change its facts comes back as it was, and skipped is true. 404 while PROOFREAD_URL is empty. 503 when the model is busy or down.",
+        "description": "All workspace members may use it, up to 20 times a minute each. Nothing is saved, sent or logged. 403 unless an operator turned it on for the workspace. A line whose correction could change its facts comes back as it was, and skipped is true. 404 while PROOFREAD_URL is empty. 503 when the model is busy or down.",
         "security": [
           {
             "session": []
