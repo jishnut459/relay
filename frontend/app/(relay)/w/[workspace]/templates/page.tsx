@@ -1,5 +1,4 @@
-import { AutomationsScreen } from "@/components/screens";
-
+/** The layout shows the screen. */
 export default function TemplatesPage() {
-  return <AutomationsScreen view="templates" />;
+  return null;
 }

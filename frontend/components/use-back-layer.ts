@@ -24,6 +24,12 @@ export const stopBackLayers = () => backStack().stop();
 /** Runs a move to another page without our own history steps cancelling it. */
 export const leavePage = (run: () => void) => backStack().leave(run);
 
+/** Returns to the page this one was opened from, or puts one in its place. */
+export const closePage = (replace: () => void) => backStack().close(replace);
+
+/** For a move that turned out to lead nowhere. */
+export const stayOnPage = () => backStack().landed();
+
 /** Tells the stack that the page at `pathname` now shows. */
 export function useLanding(pathname: string) {
   useLayoutEffect(() => {

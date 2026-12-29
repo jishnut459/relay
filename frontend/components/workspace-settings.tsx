@@ -44,7 +44,7 @@ export function WorkspaceSettings() {
     pathTo,
     open,
   } = useRelay();
-  const section = readPath(usePathname()).section || "business";
+  const section = readPath(usePathname()).item || "business";
   const [notice, setNotice] = useState("");
   const admin = workspace.role !== "agent";
   const sectionDone: Record<SettingsSection, boolean> = {

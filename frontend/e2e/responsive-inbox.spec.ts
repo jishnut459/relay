@@ -725,7 +725,7 @@ test("a tablet shows list and chat together", async ({ page }) => {
       await expect(replyBox(page)).toBeVisible();
       await expect(row(page, name)).toBeVisible();
     }
-    expect(await depth(page)).toBe(0);
+    expect(await layers(page)).toBe(0);
   }
 
   // The rail shows icons alone, still named and with a tooltip.
@@ -859,7 +859,7 @@ test("resizing with contact details open leaves one copy", async ({ page }) => {
   await row(page, "Another Customer").click();
   await page.setViewportSize({ width: 820, height: 1180 });
   await expect(dialog).toHaveCount(0);
-  expect(await depth(page)).toBe(0);
+  expect(await layers(page)).toBe(0);
 
   // With the desktop column hidden, nothing takes over, so the dialog stays.
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -941,8 +941,16 @@ test("no sideways scrolling", async ({ page }) => {
   }
 });
 
-const depth = (page: Page) =>
+/** The history entries that open sheets and dialogs have. */
+const layers = (page: Page) =>
   page.evaluate(() => history.state?.relayDepth ?? 0);
+/** How often Back closes something: an open chat or template, and any layers. */
+const depth = (page: Page) =>
+  page.evaluate(
+    () =>
+      (history.state?.relayDepth ?? 0) +
+      (/^\/w\/[^/]+\/(inbox|templates)\/./.test(location.pathname) ? 1 : 0),
+  );
 
 async function openHistory(page: Page) {
   await chooseMore(page, "Conversation history");
@@ -967,7 +975,7 @@ test.describe("device Back", () => {
       await page.evaluate(() =>
         Object.keys(history.state).filter((key) => !key.startsWith("__")),
       ),
-    ).toEqual(["relayDepth"]);
+    ).toEqual(["relayParent", "relayDepth"]);
     const pageLoads: string[] = [];
     page.on("request", (request) => {
       if (request.isNavigationRequest() || request.headers()["rsc"])
@@ -990,16 +998,15 @@ test.describe("device Back", () => {
     await expect(page).toHaveURL("about:blank");
   });
 
-  test("Forward does not reopen a chat", async ({ page }) => {
+  test("Forward reopens a chat", async ({ page }) => {
     await setup(page);
     await openChat(page);
     await expect.poll(() => depth(page)).toBe(1);
     await page.goBack();
     await expect(row(page)).toBeVisible();
     await page.goForward();
-    await expect.poll(() => depth(page)).toBe(0);
-    await expect(row(page)).toBeVisible();
-    await expect(replyBox(page)).toHaveCount(0);
+    await expect(replyBox(page)).toBeVisible();
+    await expect.poll(() => depth(page)).toBe(1);
   });
 
   test("the on-screen arrow leaves no extra Back step", async ({ page }) => {
@@ -1014,14 +1021,34 @@ test.describe("device Back", () => {
     await expect(page).toHaveURL("about:blank");
   });
 
-  test("a reload with a chat open leaves no extra Back step", async ({
-    page,
-  }) => {
+  test("a reload keeps the chat and one Back step", async ({ page }) => {
     await setup(page);
     await page.goto("about:blank");
     await openChat(page);
-    await expect.poll(() => depth(page)).toBe(1);
+    await openHistory(page);
+    await expect.poll(() => depth(page)).toBe(2);
     await page.reload();
+    await expect(replyBox(page)).toBeVisible();
+    // The sheet is gone, and its entry with it.
+    await expect.poll(() => depth(page)).toBe(1);
+    await page.goBack();
+    await expect(row(page)).toBeVisible();
+    await expect.poll(() => depth(page)).toBe(0);
+    await page.goBack();
+    await expect(page).toHaveURL("about:blank");
+  });
+
+  test("the arrow of a chat opened by its address leads to the list", async ({
+    page,
+  }) => {
+    await setup(page);
+    await openChat(page);
+    await expect.poll(() => depth(page)).toBe(1);
+    const address = page.url();
+    await page.goto("about:blank");
+    await page.goto(address);
+    await expect(replyBox(page)).toBeVisible();
+    await page.getByRole("button", { name: "Back to conversations" }).click();
     await expect(row(page)).toBeVisible();
     await expect.poll(() => depth(page)).toBe(0);
     await page.goBack();
@@ -1052,7 +1079,10 @@ test.describe("device Back", () => {
     await expect(replyBox(page)).toHaveCount(0);
     await expect.poll(() => depth(page)).toBe(0);
     await expect(page).toHaveURL(`${origin}/w/${joined.id}/inbox`);
-    // Back leads to the inbox from before, now without the used link.
+    // Back leads through the inbox from before, now without the used link.
+    await page.goBack();
+    await expect(replyBox(page)).toBeVisible();
+    expect(page.url()).not.toContain("invite");
     await page.goBack();
     await expect(page).toHaveURL(
       `${origin}${base.replace("/workspaces", "/w")}/inbox`,
@@ -1074,8 +1104,7 @@ test.describe("device Back", () => {
     const release = await hold(page, "**/quick-replies");
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(dialog.getByRole("button", { name: "Saving…" })).toBeVisible();
-    // The last one jumps past the chat too, as holding the Back button can.
-    for (const steps of [-1, -1, -2]) {
+    for (const steps of [-1, -1]) {
       await expect.poll(() => depth(page)).toBe(2);
       await page.evaluate((delta) => {
         const landed = new Promise((resolve) =>
@@ -1218,7 +1247,7 @@ test.describe("device Back", () => {
     await setup(page);
     await openChat(page);
     const reloads = await changeSession(page, 1);
-    await expect(row(page)).toBeVisible();
+    await expect(replyBox(page)).toBeVisible();
     expect(reloads()).toBe(2);
   });
 
@@ -1258,7 +1287,7 @@ test.describe("device Back", () => {
     await page.waitForTimeout(500);
     expect(reloads()).toBe(2);
     await show(true);
-    await expect(row(page)).toBeVisible();
+    await expect(replyBox(page)).toBeVisible();
     expect(reloads()).toBe(3);
   });
 
@@ -1297,18 +1326,18 @@ test.describe("device Back", () => {
     await page.getByRole("menuitem", { name: "Go offline" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    expect(await depth(page)).toBe(0);
+    expect(await layers(page)).toBe(0);
     const entries = await page.evaluate(() => history.length);
 
     await page.setViewportSize({ width: 720, height: 800 });
     await expect.poll(() => depth(page)).toBe(2);
     await page.setViewportSize({ width: 721, height: 800 });
-    await expect.poll(() => depth(page)).toBe(0);
+    await expect.poll(() => layers(page)).toBe(0);
     await expect(dialog).toBeVisible();
 
     await page.setViewportSize({ width: 720, height: 800 });
     await expect.poll(() => depth(page)).toBe(2);
-    expect(await page.evaluate(() => history.length)).toBe(entries + 2);
+    expect(await page.evaluate(() => history.length)).toBe(entries + 1);
     // The dialog is on top, although it comes before the chat in the page.
     await page.goBack();
     await expect(dialog).toHaveCount(0);
@@ -2809,7 +2838,7 @@ test.describe("phone navigation", () => {
     const editor = page.getByRole("dialog", { name: "Your template" });
     const message = editor.getByRole("textbox", { name: "Message" });
     await expect(message).toBeInViewport({ ratio: 1 });
-    await expect.poll(() => depth(page)).toBe(1);
+    await expect.poll(() => depth(page)).toBe(2);
 
     // Changes are not lost without asking.
     await message.press("ControlOrMeta+End");
@@ -2817,16 +2846,16 @@ test.describe("phone navigation", () => {
     await page.goBack();
     const discard = page.getByRole("dialog", { name: "Discard your changes?" });
     await expect(discard).toBeVisible();
-    await expect.poll(() => depth(page)).toBe(2);
+    await expect.poll(() => depth(page)).toBe(3);
     await page.goBack();
     await expect(discard).toHaveCount(0);
     await expect(message).toContainText("Thanks.");
-    await expect.poll(() => depth(page)).toBe(1);
+    await expect.poll(() => depth(page)).toBe(2);
     await page.goBack();
     await discard.getByRole("button", { name: "Discard" }).click();
 
     await expect(start.getByLabel("Order number")).toBeChecked();
-    await expect.poll(() => depth(page)).toBe(1);
+    await expect.poll(() => depth(page)).toBe(2);
     await page.goBack();
     await expect(
       start.getByRole("heading", { name: "When will you send this?" }),

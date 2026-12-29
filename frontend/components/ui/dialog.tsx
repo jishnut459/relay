@@ -14,15 +14,19 @@ function Dialog({
   defaultOpen = false,
   onOpenChange,
   actionsRef,
+  ownAddress = false,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Root>) {
+}: React.ComponentProps<typeof DialogPrimitive.Root> & {
+  /** The dialog has its own address, so Back leaves it without a layer. */
+  ownAddress?: boolean;
+}) {
   const [ownOpen, setOwnOpen] = React.useState(defaultOpen);
   const open = controlledOpen ?? ownOpen;
   const ownActions = React.useRef<DialogPrimitive.Root.Actions | null>(null);
   const actions = actionsRef ?? ownActions;
   const screen = useScreen();
   useBackLayer(
-    open && screen === "phone",
+    open && !ownAddress && screen === "phone",
     () => actions.current?.close(),
     open,
   );

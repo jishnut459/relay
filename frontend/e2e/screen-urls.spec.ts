@@ -102,6 +102,18 @@ test("Back and Forward move between screens", async () => {
   await expect(page).toHaveURL("about:blank");
 });
 
+test("a menu choice right after a reload is kept", async () => {
+  await page.route("**/api/v1/workspaces", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue();
+  });
+  await page.goto(at("contacts"));
+  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await expect(title(page, "Team performance")).toBeVisible();
+  await expect(page).toHaveURL(at("reports"));
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("a screen opens in a new tab", async () => {
   await page.goto(at("inbox"));
   const opened = page.context().waitForEvent("page");
@@ -125,6 +137,136 @@ test("unsaved settings survive a change of section", async () => {
   await page.goBack();
   await expect(page).toHaveURL(at("settings/business"));
   await expect(name).toHaveValue("Not saved yet");
+});
+
+/** A chat from this customer, returning its id. */
+async function newChat(name: string, phone: string): Promise<string> {
+  const base = `/workspaces/${first}`;
+  await post(page, `${base}/fake/inbound`, {
+    id: crypto.randomUUID(),
+    name,
+    phone,
+    body: `Hello from ${name}`,
+  });
+  let id: string | undefined;
+  await expect
+    .poll(async () => {
+      const chats: { id: string; name: string }[] = await (
+        await page.request.get(`/api/v1${base}/conversations`)
+      ).json();
+      return (id = chats.find((chat) => chat.name === name)?.id);
+    })
+    .toBeTruthy();
+  return id!;
+}
+const messages = (name: string) =>
+  page.locator(".bubble", { hasText: `Hello from ${name}` });
+
+test("each chat has an address", async () => {
+  const asha = await newChat("Asha", "919800000001");
+  const ravi = await newChat("Ravi", "919800000002");
+  await page.goto(at("inbox"));
+  const requests: string[] = [];
+  const listen = (request: { url(): string }) => requests.push(request.url());
+  await page.getByRole("button", { name: /Asha/ }).click();
+  await expect(page).toHaveURL(at(`inbox/${asha}`));
+  await expect(messages("Asha")).toBeVisible();
+  page.on("request", listen);
+  await page.getByRole("button", { name: /Ravi/ }).click();
+  await expect(messages("Ravi")).toBeVisible();
+  page.off("request", listen);
+  // Opening a chat asks the API alone, not the server for a page.
+  expect(requests.filter((url) => url.includes(`/inbox/${ravi}`))).toEqual([]);
+  await page.goBack();
+  await expect(messages("Asha")).toBeVisible();
+  await page.goForward();
+  await expect(messages("Ravi")).toBeVisible();
+  await page.reload();
+  await expect(messages("Ravi")).toBeVisible();
+  await expect(page).toHaveURL(at(`inbox/${ravi}`));
+  // The chat returns after a visit to another screen.
+  await openPage(page, "Contacts");
+  await expect(title(page, "Contacts")).toBeVisible();
+  await page.goBack();
+  await expect(messages("Ravi")).toBeVisible();
+});
+
+test("a chat that cannot be opened leads to the list", async () => {
+  for (const id of [crypto.randomUUID(), "nothing"]) {
+    await page.goto(at(`inbox/${id}`));
+    await expect(page.getByText("no longer available")).toBeVisible();
+    await expect(page).toHaveURL(at("inbox"));
+  }
+  // A chat of one workspace does not open in another.
+  const id = await newChat("Meera", "919800000003");
+  await page.goto(at(`inbox/${id}`, second));
+  await expect(page.getByText("no longer available")).toBeVisible();
+  await expect(messages("Meera")).toHaveCount(0);
+});
+
+test("templates, their editor and a new one have addresses", async () => {
+  const draft = async (name: string): Promise<string> =>
+    (
+      await post(page, `/workspaces/${first}/template-drafts`, {
+        name,
+        language: "en_US",
+        category: "UTILITY",
+        body: `The ${name} message.`,
+        footer: "",
+        header: "",
+        buttons: [],
+        parameter_format: "named",
+        examples: {},
+      })
+    ).id;
+  const one = await draft("first_draft");
+  const two = await draft("second_draft");
+  const shown = page.getByLabel("Message preview");
+  await page.goto(at(`templates/${one}`));
+  await expect(shown).toContainText("first_draft");
+  await page.goto(at(`templates/${two}`));
+  await expect(shown).toContainText("second_draft");
+
+  const editor = page.getByRole("dialog", { name: "Your template" });
+  const message = editor.getByRole("textbox", { name: "Message" });
+  await page.goto("about:blank");
+  await page.goto(at(`templates/${one}/edit`));
+  await expect(message).toContainText("first_draft");
+
+  // On a computer, too, Back asks before changes are lost.
+  await message.press("ControlOrMeta+End");
+  await page.keyboard.type(" Thanks.");
+  await expect
+    .poll(() => page.evaluate(() => history.state?.relayDepth))
+    .toBe(1);
+  await page.goBack();
+  const discard = page.getByRole("dialog", { name: "Discard your changes?" });
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(message).toContainText("Thanks.");
+  await page.goBack();
+  await discard.getByRole("button", { name: "Discard" }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(page).toHaveURL(at("templates"));
+  await page.goBack();
+  await expect(page).toHaveURL("about:blank");
+
+  await page.goto(at("templates"));
+  await page.getByRole("button", { name: "New template" }).click();
+  await expect(page).toHaveURL(at("templates/new"));
+  const start = page.getByRole("dialog", { name: "New template" });
+  await expect(start).toBeVisible();
+  await page.reload();
+  await expect(start).toBeVisible();
+  await page.goBack();
+  await expect(start).toHaveCount(0);
+  await expect(page).toHaveURL(at("templates"));
+
+  for (const path of ["templates/nothing", "templates/nothing/edit"]) {
+    await page.goto(at(path));
+    await expect(page.getByText("no longer available")).toBeVisible();
+    await expect(page).toHaveURL(at("templates"));
+  }
 });
 
 test("switching workspaces keeps the screen", async () => {

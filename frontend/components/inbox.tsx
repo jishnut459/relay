@@ -124,7 +124,9 @@ export function Inbox({
   run,
   busy,
   toolbarAction,
-  initialConversation = "",
+  selected,
+  onSelect,
+  onClose,
   firstConversation,
   firstConversationBanner,
   draftStore,
@@ -141,7 +143,11 @@ export function Inbox({
   run: Run;
   busy: boolean;
   toolbarAction?: ReactNode;
-  initialConversation?: string;
+  /** The open chat, or empty for the list alone. */
+  selected: string;
+  onSelect: (id: string) => void;
+  /** Closes the open chat. */
+  onClose: () => void;
   /** The chat that shows `firstConversationBanner`. */
   firstConversation?: string;
   firstConversationBanner?: ReactNode;
@@ -151,7 +157,6 @@ export function Inbox({
   onChatOpenChange?: (open: boolean) => void;
 }) {
   const [conversations, setConversations] = useState<Conversation[]>([]),
-    [selected, setSelected] = useState(initialConversation),
     [messages, setMessages] = useState<Message[]>([]),
     [filter, setFilter] = useState("open"),
     [assigned, setAssigned] = useState("me"),
@@ -205,8 +210,6 @@ export function Inbox({
   const touch = useTouchSizes();
   useVisualViewport(!!selected && touch);
   const { list: chatList, heading } = useInboxFocus(busy, selected, phone);
-  // Only a phone shows one pane, so only there does Back close the chat.
-  useBackLayer(!!selected && phone, () => setSelected(""), !!selected);
   useLayoutEffect(() => {
     onChatOpenChange?.(!!selected);
     return () => onChatOpenChange?.(false);
@@ -401,6 +404,10 @@ export function Inbox({
         setLoading(false);
     }
   }, [base, filter, assigned, agent, listQuery, currentList, inboxRequest]);
+  const closeChat = useRef(onClose);
+  useLayoutEffect(() => {
+    closeChat.current = onClose;
+  });
   const loadSelected = useCallback(async () => {
     if (!selected || !currentSelection(base, selected)) return;
     const request = ++detailRequest.current;
@@ -418,7 +425,7 @@ export function Inbox({
         if (
           [403, 404].includes((e as Error & { status?: number }).status || 0)
         ) {
-          setSelected("");
+          closeChat.current();
           setActiveSnapshot(null);
           setMessages([]);
           setUnavailable(true);
@@ -708,7 +715,7 @@ export function Inbox({
     setAddOpen(false);
     setQuickRepliesOpen(true);
   }
-  // Listed after the chat's own layer, so Back closes the template first.
+  // Back closes the template first, then the chat.
   useBackLayer(!!filling && phone, leaveTemplate, !!filling);
   const wasFilling = useRef<{ chat: string; open: boolean }>(null);
   useEffect(() => {
@@ -834,7 +841,7 @@ export function Inbox({
                   value={assigned}
                   onValueChange={(value) => {
                     setAssigned(value);
-                    setSelected("");
+                    if (selected) onClose();
                   }}
                 >
                   <SelectItem value="me">Mine</SelectItem>
@@ -883,7 +890,7 @@ export function Inbox({
             value={filter}
             onValueChange={(v) => {
               setFilter(v);
-              setSelected("");
+              if (selected) onClose();
             }}
           >
             <TabsList className="w-full">
@@ -914,7 +921,7 @@ export function Inbox({
             onClick={() => {
               setAssigned("unassigned");
               setFilter("open");
-              setSelected("");
+              if (selected) onClose();
             }}
           >
             {unassigned} unassigned {unassigned === 1 ? "chat" : "chats"}
@@ -942,7 +949,7 @@ export function Inbox({
                   data-chat={c.id}
                   onClick={() => {
                     setActiveSnapshot(c);
-                    setSelected(c.id);
+                    if (selected !== c.id) onSelect(c.id);
                   }}
                   className={`conversation-row ${selected === c.id ? "active" : ""} ${c.unread > 0 ? "unread" : ""}`}
                   aria-pressed={selected === c.id}
@@ -1099,7 +1106,7 @@ export function Inbox({
               members={members}
               busy={busy}
               onUpdate={update}
-              onBack={() => setSelected("")}
+              onBack={onClose}
               detailsVisible={detailsVisible}
               onToggleDetails={() => setDetailsVisible((visible) => !visible)}
               onLoadHistory={() =>

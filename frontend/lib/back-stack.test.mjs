@@ -397,6 +397,41 @@ test("Back during a move closes layers again", () => {
   assert.equal(page.depth(), 0);
 });
 
+/** A tab whose current page was opened from the one before it. */
+const opened = () => tab([null, { relayParent: true }]);
+
+test("closing a page returns to the one it was opened from", () => {
+  const page = opened();
+  page.open("sheet");
+  page.settle();
+  assert.equal(page.depth(), 1);
+  page.stack.close(() => assert.fail("replaced"));
+  page.settle();
+  page.stack.landed();
+  assert.equal(page.position(), 0);
+  // The sheet leaves with its page, so nothing asks it to close.
+  assert.deepEqual(page.closed, []);
+});
+
+test("a page opened by its address is replaced, below its layers", () => {
+  const page = tab();
+  page.open("sheet");
+  page.settle();
+  let replacedAt;
+  page.stack.close(() => (replacedAt = page.position()));
+  page.settle();
+  assert.equal(replacedAt, 0);
+});
+
+test("closing twice steps back once", () => {
+  const page = tab([null, null, { relayParent: true }]);
+  page.settle();
+  page.stack.close(() => {});
+  page.stack.close(() => {});
+  page.settle();
+  assert.equal(page.position(), 1);
+});
+
 test("a stopped stack starts no move", () => {
   const page = tab();
   page.settle();

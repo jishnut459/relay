@@ -1,6 +1,7 @@
 "use client";
 
 import { TriangleAlert } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { AgentPerformance } from "@/components/agent-performance";
 import {
   AutomationsPage,
@@ -10,9 +11,11 @@ import { FakeMessage } from "@/components/fake-message";
 import { Inbox } from "@/components/inbox";
 import { Onboarding, OnboardingThread } from "@/components/onboarding";
 import { useRelay } from "@/components/relay-context";
+import { closeItem, openItem } from "@/components/screen-link";
 import { Button } from "@/components/ui/button";
 import { UpcomingSection } from "@/components/upcoming-section";
 import { UserManagement } from "@/components/user-management";
+import { readPath } from "@/lib/screens";
 
 export function InboxScreen() {
   const {
@@ -27,9 +30,10 @@ export function InboxScreen() {
     open,
     draftStore,
     onboardingConversation,
-    openingConversation,
+    pathTo,
     setChatOpen,
   } = useRelay();
+  const selected = readPath(usePathname()).item;
   if (connection && connection.status !== "connected")
     return (
       <section
@@ -60,7 +64,13 @@ export function InboxScreen() {
   return (
     <Inbox
       key={`${workspace.id}:${onboardingConversation}`}
-      initialConversation={openingConversation}
+      selected={selected}
+      onSelect={(id) =>
+        openItem(pathTo(`inbox/${encodeURIComponent(id)}`), {
+          parent: !selected,
+        })
+      }
+      onClose={() => closeItem(pathTo("inbox"))}
       firstConversation={onboardingConversation}
       firstConversationBanner={
         onboardingConversation && workspace.role !== "agent" ? (
@@ -104,7 +114,7 @@ export function SetupScreen() {
     run,
     refresh,
     open,
-    startConversation,
+    setOnboardingConversation,
   } = useRelay();
   return (
     <Onboarding
@@ -115,13 +125,13 @@ export function SetupScreen() {
       onSettings={() => open("settings/business")}
       onTeam={() => open("users")}
       onInbox={() => {
-        startConversation("");
+        setOnboardingConversation("");
         open("inbox");
       }}
       simulator={<FakeMessage base={base} run={run} busy={busy} guided />}
       onConversation={(id) => {
-        startConversation(id);
-        open("inbox");
+        setOnboardingConversation(id);
+        open(`inbox/${encodeURIComponent(id)}`);
       }}
     />
   );

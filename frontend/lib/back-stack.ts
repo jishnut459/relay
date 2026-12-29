@@ -26,6 +26,8 @@ export function createBackStack(
   let waiting: (() => void) | undefined;
   /** A move to another page is under way. A `go` of ours would cancel it. */
   let leaving = false;
+  /** Our own step out of a page, until it lands, and what follows it. */
+  let exit: { after?: () => void } | undefined;
   let scheduled = false;
   let stopped = false;
 
@@ -36,6 +38,18 @@ export function createBackStack(
     leaving = true;
     run();
     return true;
+  }
+
+  function step(delta: number, after?: () => void) {
+    const started = { after };
+    exit = started;
+    history.go(delta);
+    schedule(() => {
+      if (exit !== started) return;
+      exit = undefined;
+      leaving = false;
+      reconcileSoon();
+    }, patience);
   }
 
   /** Closes one layer at a time, and stops at one that stays open. */
@@ -58,7 +72,13 @@ export function createBackStack(
     if (asked) return reconcileSoon();
     const current = depth();
     for (let next = current + 1; next <= layers.length; next++)
-      history.pushState({ relayDepth: next }, "");
+      history.pushState(
+        {
+          ...(history.state?.relayParent && { relayParent: true }),
+          relayDepth: next,
+        },
+        "",
+      );
     expected = Math.max(current, layers.length);
     // A late `go` may still land, and a second one would go too far.
     if (current > layers.length && !trip) {
@@ -105,9 +125,21 @@ export function createBackStack(
      * entry. Call `landed` when the new page shows.
      */
     leave(run: () => void) {
-      if (stopped) return;
+      if (stopped || exit) return;
       waiting = run;
       if (!trip || trip.late) startWaiting();
+    },
+    /**
+     * Leaves this page for the one it was opened from, together with any open
+     * layers. Without such a page, `replace` puts one in its place.
+     */
+    close(replace: () => void) {
+      this.leave(() => {
+        const current = depth();
+        if (history.state?.relayParent) step(-current - 1);
+        else if (current > 0) step(-current, replace);
+        else replace();
+      });
     },
     /** The new page shows. Its own entry starts without layers. */
     landed() {
@@ -123,6 +155,12 @@ export function createBackStack(
     /** Call on every `popstate`. */
     popped() {
       if (stopped) return;
+      if (exit) {
+        const { after } = exit;
+        exit = undefined;
+        after?.();
+        return;
+      }
       // The person's own Back or Forward cancels a move that has not landed.
       leaving = false;
       const current = depth();

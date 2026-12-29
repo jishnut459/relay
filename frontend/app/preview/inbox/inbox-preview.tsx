@@ -5,6 +5,7 @@ import { WorkspaceHeader } from "@/components/workspace-header";
 import { WorkspaceSidebar } from "@/components/workspace-sidebar";
 import { MobileNavigation } from "@/components/mobile-navigation";
 import { Inbox } from "@/components/inbox";
+import { useBackLayer } from "@/components/use-back-layer";
 import { useDrafts } from "@/components/use-drafts";
 import { useScreen, useTouchSizes } from "@/components/use-screen";
 import { createPreviewRequest, members, user } from "./fixtures";
@@ -21,6 +22,11 @@ export function InboxPreview() {
   const [chatOpen, setChatOpen] = useState(false);
   const screen = useScreen();
   const touch = useTouchSizes();
+  const phone = screen === "phone";
+  // Undefined until someone chooses. The preview has one address for all chats.
+  const [chosen, setSelected] = useState<string>();
+  const selected = chosen ?? (phone ? "" : "1");
+  useBackLayer(!!selected && phone, () => setSelected(""), !!selected);
   const [ready, setReady] = useState(false);
   const [request] = useState(createPreviewRequest);
   const [running, setRunning] = useState(0);
@@ -76,7 +82,9 @@ export function InboxPreview() {
             role="owner"
             run={run}
             busy={busy}
-            initialConversation={screen === "phone" ? "" : "1"}
+            selected={selected}
+            onSelect={setSelected}
+            onClose={() => setSelected("")}
             request={request}
             onChatOpenChange={setChatOpen}
           />
