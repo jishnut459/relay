@@ -8,4 +8,6 @@ The support runtime also requires `APP_ORIGIN` (HTTPS outside local/test mode),
 simulation-only Meta settings. See [Meta credential setup](meta-setup.md) for live
 app secrets, webhook verification and explicit Graph API version selection.
 
+`PROOFREAD_URL` is the address of the [Proofread](proofread.md) model. Proofread is off while it is empty.
+
 Logs are JSON structured logs. Request middleware assigns an `X-Request-ID` when the caller does not provide one and includes it in completion logs. Never log raw environment values, access tokens, or database URLs with passwords. Use the shared redaction helper when a connection target must be recorded.

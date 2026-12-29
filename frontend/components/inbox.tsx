@@ -19,6 +19,7 @@ import {
   ContactRound,
   Zap,
   Smile,
+  PencilSparkles,
   LayoutTemplate,
   ArrowDown,
   Check,
@@ -36,6 +37,11 @@ import { ActiveChatHeader } from "@/components/active-chat-header";
 import { useAgentChatActivity } from "@/components/use-agent-chat-activity";
 import { QuickReplyInput } from "@/components/quick-reply-input";
 import { InboxDialogContent } from "@/components/inbox-dialog";
+import {
+  ProofreadPanel,
+  proofreadLabel,
+  useProofread,
+} from "@/components/proofread";
 import { SuggestedTemplates, TemplateMenu } from "@/components/template-menu";
 import { TemplateReply } from "@/components/template-reply";
 import { useApprovedTemplates } from "@/components/use-approved-templates";
@@ -226,6 +232,13 @@ export function Inbox({
   // A draft write names its chat, so it stays valid after another one opens.
   const writeDraft = (change: Partial<Content>) =>
     draftStore.update((d) => edit(d, selected, chat.mode, change));
+  const proofread = useProofread({
+    request: inboxRequest,
+    base,
+    place: `${selected}:${chat.mode}`,
+    text: body,
+    onChange: (body) => writeDraft({ body }),
+  });
   const [teams, setTeams] = useState<Team[]>([]);
   useEffect(() => {
     let current = true;
@@ -335,6 +348,7 @@ export function Inbox({
   const windowOpen = replyWindow(active?.last_inbound, now).open;
   // Only a template can reach the customer now, so there is no reply box.
   const repliesClosed = !!active && !windowOpen;
+  const canProofread = proofread.enabled && (note || !repliesClosed);
   if (repliesClosed && quickRepliesOpen) setQuickRepliesOpen(false);
   const catalog = useApprovedTemplates(
     base,
@@ -1605,6 +1619,13 @@ export function Inbox({
                 {phone && !note && composerHint && (
                   <p className="composer-policy">{composerHint}</p>
                 )}
+                {canProofread && (
+                  <ProofreadPanel
+                    proofread={proofread}
+                    inputRef={replyInput}
+                    touch={touch}
+                  />
+                )}
                 <div className="composer-box">
                   <div
                     className="composer-mode"
@@ -1634,6 +1655,21 @@ export function Inbox({
                     </Button>
                     {phone && note && (
                       <p className="composer-team-only">{composerHint}</p>
+                    )}
+                    {phone && canProofread && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="proofread-button ml-auto"
+                        data-hint={proofread.hint || undefined}
+                        aria-label={proofreadLabel(proofread)}
+                        aria-expanded={!!proofread.shown}
+                        disabled={!body.trim()}
+                        onClick={proofread.start}
+                      >
+                        <PencilSparkles size={18} />
+                      </Button>
                     )}
                   </div>
                   {active && repliesClosed && !note ? (
@@ -1799,6 +1835,23 @@ export function Inbox({
                                   </Popover.Content>
                                 </Popover.Portal>
                               </Popover.Root>
+                              {canProofread && (
+                                <Tooltip content={proofreadLabel(proofread)}>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    className="proofread-button"
+                                    data-hint={proofread.hint || undefined}
+                                    aria-label={proofreadLabel(proofread)}
+                                    aria-expanded={!!proofread.shown}
+                                    disabled={!body.trim()}
+                                    onClick={proofread.start}
+                                  >
+                                    <PencilSparkles size={17} />
+                                  </Button>
+                                </Tooltip>
+                              )}
                             </>
                           )}
                         </div>
