@@ -18,6 +18,8 @@ import {
   type Workspace,
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { Loading, Spinner } from "@/components/ui/skeleton";
+import { TableBones } from "@/components/loading";
 import { Input } from "@/components/ui/input";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
@@ -45,6 +47,15 @@ type AccessDraft = {
   team_ids: string[];
   work_hours: Window[] | null;
 };
+
+const userColumns = [
+  "User",
+  "Role",
+  "Teams",
+  "Working hours",
+  "Status",
+  "Actions",
+];
 
 export function UserManagement({
   base,
@@ -227,7 +238,13 @@ export function UserManagement({
         </p>
       )}
       {loading ? (
-        <p>Loading your team…</p>
+        <Loading label="Loading your team…">
+          <TableBones
+            headings={tab === "users" ? userColumns : ["Team"]}
+            headingClass="p-4"
+            rowClass="h-[69px]"
+          />
+        </Loading>
       ) : tab === "users" ? (
         <>
           <div className="min-w-0 max-w-full rounded-xl border overflow-x-auto">
@@ -235,14 +252,7 @@ export function UserManagement({
               <caption className="sr-only">Workspace users</caption>
               <thead className="bg-muted/50">
                 <tr>
-                  {[
-                    "User",
-                    "Role",
-                    "Teams",
-                    "Working hours",
-                    "Status",
-                    "Actions",
-                  ].map((h) => (
+                  {userColumns.map((h) => (
                     <th className="p-4 font-medium" key={h}>
                       {h}
                     </th>
@@ -667,6 +677,7 @@ export function UserManagement({
                     !editor.draft.team_ids.length)
                 }
               >
+                {busy && <Spinner />}
                 {busy ? "Saving…" : "Save user"}
               </Button>
             </form>

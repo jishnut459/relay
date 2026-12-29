@@ -21,6 +21,8 @@ import { api, type Workspace } from "@/lib/api";
 import { BusinessProfile } from "@/components/business-profile";
 import { EmbeddedSignup } from "@/components/embedded-signup";
 import { Button } from "@/components/ui/button";
+import { Loading } from "@/components/ui/skeleton";
+import { SetupBones } from "@/components/loading";
 
 type Progress = {
   local: boolean;
@@ -354,7 +356,11 @@ export function Onboarding({
           </Button>
         </div>
       )}
-      {!progress && !error && <p role="status">Loading saved setup…</p>}
+      {!progress && !error && (
+        <Loading label="Loading saved setup…">
+          <SetupBones />
+        </Loading>
+      )}
       {progress && (
         <div className="min-w-0 space-y-6">
           <div className="space-y-3">

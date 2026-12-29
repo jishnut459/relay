@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { LogOut, MessageCircle } from "lucide-react";
+import { LogOut } from "lucide-react";
+import { Brand } from "@/components/brand";
 import { DropdownMenu } from "@/components/ui/overlays";
 import {
   AvailabilityItems,
@@ -34,14 +35,7 @@ export function WorkspaceHeader({
   const [offlineOpen, setOfflineOpen] = useState(false);
   return (
     <header className="app-topbar">
-      <div className="brand flex items-center gap-2.5">
-        <span className="brand-mark">
-          <MessageCircle size={21} strokeWidth={2.5} />
-        </span>
-        <span className="font-bold text-xl tracking-tight">
-          Relay<span className="text-primary">.</span>
-        </span>
-      </div>
+      <Brand />
       <div className="topbar-account">
         <DropdownMenu.Root onOpenChange={(open) => open && onAccountOpen()}>
           <DropdownMenu.Trigger

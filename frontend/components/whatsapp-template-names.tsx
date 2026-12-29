@@ -66,7 +66,8 @@ export function TemplateFilters({
 }: {
   /** One line has no room for Approved, which needs no attention. */
   phone: boolean;
-  counts: Record<StatusFilter, number>;
+  /** Unknown until the templates arrive. */
+  counts?: Record<StatusFilter, number>;
   filter: StatusFilter;
   onFilter: (filter: StatusFilter) => void;
 }) {
@@ -83,7 +84,7 @@ export function TemplateFilters({
             onClick={() => onFilter(value)}
           >
             {label}
-            <b>{counts[value]}</b>
+            {counts && <b>{counts[value]}</b>}
           </button>
         ))}
     </div>

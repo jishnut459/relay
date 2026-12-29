@@ -26,6 +26,7 @@ import {
 } from "@/components/whatsapp-template-maker-parts";
 import { useScreen } from "@/components/use-screen";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -884,6 +885,7 @@ export function TemplateBuilder({
             disabled={busy}
             onClick={() => void save(false)}
           >
+            {saving === "draft" && <Spinner />}
             {saving === "draft" ? "Saving…" : "Save draft"}
           </Button>
           <Button
@@ -891,6 +893,7 @@ export function TemplateBuilder({
             disabled={busy || !connected}
             onClick={submit}
           >
+            {saving === "review" && <Spinner />}
             {saving === "review"
               ? "Submitting…"
               : simulated

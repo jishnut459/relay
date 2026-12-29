@@ -18,6 +18,8 @@ import {
 } from "@/components/whatsapp-template-stage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Loading } from "@/components/ui/skeleton";
+import { TemplateNameBones, TemplateStageSkeleton } from "@/components/loading";
 import {
   Dialog,
   DialogContent,
@@ -335,7 +337,12 @@ export function WhatsAppTemplateLibrary({
                 }}
                 disabled={loading}
               >
-                <RefreshCw size={16} />
+                <RefreshCw
+                  size={16}
+                  className={
+                    library && loading ? "motion-safe:animate-spin" : ""
+                  }
+                />
               </Button>
               {phone && (
                 <Button
@@ -372,7 +379,7 @@ export function WhatsAppTemplateLibrary({
           )}
           <TemplateFilters
             phone={phone}
-            counts={statusCounts(allRows)}
+            counts={library ? statusCounts(allRows) : undefined}
             filter={status}
             onFilter={(next) => {
               setStatus(next);
@@ -384,11 +391,16 @@ export function WhatsAppTemplateLibrary({
           {library?.simulated && (
             <Badge variant="secondary">Simulated review and delivery</Badge>
           )}
-          {loading && (
-            <p role="status" className="text-sm">
-              Loading templates…
-            </p>
-          )}
+          {loading &&
+            (library ? (
+              <p role="status" className="sr-only">
+                Refreshing templates…
+              </p>
+            ) : (
+              <Loading label="Loading templates…">
+                <TemplateNameBones />
+              </Loading>
+            ))}
           {notice && (
             <p role="status" className="text-sm">
               {notice}
@@ -419,6 +431,7 @@ export function WhatsAppTemplateLibrary({
             onAction={act}
           />
         </div>
+        {loading && !library && !phone && <TemplateStageSkeleton />}
         {shown &&
           shownRow &&
           (phone ? (

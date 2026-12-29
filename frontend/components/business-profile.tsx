@@ -9,6 +9,7 @@ import {
   CardContent,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/skeleton";
 import { SettingsRow } from "@/components/settings-row";
 import { StatusPill } from "@/components/status-pill";
 import { Textarea } from "@/components/ui/textarea";
@@ -161,6 +162,7 @@ export function BusinessProfile({
             )}
             <div className={setup ? undefined : "flex justify-end"}>
               <Button disabled={busy || !admin}>
+                {busy && <Spinner />}
                 {busy
                   ? "Saving…"
                   : setup

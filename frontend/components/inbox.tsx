@@ -27,6 +27,8 @@ import {
 } from "lucide-react";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { Loading } from "@/components/ui/skeleton";
+import { ConversationBones, MessageBones } from "@/components/loading";
 import { ContactDetails } from "@/components/contact-details";
 import dynamic from "next/dynamic";
 import { hasTicks, MessageTicks } from "@/components/ui/message-ticks";
@@ -949,9 +951,9 @@ export function Inbox({
         <div className="list-load-error">{loadAlert}</div>
         <div ref={chatList} className="conversation-scroll flex-1">
           {loading ? (
-            <p className="p-6 text-sm text-muted-foreground">
-              Loading conversations…
-            </p>
+            <Loading label="Loading conversations…">
+              <ConversationBones />
+            </Loading>
           ) : (
             visibleConversations.map((c) => {
               // The open chat shows its draft in the composer.
@@ -1203,9 +1205,9 @@ export function Inbox({
                     </Button>
                   )}
                   {loadingMessages && (
-                    <p className="text-xs text-muted-foreground">
-                      Loading messages…
-                    </p>
+                    <Loading label="Loading messages…">
+                      <MessageBones />
+                    </Loading>
                   )}
                   {[
                     ...messages.map((message) => ({

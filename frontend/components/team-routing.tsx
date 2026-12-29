@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectItem } from "@/components/ui/select";
@@ -236,6 +237,7 @@ export function TeamRouting({
               )}
             </div>
             <Button type="submit" disabled={busy}>
+              {busy && <Spinner />}
               {busy ? "Saving…" : "Save routing"}
             </Button>
           </form>
