@@ -32,6 +32,7 @@ type Server struct {
 	Key                                                []byte
 	Jobs                                               *river.Client[pgx.Tx]
 	Mailer                                             *identity.Mailer
+	Proofreader                                        *Proofreader
 }
 type actor struct {
 	identity.User
@@ -125,6 +126,8 @@ func (s *Server) Register(m *http.ServeMux) {
 	s.route(m, "PUT /api/v1/workspaces/{workspace}/quick-replies/{reply}", true, s.saveQuickReply)
 	s.route(m, "DELETE /api/v1/workspaces/{workspace}/quick-replies/{reply}", true, s.deleteQuickReply)
 	s.route(m, "POST /api/v1/workspaces/{workspace}/quick-replies/{reply}/use", false, s.useQuickReply)
+	s.route(m, "GET /api/v1/workspaces/{workspace}/proofread", false, s.proofreadStatus)
+	s.route(m, "POST /api/v1/workspaces/{workspace}/proofread", false, s.proofread)
 	s.route(m, "PUT /api/v1/workspaces/{workspace}/connection", true, s.connect)
 	s.route(m, "DELETE /api/v1/workspaces/{workspace}/connection", true, s.disconnect)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/conversations", false, s.conversations)

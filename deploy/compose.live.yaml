@@ -65,6 +65,7 @@ services:
       SMTP_MODE: ${SMTP_MODE:-capture}
       SMTP_FROM: ${SMTP_FROM:-support@example.test}
       SMTP_USERNAME: ${SMTP_USERNAME:-}
+      PROOFREAD_URL: ${PROOFREAD_URL:-}
       SMTP_PASSWORD_FILE: /run/secrets/smtp_password
     secrets:
       [

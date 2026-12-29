@@ -1,0 +1,43 @@
+# The Proofread model. A separate project, so deployments leave it running.
+# Setup and memory needs: docs/proofread.md
+name: ${LIVE_PROJECT:-whatsapp-live}-proofread
+
+services:
+  proofread:
+    image: ghcr.io/ggml-org/llama.cpp@sha256:f4f011fbe563d864a1cac994d9f12962c58ce6b2cc62eaf75da758a85e2fb6b2
+    command:
+      - --model
+      - /models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --ctx-size
+      - "2048"
+      - --parallel
+      - "1"
+      - --threads
+      - ${PROOFREAD_THREADS:-2}
+      # Its status page and saved prompts would hold message text.
+      - --no-slots
+      - --cache-ram
+      - "0"
+    volumes: ["./state/models:/models:ro"]
+    networks: [app]
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # Limits keep the app and database responsive on a shared host.
+    mem_limit: 2g
+    cpus: ${PROOFREAD_THREADS:-2}
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+networks:
+  app:
+    name: ${LIVE_PROJECT:-whatsapp-live}_default
+    external: true

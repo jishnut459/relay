@@ -167,6 +167,7 @@ Going live also needs external approvals: an eligible Meta app (Tech Provider or
 | Local development | [docs/local-development.md](docs/local-development.md) |
 | Local demo | [docs/local-mvp.md](docs/local-mvp.md) |
 | Configuration | [docs/configuration.md](docs/configuration.md) |
+| Proofread setup | [docs/proofread.md](docs/proofread.md) |
 | API contract | [docs/openapi.yaml](docs/openapi.yaml) |
 | Database migrations | [docs/database-migrations.md](docs/database-migrations.md) |
 | Authentication | [docs/authentication.md](docs/authentication.md) |
