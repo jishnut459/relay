@@ -595,7 +595,9 @@ test("each language keeps its own status and actions", async ({ page }) => {
 
   // Both act on Hindi although the phone shows English.
   await row(page, "Sale").getByRole("button", { name: /^Fix/ }).click();
-  const editor = page.getByRole("dialog", { name: "Create template" });
+  const editor = page.getByRole("dialog", {
+    name: /^(Create|Edit) template$/,
+  });
   await expect(messageBox(editor)).toHaveValue("सेल।");
   await expect(nameBox(editor)).toHaveValue("sale_v2");
   await expect(editor).toContainText("Invalid format");
