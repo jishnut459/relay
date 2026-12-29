@@ -897,6 +897,20 @@ test("an image header template is uploaded, approved and sent with a file", asyn
 
   // The approved template is copied, then deleted.
   await openLibrary(page);
+  // Its menu is small, with one action per line and an icon on each.
+  await library(page)
+    .getByRole("button", { name: "More for Menu card" })
+    .click();
+  const actions = page.getByRole("menuitem");
+  await expect(actions).toHaveText(["Duplicate", "Delete"]);
+  await expect(actions.locator("svg")).toHaveCount(2);
+  const [first, second] = await Promise.all(
+    [0, 1].map((i) => actions.nth(i).boundingBox()),
+  );
+  expect(second!.y).toBeGreaterThanOrEqual(first!.y + first!.height);
+  expect(second!.x).toBe(first!.x);
+  expect((await page.getByRole("menu").boundingBox())!.width).toBeLessThan(240);
+  await page.keyboard.press("Escape");
   await choose(page, "Menu card", "Duplicate");
   await expect(editor.getByLabel("Template name")).toHaveValue("Menu card v2");
   await expect(messageBox(editor)).toHaveText("Our *menu* is attached.");
