@@ -354,8 +354,8 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 	if replayErr != pgx.ErrNoRows && fail(w, replayErr) {
 		return
 	}
-	if len(in.TemplateValues)+len(in.NamedValues) > 20 || (in.Template == "" && (len(in.TemplateValues)+len(in.NamedValues) > 0 || in.TemplateVersion != "")) {
-		problem(w, 400, "Template values require a selected template and at most 20 parameters")
+	if len(in.TemplateValues)+len(in.NamedValues) > maxTemplateValues || (in.Template == "" && (len(in.TemplateValues)+len(in.NamedValues) > 0 || in.TemplateVersion != "")) {
+		problem(w, 400, "Template values require a selected template")
 		return
 	}
 	if len(in.ExtraValues) > 11 || (in.Template == "" && len(in.ExtraValues) > 0) {
@@ -406,11 +406,12 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 					return
 				}
 				version = t.Version
-				if t.HeaderFormat == "" && in.MediaID != "" {
+				_, file := templateMedia[t.HeaderFormat]
+				if !file && in.MediaID != "" {
 					problem(w, 400, "Templates cannot include notes or attachments")
 					return
 				}
-				if t.HeaderFormat != "" {
+				if file {
 					fits, err := mediaFits(r.Context(), s.Pool, a.Workspace, in.MediaID, t.HeaderFormat)
 					if fail(w, err) {
 						return

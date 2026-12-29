@@ -22,7 +22,8 @@ type templateDraft struct {
 	Language string `json:"language"`
 	Category string `json:"category"`
 	Header   string `json:"header"`
-	// A media header has a format and a sample file instead of header text.
+	// A media header has a format and a sample file instead of header text. A
+	// LOCATION header has only a format: each send names the place.
 	HeaderFormat string            `json:"header_format,omitempty"`
 	HeaderMedia  string            `json:"header_media_id,omitempty"`
 	Body         string            `json:"body"`
@@ -30,6 +31,8 @@ type templateDraft struct {
 	Buttons      []templateButton  `json:"buttons"`
 	Format       string            `json:"parameter_format"`
 	Examples     map[string]string `json:"examples"` // header samples use "header:<name>"
+	// Place fills in a location header in the inbox. Meta never receives it.
+	Place map[string]string `json:"usual_place,omitempty"`
 	// Purpose groups templates in Relay. Meta never receives it.
 	Purpose string `json:"purpose,omitempty"`
 }
@@ -47,7 +50,15 @@ func (d *templateDraft) normalize() bool {
 	}
 	if _, media := templateMedia[d.HeaderFormat]; !media {
 		d.HeaderMedia = ""
-		if d.HeaderFormat != "" {
+		if d.HeaderFormat != "" && d.HeaderFormat != locationHeader {
+			return false
+		}
+	}
+	if d.HeaderFormat != locationHeader {
+		d.Place = nil
+	}
+	for field, value := range d.Place {
+		if !slices.Contains(placeFields, field) || len(value) > 1024 || strings.ContainsRune(value, 0) {
 			return false
 		}
 	}
@@ -66,7 +77,7 @@ func (d *templateDraft) normalize() bool {
 		d.Examples = map[string]string{}
 	}
 	if (d.Format != named && d.Format != positional) || len(d.Name) > 512 || len(d.Language) > 16 ||
-		len(d.Body) > 4096 || len(d.Footer) > 240 || len(d.Examples) > 21 ||
+		len(d.Body) > 4096 || len(d.Footer) > 240 || len(d.Examples) > maxTemplateValues ||
 		len(d.Header) > 240 || len(d.Category) > 32 || len(d.Buttons) > 20 ||
 		strings.ContainsRune(d.Name+d.Language+d.Header+d.Body+d.Footer, 0) {
 		return false
@@ -132,7 +143,14 @@ func (d templateDraft) validate() string {
 func (d templateDraft) validateHeader() string {
 	if d.HeaderFormat != "" {
 		if d.Header != "" {
-			return "A header is either text or a file."
+			return "A header is either text, a file or a location."
+		}
+		if d.HeaderFormat == locationHeader {
+			position := strings.TrimSpace(d.Place[placePosition])
+			if _, _, ok := mapPosition(position); position != "" && !ok {
+				return "Enter the map position as latitude, longitude, such as 9.9312, 76.2673."
+			}
+			return ""
 		}
 		if d.HeaderMedia == "" {
 			return "Upload a sample file for the header."
@@ -587,7 +605,7 @@ func (s *Server) templateLibrary(w http.ResponseWriter, r *http.Request, actor a
 			Template: Template{Name: d.Draft.Name, Language: d.Draft.Language, Header: d.Draft.Header, Body: d.Draft.Body,
 				Footer: d.Draft.Footer, Buttons: d.Draft.Buttons, Parameters: fields, Category: d.Draft.Category,
 				Format: d.Draft.Format, Simulated: a.Mode == "fake",
-				HeaderFormat: d.Draft.HeaderFormat, SampleMedia: d.Draft.HeaderMedia},
+				HeaderFormat: d.Draft.HeaderFormat, SampleMedia: d.Draft.HeaderMedia, Place: d.Draft.Place},
 			ID: d.ID, DraftID: d.ID, Revision: d.Revision, Status: "DRAFT", Editable: !x.active(), Examples: d.Draft.Examples, Deletable: true, Purpose: d.Draft.Purpose,
 		}
 		if x.State == "failed" && d.Draft.Name == x.Definition.Name && d.Draft.Language == x.Definition.Language {
@@ -625,7 +643,7 @@ func (s *Server) templateLibrary(w http.ResponseWriter, r *http.Request, actor a
 					}
 					item = match.libraryEntry(a)
 					item.Deletable = templateDeletable(match.Status) || templateDeleted(match.Status)
-					item.SampleMedia, item.Purpose = x.Definition.HeaderMedia, d.Draft.Purpose
+					item.SampleMedia, item.Place, item.Purpose = x.Definition.HeaderMedia, x.Definition.Place, d.Draft.Purpose
 					item.ID, item.DraftID, item.Revision = d.ID, d.ID, d.Revision
 					// Retain reviewer examples from the submitted draft when Meta
 					// omits them for the same body definition.
@@ -721,7 +739,7 @@ func (s *Server) submitTemplateDraft(w http.ResponseWriter, r *http.Request, act
 
 	// The sample goes first, so a failed upload leaves only the draft.
 	var sample string
-	if d.Draft.HeaderFormat != "" {
+	if _, media := templateMedia[d.Draft.HeaderFormat]; media {
 		fits, err := mediaFits(ctx, s.Pool, actor.Workspace, d.Draft.HeaderMedia, d.Draft.HeaderFormat)
 		if fail(w, err) {
 			return

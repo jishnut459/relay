@@ -156,7 +156,11 @@ export type TemplateButton = {
   phone_number?: string;
   example?: string;
 };
-export type HeaderFormat = "IMAGE" | "VIDEO" | "DOCUMENT";
+export type FileFormat = "IMAGE" | "VIDEO" | "DOCUMENT";
+/** A location header shows a map. Each send names the place. */
+export type HeaderFormat = FileFormat | "LOCATION";
+/** Keyed like the values of a send: location.name, .address and .position. */
+export type Place = Record<string, string>;
 /** Sends a file as the raw request body; api() only sends JSON. */
 export async function uploadMedia(base: string, file: File): Promise<string> {
   const response = await fetch(`/api/v1${base}/media`, {
@@ -184,6 +188,8 @@ export type Definition = {
   buttons: TemplateButton[];
   parameter_format: "NAMED" | "POSITIONAL";
   examples: Record<string, string>;
+  /** Fills in a location header in the inbox. Meta never receives it. */
+  usual_place?: Place;
   purpose?: Purpose;
 };
 export type Template = {
@@ -191,6 +197,9 @@ export type Template = {
   language: string;
   header_format?: HeaderFormat;
   sample_media_id?: string;
+  usual_place?: Place;
+  /** Samples of numbered variables, shown as placeholders only. */
+  hints?: Record<string, string>;
   header: string;
   header_parameter: string;
   body: string;

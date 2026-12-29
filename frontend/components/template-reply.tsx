@@ -1,23 +1,33 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { FileText, Paperclip, Send, X } from "lucide-react";
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { FileText, MapPin, Paperclip, Send, X } from "lucide-react";
 import { useTouchKeyboard } from "@/components/use-screen";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatted, highlight } from "@/components/whatsapp-text";
 import type { Template } from "@/lib/api";
 import { fillState, oneLine, type Fill } from "@/lib/template-fills";
-import { headerFileProblem, headerFiles } from "@/lib/whatsapp-template-files";
+import {
+  headerFileProblem,
+  headerFiles,
+  isFile,
+} from "@/lib/whatsapp-template-files";
 import { plainName } from "@/lib/whatsapp-template-rows";
 import {
   languageLabel,
+  placeFields,
   templateExtraFields,
   templateFieldLabel,
   templateValue,
+  variables,
 } from "@/lib/whatsapp-templates";
-
-const variable = /\{\{([a-z_]+|[1-9][0-9]?)\}\}/g;
 
 /** A template in place of the reply box, with gaps to type into. */
 export function TemplateReply({
@@ -54,7 +64,14 @@ export function TemplateReply({
   const { ready, problem } = fillState(template, fill);
   const canSend = ready && !hint && !sending && !uploading;
   const title = plainName(template.name);
-  const format = template.header_format;
+  const format = isFile(template.header_format)
+    ? template.header_format
+    : undefined;
+  // A number says nothing about itself, so its sample does.
+  const hintFor = (key: string) => {
+    const hint = templateValue(template.hints ?? {}, key);
+    return hint && `e.g. ${hint}`;
+  };
 
   /** The next empty gap after `from`, then any earlier one. */
   const nextGap = (from?: Element) => {
@@ -84,19 +101,22 @@ export function TemplateReply({
     value: string,
     change: (value: string) => void,
     max = 1024,
+    placeholder = label,
   ) => (
     <input
       data-gap=""
       className="template-gap"
       aria-label={label}
-      placeholder={label}
+      placeholder={placeholder}
       value={value}
       maxLength={max}
       readOnly={sending}
       autoComplete="off"
       enterKeyHint="next"
       style={
-        { "--chars": Math.max(label.length, value.length) + 2 } as CSSProperties
+        {
+          "--chars": Math.max(placeholder.length, value.length) + 2,
+        } as CSSProperties
       }
       onChange={(event) => change(oneLine(event.target.value))}
     />
@@ -109,11 +129,14 @@ export function TemplateReply({
         templateValue(fill.extra, field.key),
         (value) => onChange({ extra: { [field.key]: value } }),
         field.max,
+        (field.key === "header" &&
+          hintFor(`header:${template.header_parameter}`)) ||
+          field.label,
       ),
     ]),
   );
   // Gaps are numbered, because a name's underscores would read as italics.
-  const body = template.body.replace(variable, (_, field: string) =>
+  const body = template.body.replace(variables, (_, field: string) =>
     highlight(String(template.parameters.indexOf(field))),
   );
   const [beforeGap, afterGap = ""] = template.header.split(/\{\{[^}]*\}\}/) as [
@@ -232,6 +255,18 @@ export function TemplateReply({
             </span>
           </div>
         )}
+        {template.header_format === "LOCATION" && (
+          <div className="template-place">
+            <MapPin size={18} aria-hidden="true" />
+            {placeFields.map(({ key }) => (
+              <Fragment key={key}>{extras.get(key)}</Fragment>
+            ))}
+            <span>
+              For the map position, right-click the place in Google Maps, or
+              touch and hold it on a phone. Then copy the two numbers.
+            </span>
+          </div>
+        )}
         {template.header && (
           <p className="font-semibold">
             {beforeGap}
@@ -246,6 +281,8 @@ export function TemplateReply({
               templateFieldLabel(field),
               templateValue(fill.values, field),
               (value) => onChange({ values: { [field]: value } }),
+              1024,
+              hintFor(field) || undefined,
             );
           })}
         </p>

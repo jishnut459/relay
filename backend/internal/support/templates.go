@@ -19,7 +19,7 @@ import (
 )
 
 type Template struct {
-	// HeaderFormat is IMAGE, VIDEO or DOCUMENT for a file header.
+	// HeaderFormat is IMAGE, VIDEO or DOCUMENT for a file header, or LOCATION.
 	HeaderFormat    string `json:"header_format,omitempty"`
 	SampleMedia     string `json:"sample_media_id,omitempty"`
 	headerMedia     string
@@ -35,6 +35,11 @@ type Template struct {
 	Category        string           `json:"category"`
 	Version         string           `json:"version"`
 	Simulated       bool             `json:"simulated"`
+	// Hints are the reviewer samples of numbered variables, which say nothing
+	// about themselves. The inbox shows them as placeholders and never sends them.
+	Hints map[string]string `json:"hints,omitempty"`
+	// Place is where a location header usually points, keyed as extra values are.
+	Place map[string]string `json:"usual_place,omitempty"`
 }
 
 type templateButton struct {
@@ -51,7 +56,7 @@ const (
 )
 
 var (
-	templateVariable   = regexp.MustCompile(`\{\{([1-9][0-9]?|[a-z_]+)\}\}`)
+	templateVariable   = regexp.MustCompile(`\{\{([1-9][0-9]{0,2}|[a-z_]+)\}\}`)
 	templateName       = regexp.MustCompile(`^[a-z0-9_]{1,512}$`)
 	templateLanguage   = regexp.MustCompile(`^[a-z]{2,3}(?:_[A-Z]{2})?$`)
 	templateConnection = errors.New("Connect WhatsApp before fetching templates")
@@ -77,7 +82,7 @@ func templateFields(body, format string) ([]string, bool) {
 		}
 	}
 	remaining := templateVariable.ReplaceAllString(body, "")
-	if len(parameters) > 20 || strings.Contains(remaining, "{{") || strings.Contains(remaining, "}}") {
+	if strings.Contains(remaining, "{{") || strings.Contains(remaining, "}}") {
 		return nil, false
 	}
 	if format == positional {
@@ -96,6 +101,9 @@ func templateFields(body, format string) ([]string, bool) {
 // extraFields names the header and button values a send must supply.
 func (t Template) extraFields() []string {
 	fields := []string{}
+	if t.HeaderFormat == locationHeader {
+		fields = append(fields, placeFields...)
+	}
 	if t.HeaderParameter != "" {
 		fields = append(fields, "header")
 	}
@@ -138,6 +146,12 @@ func (t Template) render(values []string, extra map[string]string) (string, erro
 	})
 	if t.Header != "" {
 		body = templateVariable.ReplaceAllLiteralString(t.Header, extra["header"]) + "\n\n" + body
+	}
+	if t.HeaderFormat == locationHeader {
+		if _, _, ok := mapPosition(extra[placePosition]); !ok {
+			return "", fmt.Errorf("Enter the map position as latitude, longitude, such as 9.9312, 76.2673")
+		}
+		body = extra[placeName] + "\n" + extra[placeAddress] + "\n\n" + body
 	}
 	if t.Footer != "" {
 		body += "\n\n" + t.Footer
@@ -197,6 +211,11 @@ func (t Template) payload(values []string, extra map[string]string) map[string]a
 		return p
 	}
 	components := []map[string]any{}
+	if t.HeaderFormat == locationHeader {
+		latitude, longitude, _ := mapPosition(extra[placePosition])
+		place := map[string]string{"latitude": latitude, "longitude": longitude, "name": extra[placeName], "address": extra[placeAddress]}
+		components = append(components, map[string]any{"type": "header", "parameters": []map[string]any{{"type": "location", "location": place}}})
+	}
 	if t.HeaderFormat != "" && t.headerMedia != "" {
 		kind := strings.ToLower(t.HeaderFormat)
 		file := map[string]string{"id": t.headerMedia}
@@ -322,7 +341,7 @@ func (m metaTemplate) definition(a templateAccount) (Template, string) {
 		case "HEADER":
 			headers++
 			format := strings.ToUpper(c.Format)
-			if _, media := templateMedia[format]; media {
+			if _, media := templateMedia[format]; media || format == locationHeader {
 				t.HeaderFormat = format
 				continue
 			}
@@ -462,9 +481,12 @@ func (s *Server) approvedTemplates(ctx context.Context, workspace string, a temp
 	for _, m := range rows {
 		if m.Status == "APPROVED" {
 			if definition, unsupported := m.definition(a); unsupported == "" {
-				// Samples are for reviewers; they never reach a chat.
+				// Samples are for reviewers; they are never sent to a chat.
 				for i := range definition.Buttons {
 					definition.Buttons[i].Example = ""
+				}
+				if definition.Format == positional {
+					definition.Hints = draftFromMeta(m, definition).Examples
 				}
 				templates = append(templates, definition)
 			}

@@ -247,11 +247,11 @@ test("templates, their editor and a new one have addresses", async () => {
   await page.goto(at(`templates/${two}`));
   await expect(shown).toContainText("second_draft");
 
-  const editor = page.getByRole("dialog", { name: "Your template" });
-  const message = editor.getByRole("textbox", { name: "Message" });
+  const editor = page.getByRole("dialog", { name: "Edit template" });
+  const message = editor.getByRole("textbox", { name: "Body", exact: true });
   await page.goto("about:blank");
   await page.goto(at(`templates/${one}/edit`));
-  await expect(message).toContainText("first_draft");
+  await expect(message).toHaveValue(/first_draft/);
 
   // On a computer, too, Back asks before changes are lost.
   await message.press("ControlOrMeta+End");
@@ -263,7 +263,7 @@ test("templates, their editor and a new one have addresses", async () => {
   const discard = page.getByRole("dialog", { name: "Discard your changes?" });
   await expect(discard).toBeVisible();
   await discard.getByRole("button", { name: "Keep editing" }).click();
-  await expect(message).toContainText("Thanks.");
+  await expect(message).toHaveValue(/Thanks\./);
   await page.goBack();
   await discard.getByRole("button", { name: "Discard" }).click();
   await expect(editor).toHaveCount(0);
@@ -272,9 +272,9 @@ test("templates, their editor and a new one have addresses", async () => {
   await expect(page).toHaveURL("about:blank");
 
   await page.goto(at("templates"));
-  await page.getByRole("button", { name: "New template" }).click();
+  await page.getByRole("button", { name: "Create template" }).click();
   await expect(page).toHaveURL(at("templates/new"));
-  const start = page.getByRole("dialog", { name: "New template" });
+  const start = page.getByRole("dialog", { name: "Create template" });
   await expect(start).toBeVisible();
   await page.reload();
   await expect(start).toBeVisible();

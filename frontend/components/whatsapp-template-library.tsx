@@ -58,6 +58,7 @@ function entryDefinition(entry: LibraryEntry): Definition {
     category: entry.category === "MARKETING" ? "MARKETING" : "UTILITY",
     header_format: entry.header_format,
     header_media_id: entry.sample_media_id,
+    usual_place: entry.usual_place,
     header: entry.header ?? "",
     body: entry.body,
     footer: entry.footer,
@@ -116,7 +117,7 @@ export function WhatsAppTemplateLibrary({
   if (phone && status === "approved") setStatus("");
   const searchOpen = !phone || searching || !!search;
   const [customer, setCustomer] = useState("Priya");
-  /** The template being made. Without a draft, the questions come first. */
+  /** The template being made. Without a draft, the ready-made ones come first. */
   const [making, setMaking] = useState<{
     /** The entry whose draft this is. A copy has none yet. */
     key?: string;
@@ -352,10 +353,10 @@ export function WhatsAppTemplateLibrary({
               )}
               <Button
                 size={phone ? "icon" : undefined}
-                aria-label="New template"
+                aria-label="Create template"
                 onClick={() => make()}
               >
-                <Plus size={16} /> {!phone && "New template"}
+                <Plus size={16} /> {!phone && "Create template"}
               </Button>
             </>,
           )}
@@ -404,7 +405,7 @@ export function WhatsAppTemplateLibrary({
               <p className="py-8 text-sm text-muted-foreground">
                 {entries.length
                   ? "No templates match. Clear the search or choose All."
-                  : "No templates yet. Create your first one with New template."}
+                  : "No templates yet. Create your first one with Create template."}
               </p>
             )}
           <TemplateNames

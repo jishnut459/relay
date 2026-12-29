@@ -5632,7 +5632,7 @@
           },
           "template_values": {
             "type": "array",
-            "maxItems": 20,
+            "maxItems": 256,
             "items": {
               "type": "string",
               "minLength": 1,
@@ -5642,7 +5642,7 @@
           },
           "template_named_values": {
             "type": "object",
-            "maxProperties": 20,
+            "maxProperties": 256,
             "additionalProperties": {
               "type": "string",
               "minLength": 1,
@@ -5663,7 +5663,7 @@
               "minLength": 1,
               "maxLength": 1024
             },
-            "description": "Header and button values: key header, or button.<index> for a variable link or a coupon code."
+            "description": "Header and button values: key header, or button.<index> for a variable link or a coupon code. A LOCATION header needs location.name, location.address and location.position (latitude, longitude)."
           }
         },
         "required": [
@@ -5797,7 +5797,8 @@
             "enum": [
               "IMAGE",
               "VIDEO",
-              "DOCUMENT"
+              "DOCUMENT",
+              "LOCATION"
             ]
           },
           "sample_media_id": {
@@ -5819,6 +5820,28 @@
             "type": "integer",
             "minimum": 0,
             "description": "Outbound messages this workspace has sent with this template and language over the current connection mode, excluding failed sends."
+          },
+          "usual_place": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "propertyNames": {
+              "enum": [
+                "location.name",
+                "location.address",
+                "location.position"
+              ]
+            },
+            "description": "The place that starts filled in for a LOCATION header. Not sent to Meta until a message uses it."
+          },
+          "hints": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Samples of numbered variables, to show as placeholders."
           }
         },
         "required": [
@@ -5912,7 +5935,7 @@
               "type": "string",
               "maxLength": 1024
             },
-            "maxProperties": 21,
+            "maxProperties": 256,
             "description": "Samples by variable name. A header variable uses header:<name>."
           },
           "header_format": {
@@ -5921,7 +5944,8 @@
               "TEXT",
               "IMAGE",
               "VIDEO",
-              "DOCUMENT"
+              "DOCUMENT",
+              "LOCATION"
             ]
           },
           "header_media_id": {
@@ -5939,6 +5963,21 @@
               "feedback"
             ],
             "description": "Groups templates in Relay. Not sent to Meta."
+          },
+          "usual_place": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "propertyNames": {
+              "enum": [
+                "location.name",
+                "location.address",
+                "location.position"
+              ]
+            },
+            "description": "The place that starts filled in for a LOCATION header. Not sent to Meta until a message uses it."
           }
         },
         "required": [
@@ -6028,7 +6067,7 @@
               "type": "string",
               "maxLength": 1024
             },
-            "maxProperties": 21,
+            "maxProperties": 256,
             "description": "Samples by variable name. A header variable uses header:<name>."
           },
           "revision": {
@@ -6041,7 +6080,8 @@
               "TEXT",
               "IMAGE",
               "VIDEO",
-              "DOCUMENT"
+              "DOCUMENT",
+              "LOCATION"
             ]
           },
           "header_media_id": {
@@ -6059,6 +6099,21 @@
               "feedback"
             ],
             "description": "Groups templates in Relay. Not sent to Meta."
+          },
+          "usual_place": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "propertyNames": {
+              "enum": [
+                "location.name",
+                "location.address",
+                "location.position"
+              ]
+            },
+            "description": "The place that starts filled in for a LOCATION header. Not sent to Meta until a message uses it."
           }
         },
         "required": []
@@ -6174,7 +6229,7 @@
               "type": "string",
               "maxLength": 1024
             },
-            "maxProperties": 21,
+            "maxProperties": 256,
             "description": "Samples by variable name. A header variable uses header:<name>."
           },
           "status": {
@@ -6202,7 +6257,8 @@
             "enum": [
               "IMAGE",
               "VIDEO",
-              "DOCUMENT"
+              "DOCUMENT",
+              "LOCATION"
             ]
           },
           "sample_media_id": {
@@ -6219,6 +6275,21 @@
               "feedback"
             ],
             "description": "Groups templates in Relay. Not sent to Meta."
+          },
+          "usual_place": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "propertyNames": {
+              "enum": [
+                "location.name",
+                "location.address",
+                "location.position"
+              ]
+            },
+            "description": "The place that starts filled in for a LOCATION header. Not sent to Meta until a message uses it."
           }
         },
         "required": [

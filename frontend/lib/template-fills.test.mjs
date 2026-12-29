@@ -73,6 +73,29 @@ test("closing keeps what was typed for the same template", () => {
   });
 });
 
+test("a location starts at the usual place and needs a right position", () => {
+  const usual_place = {
+    "location.name": "Relay Bakes",
+    "location.address": "MG Road",
+    "location.position": "9.9312, 76.2673",
+  };
+  const t = template({ header_format: "LOCATION", usual_place });
+  let all = editFill(opened(t), "priya", "v1", {
+    values: { order_number: "A-1" },
+  });
+  assert.deepEqual(fillOf(all).extra, usual_place);
+  assert.deepEqual(fillState(t, fillOf(all)), { ready: true, problem: "" });
+  all = editFill(all, "priya", "v1", {
+    extra: { "location.position": "near the park" },
+  });
+  assert.equal(fillState(t, fillOf(all)).ready, false);
+  assert.match(fillState(t, fillOf(all)).problem, /map position/);
+  all = editFill(all, "priya", "v1", { extra: { "location.position": "" } });
+  assert.deepEqual(fillState(t, fillOf(all)), { ready: false, problem: "" });
+  // Only a new chat starts from it again.
+  assert.equal(t.usual_place, usual_place);
+});
+
 test("send waits for every gap, including the file, link and coupon", () => {
   const t = template({
     header_format: "IMAGE",

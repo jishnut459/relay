@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DialogTitle } from "@/components/ui/dialog";
@@ -14,12 +16,23 @@ export function MakerBar({
   onBack: () => void;
   children?: ReactNode;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    // The control that opened this screen went with the one before.
+    if (document.activeElement === document.body) heading.current?.focus();
+  }, []);
   return (
     <header className="flex min-h-15 shrink-0 items-center gap-3 border-b bg-card px-4 py-2 max-sm:gap-1 max-sm:px-2">
       <Button variant="ghost" size="sm" disabled={disabled} onClick={onBack}>
         <ArrowLeft size={16} /> Back
       </Button>
-      <DialogTitle className="min-w-0 flex-1 text-base">{title}</DialogTitle>
+      <DialogTitle
+        ref={heading}
+        tabIndex={-1}
+        className="min-w-0 flex-1 text-base outline-none"
+      >
+        {title}
+      </DialogTitle>
       {children}
     </header>
   );

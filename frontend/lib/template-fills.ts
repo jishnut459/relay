@@ -1,6 +1,8 @@
 import type { Template } from "./api";
+import { isFile } from "./whatsapp-template-files.ts";
 import {
   contactNameFor,
+  isPosition,
   languageLabel,
   renderedTemplate,
   templateExtraFields,
@@ -49,7 +51,8 @@ export function openTemplate(
   const header = contactNameFor(template.header_parameter, customer);
   const fill = chat.fills[template.version] ?? {
     values,
-    extra: header ? { header } : {},
+    // The usual place can still be changed for this customer.
+    extra: { ...template.usual_place, ...(header && { header }) },
   };
   return {
     ...all,
@@ -151,7 +154,7 @@ export const oneLine = (value: string) => value.replace(/[\r\n\t\0]+/g, " ");
 /** Whether every gap is filled, and what else stops the message, if anything. */
 export function fillState(template: Template, fill: Fill) {
   const complete =
-    (!template.header_format || !!fill.media) &&
+    (!isFile(template.header_format) || !!fill.media) &&
     [
       ...template.parameters.map((field) => templateValue(fill.values, field)),
       ...templateExtraFields(template).map(({ key }) =>
@@ -168,9 +171,18 @@ export function fillState(template: Template, fill: Fill) {
     new TextEncoder().encode(
       renderedTemplate(template, fill.values, fill.extra),
     ).length > 4096;
+  const position = templateValue(fill.extra, "location.position");
+  const lost =
+    template.header_format === "LOCATION" &&
+    !!position.trim() &&
+    !isPosition(position);
   return {
-    ready: complete && !tooLong,
-    problem: tooLong ? "This message is too long. Shorten what you typed." : "",
+    ready: complete && !tooLong && !lost,
+    problem: tooLong
+      ? "This message is too long. Shorten what you typed."
+      : lost
+        ? "Write the map position like 9.9312, 76.2673."
+        : "",
   };
 }
 
