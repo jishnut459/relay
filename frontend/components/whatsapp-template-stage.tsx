@@ -141,7 +141,7 @@ export function TemplateSheet({
     ...menuActions(entry),
   ];
   return (
-    <Dialog open={open} onOpenChange={(stay) => !stay && onClose()}>
+    <Dialog ownAddress open={open} onOpenChange={(stay) => !stay && onClose()}>
       <InboxDialogContent side="bottom" className="template-sheet">
         <DialogHeader>
           <DialogTitle>{plainName(row.name)}</DialogTitle>

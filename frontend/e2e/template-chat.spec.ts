@@ -382,5 +382,7 @@ test.describe("after 24 hours on a phone", () => {
     await sendTemplate(page).tap();
     await expect(sent(page, "your order A-42 is on its way")).toHaveCount(1);
     await expect(suggestions(page)).toBeVisible();
+    // A refresh may still be on its way through the changed answers.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 });

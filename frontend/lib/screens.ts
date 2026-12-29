@@ -7,9 +7,11 @@ export type SettingsSection = (typeof settingsSections)[number][0];
 
 export type Screen =
   | "inbox"
+  | `inbox/${string}`
   | "campaigns"
   | "contacts"
   | "templates"
+  | `templates/${string}`
   | "quick-replies"
   | "reports"
   | "users"
@@ -20,13 +22,25 @@ export type Screen =
 export const screenPath = (workspace: string | undefined, screen: string) =>
   workspace ? `/w/${encodeURIComponent(workspace)}/${screen}` : "/";
 
-/** Splits an address into its workspace, screen and the part below it. */
+/** A mistyped address can hold a broken escape. */
+function decode(part: string) {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
+/**
+ * Splits an address into its workspace, its screen, and the section or item
+ * below it with what is being done to that.
+ */
 export function readPath(pathname: string) {
-  const [, prefix, workspace = "", screen = "", section = ""] =
-    pathname.split("/");
+  const [, prefix, workspace = "", screen = "", item = "", action = ""] =
+    pathname.split("/").map(decode);
   return prefix === "w"
-    ? { workspace, screen, section }
-    : { workspace: "", screen: "inbox", section: "" };
+    ? { workspace, screen, item, action }
+    : { workspace: "", screen: "inbox", item: "", action: "" };
 }
 
 /** Screens that agents cannot open, even with the address. */

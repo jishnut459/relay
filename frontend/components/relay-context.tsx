@@ -25,9 +25,7 @@ export type RelayValue = {
   draftStore: ReturnType<typeof useDrafts>;
   /** The chat that shows the last setup steps. */
   onboardingConversation: string;
-  /** The chat that setup opens, until the person goes to another screen. */
-  openingConversation: string;
-  startConversation: (id: string) => void;
+  setOnboardingConversation: (id: string) => void;
   setChatOpen: (open: boolean) => void;
 };
 

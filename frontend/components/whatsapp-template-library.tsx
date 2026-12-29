@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { closeItem, openItem, replaceItem } from "@/components/screen-link";
+import { readPath } from "@/lib/screens";
 import { Plus, RefreshCw, Search } from "lucide-react";
 import { startDraft, type Draft } from "@/components/whatsapp-template-builder";
 import { TemplateMaker } from "@/components/whatsapp-template-maker";
@@ -65,6 +68,16 @@ function entryDefinition(entry: LibraryEntry): Definition {
   };
 }
 
+/** What the editor needs to go on with a saved draft. */
+const draftOf = (entry: LibraryEntry) => ({
+  key: entryKey(entry),
+  draft: {
+    id: entry.draft_id!,
+    revision: entry.revision!,
+    definition: entryDefinition(entry),
+  },
+});
+
 export function WhatsAppTemplateLibrary({
   base,
   header,
@@ -80,20 +93,38 @@ export function WhatsAppTemplateLibrary({
   const [search, setSearch] = useState("");
   const [searching, setSearching] = useState(false);
   const [status, setStatus] = useState<StatusFilter>("");
-  const [selected, setSelected] = useState("");
+  const pathname = usePathname();
+  const { item, action } = readPath(pathname);
+  const list = pathname.split("/").slice(0, 4).join("/");
+  const address = (key: string) => `${list}/${encodeURIComponent(key)}`;
+  const mode = item === "new" ? "new" : action === "edit" ? "edit" : "view";
+  const viewed = mode === "view" ? item : "";
+  const [selected, setSelected] = useState(viewed);
   const phone = useScreen() === "phone";
-  const [sheet, setSheet] = useState(false);
-  // A wider screen shows the message beside the list instead.
-  if (sheet && !phone) setSheet(false);
+  // A wider screen shows the message beside the list instead. Turning back to
+  // a phone does not cover the list with it.
+  const [turned, setTurned] = useState(!phone);
+  if (!phone && !turned) setTurned(true);
+  const sheet = phone && !!viewed && !turned;
+  const [lastPath, setLastPath] = useState(pathname);
+  if (pathname !== lastPath) {
+    setLastPath(pathname);
+    if (viewed) setSelected(viewed);
+    setTurned(!phone);
+  }
   // Phones have no Approved filter, so it must not stay on unseen.
   if (phone && status === "approved") setStatus("");
   const searchOpen = !phone || searching || !!search;
   const [customer, setCustomer] = useState("Priya");
   /** The template being made. Without a draft, the questions come first. */
   const [making, setMaking] = useState<{
+    /** The entry whose draft this is. A copy has none yet. */
+    key?: string;
     draft?: Draft;
     reason?: string;
   } | null>(null);
+  /** A template just made, to show once its editor has closed. */
+  const made = useRef("");
   const [retrying, setRetrying] = useState("");
   const [doomed, setDoomed] = useState<LibraryEntry | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -129,9 +160,64 @@ export function WhatsAppTemplateLibrary({
   const shown = shownEntry(rows, selected, status);
   const shownRow = shown && rows.find((row) => row.entries.includes(shown));
 
-  function make(draft?: Draft, reason?: string) {
+  useEffect(() => {
+    // Whatever was in the editor ends with its address.
+    setMaking((current) =>
+      mode === "new"
+        ? current && !current.key
+          ? current
+          : {}
+        : mode === "edit" && current?.key === item
+          ? current
+          : null,
+    );
+    if (mode === "view" && made.current) {
+      const key = made.current;
+      made.current = "";
+      setSelected(key);
+      if (!phone) replaceItem(address(key));
+    }
+    // The address alone decides, not what the page holds meanwhile.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
+  const editing = making?.key;
+  // An address opened directly needs the library before it can show anything.
+  useEffect(() => {
+    if (!library || loading || !item || mode === "new") return;
+    // An open editor stays, also after its template changed.
+    if (mode === "edit" && editing === item) return;
+    if (loadError || library.catalog_error) return;
+    const entry = library.entries.find((entry) => entryKey(entry) === item);
+    if (mode === "view" ? entry : entry?.editable && entry.draft_id) {
+      if (mode === "edit")
+        setMaking((current) =>
+          current?.key === item ? current : draftOf(entry!),
+        );
+      return;
+    }
+    setNotice(
+      entry
+        ? "This template can no longer be edited."
+        : "This template is no longer available.",
+    );
+    closeItem(list);
+  }, [library, loading, loadError, item, mode, list, editing]);
+
+  /** Opens the editor over the list, in place of the phone's sheet. */
+  function make(making: { key?: string; draft?: Draft; reason?: string } = {}) {
     setNotice("");
-    setMaking({ draft, reason });
+    setMaking(making);
+    const href = making.key ? `${address(making.key)}/edit` : `${list}/new`;
+    if (sheet) replaceItem(href);
+    else openItem(href, { parent: true });
+  }
+
+  function view(entry: LibraryEntry, { another = false } = {}) {
+    const key = entryKey(entry);
+    setSelected(key);
+    setTurned(!phone);
+    if (another && viewed) replaceItem(address(key));
+    else if (key !== viewed) openItem(address(key), { parent: !viewed });
   }
 
   const nameTaken = (name: string, language: string) =>
@@ -148,15 +234,7 @@ export function WhatsAppTemplateLibrary({
 
   function duplicate(entry: LibraryEntry, reason?: string) {
     const name = nextVersion(entry.name, entry.language);
-    make(startDraft({ ...entryDefinition(entry), name }), reason);
-  }
-
-  function editDraft(entry: LibraryEntry) {
-    make({
-      id: entry.draft_id!,
-      revision: entry.revision!,
-      definition: entryDefinition(entry),
-    });
+    make({ draft: startDraft({ ...entryDefinition(entry), name }), reason });
   }
 
   async function remove(entry: LibraryEntry) {
@@ -170,6 +248,7 @@ export function WhatsAppTemplateLibrary({
       );
       setDoomed(null);
       setNotice("Template deleted.");
+      if (viewed === entryKey(entry)) replaceItem(list);
     } catch (err) {
       setDeleteError(
         err instanceof Error ? err.message : "Could not delete the template.",
@@ -204,9 +283,9 @@ export function WhatsAppTemplateLibrary({
   }
 
   function act(action: TemplateAction, entry: LibraryEntry) {
-    setSheet(false);
     // The phone shows what the action is about.
     setSelected(entryKey(entry));
+    if (sheet && (action === "retry" || action === "delete")) closeItem(list);
     switch (action) {
       case "fix":
         return duplicate(
@@ -217,7 +296,7 @@ export function WhatsAppTemplateLibrary({
           ),
         );
       case "edit":
-        return editDraft(entry);
+        return make(draftOf(entry));
       case "retry":
         return void retry(entry);
       case "duplicate":
@@ -234,7 +313,7 @@ export function WhatsAppTemplateLibrary({
     entry,
     customer,
     onCustomer: setCustomer,
-    onLanguage: (item: LibraryEntry) => setSelected(entryKey(item)),
+    onLanguage: (item: LibraryEntry) => view(item, { another: true }),
   });
 
   const refreshLabel = library?.simulated
@@ -296,7 +375,9 @@ export function WhatsAppTemplateLibrary({
             filter={status}
             onFilter={(next) => {
               setStatus(next);
-              setSelected(selectionFor(allRows, selected, next));
+              const key = selectionFor(allRows, selected, next);
+              setSelected(key);
+              if (viewed && !phone) replaceItem(address(key));
             }}
           />
           {library?.simulated && (
@@ -332,8 +413,7 @@ export function WhatsAppTemplateLibrary({
             shown={shownRow?.key}
             busy={!!retrying}
             onSelect={(row) => {
-              setSelected(entryKey(firstEntry(row, status) ?? row.lead));
-              setSheet(phone);
+              view(firstEntry(row, status) ?? row.lead);
             }}
             onAction={act}
           />
@@ -345,7 +425,7 @@ export function WhatsAppTemplateLibrary({
               {...stage(shownRow, shown)}
               open={sheet}
               busy={!!retrying}
-              onClose={() => setSheet(false)}
+              onClose={() => closeItem(list)}
               onAction={act}
             />
           ) : (
@@ -394,8 +474,9 @@ export function WhatsAppTemplateLibrary({
           </DialogContent>
         </Dialog>
       )}
-      {making && (
+      {making && mode !== "view" && (
         <TemplateMaker
+          key={making.key}
           base={base}
           initial={making.draft}
           reason={making.reason}
@@ -405,11 +486,12 @@ export function WhatsAppTemplateLibrary({
           freeName={({ name = "" }) =>
             name && nameTaken(name, "en_US") ? nextVersion(name, "en_US") : name
           }
-          onClose={() => setMaking(null)}
+          onClose={() => closeItem(list)}
           onSaved={(id, message) => {
             setSelected(id);
             if (message) {
-              setMaking(null);
+              made.current = id;
+              closeItem(list);
               setNotice(message);
               setSearch("");
               setStatus("");

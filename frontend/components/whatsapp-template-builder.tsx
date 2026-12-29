@@ -158,6 +158,7 @@ export function TemplateBuilder({
   mediaHeaders,
   reason,
   leaveRef,
+  onHold,
   onClose,
   onSaved,
 }: {
@@ -170,6 +171,8 @@ export function TemplateBuilder({
   reason?: string;
   /** Asks to leave, for ways out that this screen does not draw. */
   leaveRef: RefObject<(() => void) | null>;
+  /** Whether leaving now would lose or interrupt something. */
+  onHold: (hold: boolean) => void;
   onClose: () => void;
   onSaved: (id: string, notice?: string) => void;
 }) {
@@ -219,6 +222,12 @@ export function TemplateBuilder({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+
+  const hold = dirty || busy;
+  useLayoutEffect(() => {
+    onHold(hold);
+    return () => onHold(false);
+  }, [hold, onHold]);
 
   function leave() {
     if (busy) return;

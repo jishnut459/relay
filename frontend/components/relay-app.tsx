@@ -124,9 +124,8 @@ function Relay({ children }: { children: ReactNode }) {
     [loading, setLoading] = useState(true),
     // Null until the first list arrives.
     [workspaces, setWorkspaces] = useState<Workspace[] | null>(null),
+    [listFailed, setListFailed] = useState(false),
     [onboardingConversation, setOnboardingConversation] = useState(""),
-    // The chat that setup opens, until the person goes to another page.
-    [openingConversation, setOpeningConversation] = useState(""),
     [chatOpen, setChatOpen] = useState(false),
     [error, setError] = useState(""),
     [running, setRunning] = useState(0),
@@ -207,7 +206,11 @@ function Relay({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false));
   }, []);
   useEffect(() => {
-    if (user) loadWorkspaces().catch((e) => setError(e.message));
+    if (user)
+      loadWorkspaces().catch((e) => {
+        setListFailed(true);
+        setError(e.message);
+      });
   }, [user, loadWorkspaces]);
   const refresh = useCallback(async () => {
     if (!wid) return;
@@ -226,7 +229,6 @@ function Relay({ children }: { children: ReactNode }) {
     setMembers([]);
     setBadge(0);
     setOnboardingConversation("");
-    setOpeningConversation("");
     if (wid) {
       localStorage.setItem("workspace", wid);
       refresh().catch((e) => setError(e.message));
@@ -274,9 +276,9 @@ function Relay({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     // Braces matter: newer browsers return a promise here, not a clean-up.
     window.scrollTo(0, 0);
-    if (view !== "inbox") setOpeningConversation("");
   }, [view]);
-  if (loading)
+  // The menu needs the list too: without it, its links have nowhere to lead.
+  if (loading || (user && !workspaces && !listFailed))
     return (
       <main className="grid min-h-screen place-items-center text-sm text-muted-foreground">
         Opening your workspace…
@@ -292,7 +294,8 @@ function Relay({ children }: { children: ReactNode }) {
     );
   const navigation = {
     view,
-    pathTo: (screen: Screen) => screenPath(wid || homeId, screen),
+    pathTo: (screen: Screen) =>
+      screenPath(wid || homeId || path.workspace, screen),
     canManageWorkspace: !!workspace && workspace.role !== "agent",
     unread: badge,
   };
@@ -313,11 +316,7 @@ function Relay({ children }: { children: ReactNode }) {
     open: (screen) => navigate(screenPath(wid, screen)),
     draftStore,
     onboardingConversation,
-    openingConversation,
-    startConversation: (id) => {
-      setOnboardingConversation(id);
-      setOpeningConversation(id);
-    },
+    setOnboardingConversation,
     setChatOpen,
   };
   const heading = screenHeading(
@@ -383,7 +382,7 @@ function Relay({ children }: { children: ReactNode }) {
                       )?.role;
                       const next =
                         view === "settings"
-                          ? `settings/${path.section}`
+                          ? `settings/${path.item}`
                           : role === "agent"
                             ? "settings/business"
                             : "users";
@@ -447,13 +446,9 @@ function Relay({ children }: { children: ReactNode }) {
               </CardContent>
             </Card>
           )}
-          {!workspaces || (!workspace && !path.workspace && home) ? (
-            !error && (
-              <p className="text-sm text-muted-foreground">
-                Opening your workspace…
-              </p>
-            )
-          ) : !workspace && path.workspace ? (
+          {!workspaces ||
+          (!workspace && !path.workspace && home) ? null : !workspace &&
+            path.workspace ? (
             <ScreenNotice
               title="This workspace is not available"
               hint="It may have been removed, or your account may not have access to it."

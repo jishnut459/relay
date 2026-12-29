@@ -1,1 +1,4 @@
-export { InboxScreen as default } from "@/components/screens";
+/** The layout shows the screen. */
+export default function InboxPage() {
+  return null;
+}
