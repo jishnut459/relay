@@ -161,7 +161,11 @@ function Relay({ children }: { children: ReactNode }) {
       current = false;
     };
   }, [invite]);
-  const workspace = workspaces?.find((w) => w.id === path.workspace);
+  // Addresses made before workspaces had numbers hold the id.
+  const workspace = workspaces?.find(
+    (w) => String(w.number) === path.workspace || w.id === path.workspace,
+  );
+  const oldAddress = !!workspace && workspace.id === path.workspace;
   const wid = workspace?.id ?? "";
   const workspaceScope = useRef(wid);
   workspaceScope.current = wid;
@@ -188,7 +192,9 @@ function Relay({ children }: { children: ReactNode }) {
     }
   };
   const loadWorkspaces = useCallback(async () => {
-    setWorkspaces(await api<Workspace[]>("/workspaces"));
+    const list = await api<Workspace[]>("/workspaces");
+    setWorkspaces(list);
+    return list;
   }, []);
   useEffect(() => {
     emailLink.current = location.search;
@@ -251,22 +257,29 @@ function Relay({ children }: { children: ReactNode }) {
         setError(e.message),
       );
   }, [wid, revision, refresh, loadWorkspaces]);
-  const homeId = home?.id;
+  const number = workspace?.number;
   useEffect(() => {
-    if (!user || pathname !== "/" || !homeId) return;
+    if (!oldAddress) return;
+    const rest = pathname.split("/").slice(3).join("/");
+    navigate(screenPath(number, rest) + location.search, { replace: true });
+  }, [oldAddress, number, pathname, navigate]);
+  const homeNumber = home?.number;
+  useEffect(() => {
+    if (!user || pathname !== "/" || !homeNumber) return;
     // The query keeps an invitation link working after a reload.
-    navigate(screenPath(homeId, entryScreen.current) + location.search, {
+    navigate(screenPath(homeNumber, entryScreen.current) + location.search, {
       replace: true,
     });
     entryScreen.current = "inbox";
-  }, [user, pathname, homeId, navigate]);
+  }, [user, pathname, homeNumber, navigate]);
   /** Opens a workspace that is new to the list. */
   const openNewWorkspace = async (id: string, screen: Screen) => {
     localStorage.setItem("workspace", id);
     // The entry page moves on by itself once the list arrives.
     if (pathname === "/") entryScreen.current = screen;
-    await loadWorkspaces();
-    if (pathname !== "/") navigate(screenPath(id, screen));
+    const list = await loadWorkspaces();
+    if (pathname !== "/")
+      navigate(screenPath(list.find((w) => w.id === id)?.number, screen));
   };
   const create = async (name: string) => {
     const w = await api<{ id: string }>("/workspaces", "POST", { name });
@@ -295,7 +308,7 @@ function Relay({ children }: { children: ReactNode }) {
   const navigation = {
     view,
     pathTo: (screen: Screen) =>
-      screenPath(wid || homeId || path.workspace, screen),
+      screenPath(number ?? homeNumber ?? path.workspace, screen),
     canManageWorkspace: !!workspace && workspace.role !== "agent",
     unread: badge,
   };
@@ -312,8 +325,8 @@ function Relay({ children }: { children: ReactNode }) {
       await refresh();
       await loadWorkspaces();
     },
-    pathTo: (screen) => screenPath(wid, screen),
-    open: (screen) => navigate(screenPath(wid, screen)),
+    pathTo: (screen) => screenPath(workspace.number, screen),
+    open: (screen) => navigate(screenPath(workspace.number, screen)),
     draftStore,
     onboardingConversation,
     setOnboardingConversation,
@@ -377,16 +390,14 @@ function Relay({ children }: { children: ReactNode }) {
                     onValueChange={(value) => {
                       // Stay on the same screen. User management is not
                       // open to agents, so they land on Settings instead.
-                      const role = workspaces?.find(
-                        (w) => w.id === value,
-                      )?.role;
+                      const chosen = workspaces?.find((w) => w.id === value);
                       const next =
                         view === "settings"
                           ? `settings/${path.item}`
-                          : role === "agent"
+                          : chosen?.role === "agent"
                             ? "settings/business"
                             : "users";
-                      navigate(screenPath(value, next));
+                      navigate(screenPath(chosen?.number, next));
                     }}
                     className="workspace-select"
                   >
@@ -447,13 +458,14 @@ function Relay({ children }: { children: ReactNode }) {
             </Card>
           )}
           {!workspaces ||
+          oldAddress ||
           (!workspace && !path.workspace && home) ? null : !workspace &&
             path.workspace ? (
             <ScreenNotice
               title="This workspace is not available"
               hint="It may have been removed, or your account may not have access to it."
               action={home ? "Go to Team Inbox" : "Continue"}
-              href={screenPath(homeId, "inbox")}
+              href={screenPath(homeNumber, "inbox")}
             />
           ) : !workspace && invite ? (
             <p className="text-sm text-muted-foreground">
@@ -502,7 +514,7 @@ function Relay({ children }: { children: ReactNode }) {
               title="Only owners and admins can open this page"
               hint="Ask an owner or admin of this workspace if you need it."
               action="Go to Team Inbox"
-              href={screenPath(wid, "inbox")}
+              href={screenPath(number, "inbox")}
             />
           ) : (
             <RelayContext.Provider key={wid} value={relay}>

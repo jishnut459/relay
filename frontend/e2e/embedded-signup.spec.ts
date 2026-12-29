@@ -81,6 +81,7 @@ for (const [order, coexistence] of [
           json: [
             {
               id: "business",
+              number: 100001,
               name: "Live setup",
               role: "owner",
               profile: { business: "Customer support", timezone: "UTC" },

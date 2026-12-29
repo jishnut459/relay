@@ -1078,15 +1078,17 @@ test.describe("device Back", () => {
     await page.getByRole("button", { name: "Accept invitation" }).click();
     await expect(replyBox(page)).toHaveCount(0);
     await expect.poll(() => depth(page)).toBe(0);
-    await expect(page).toHaveURL(`${origin}/w/${joined.id}/inbox`);
+    const workspaces: { id: string; number: number }[] =
+      await api("/workspaces");
+    const inboxOf = (id: string) =>
+      `${origin}/w/${workspaces.find((w) => w.id === id)!.number}/inbox`;
+    await expect(page).toHaveURL(inboxOf(joined.id));
     // Back leads through the inbox from before, now without the used link.
     await page.goBack();
     await expect(replyBox(page)).toBeVisible();
     expect(page.url()).not.toContain("invite");
     await page.goBack();
-    await expect(page).toHaveURL(
-      `${origin}${base.replace("/workspaces", "/w")}/inbox`,
-    );
+    await expect(page).toHaveURL(inboxOf(base.split("/")[2]));
     await expect.poll(() => depth(page)).toBe(0);
     await page.goBack();
     await expect(page).toHaveURL("about:blank");

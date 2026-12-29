@@ -157,7 +157,7 @@ func fail(w http.ResponseWriter, err error) bool {
 	return false
 }
 func (s *Server) workspaces(w http.ResponseWriter, r *http.Request, a actor) {
-	rows, e := s.Pool.Query(r.Context(), `SELECT w.id,w.name,w.profile,m.role FROM workspaces w JOIN workspace_members m ON m.workspace_id=w.id WHERE m.user_id=$1 ORDER BY w.created_at`, a.ID)
+	rows, e := s.Pool.Query(r.Context(), `SELECT w.id,w.number,w.name,w.profile,m.role FROM workspaces w JOIN workspace_members m ON m.workspace_id=w.id WHERE m.user_id=$1 ORDER BY w.created_at`, a.ID)
 	if fail(w, e) {
 		return
 	}
@@ -165,11 +165,12 @@ func (s *Server) workspaces(w http.ResponseWriter, r *http.Request, a actor) {
 	out := []any{}
 	for rows.Next() {
 		var id, name, role string
+		var number int
 		var p json.RawMessage
-		if fail(w, rows.Scan(&id, &name, &p, &role)) {
+		if fail(w, rows.Scan(&id, &number, &name, &p, &role)) {
 			return
 		}
-		out = append(out, map[string]any{"id": id, "name": name, "profile": p, "role": role})
+		out = append(out, map[string]any{"id": id, "number": number, "name": name, "profile": p, "role": role})
 	}
 	if fail(w, rows.Err()) {
 		return

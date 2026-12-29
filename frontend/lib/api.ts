@@ -57,6 +57,8 @@ async function call<T>(
 export type User = { id: string; email: string };
 export type Workspace = {
   id: string;
+  /** Stands for the workspace in addresses. */
+  number: number;
   name: string;
   role: "owner" | "admin" | "agent";
   profile: { business?: string; timezone?: string; team_done?: boolean };
@@ -116,6 +118,8 @@ export type ContactInsights = {
 };
 export type Conversation = {
   id: string;
+  /** Stands for the chat in addresses. Counts within the workspace. */
+  number: number;
   name: string;
   phone: string;
   status: string;

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/mail"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -548,6 +549,15 @@ func (s *Server) editMember(w http.ResponseWriter, r *http.Request, a actor) {
 // Used by the list and all conversation endpoints, including attachments and audit.
 func (s *Server) authorizeConversation(w http.ResponseWriter, r *http.Request, a actor) bool {
 	id := r.PathValue("conversation")
+	// Addresses name a chat by its number within the workspace.
+	if number, err := strconv.ParseInt(id, 10, 32); err == nil {
+		err = s.Pool.QueryRow(r.Context(), `SELECT id FROM conversations WHERE workspace_id=$1 AND number=$2`, a.Workspace, number).Scan(&id)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			fail(w, err)
+			return false
+		}
+		r.SetPathValue("conversation", id)
+	}
 	if !uuid(id) {
 		problem(w, 404, "Conversation not found")
 		return false

@@ -16,10 +16,14 @@ async function post(page: Page, path: string, data: unknown, method = "POST") {
   const text = await response.text();
   return text ? JSON.parse(text) : undefined;
 }
-async function newWorkspace(page: Page, name: string): Promise<string> {
+type Numbered = { id: string; number: number };
+async function newWorkspace(page: Page, name: string): Promise<Numbered> {
   const { id } = await post(page, "/workspaces", { name });
   await post(page, `/workspaces/${id}/connection`, { mode: "fake" }, "PUT");
-  return id;
+  const list: Numbered[] = await (
+    await page.request.get("/api/v1/workspaces")
+  ).json();
+  return list.find((workspace) => workspace.id === id)!;
 }
 const title = (page: Page, name: string) =>
   page.getByRole("heading", { name, exact: true, level: 1 });
@@ -32,9 +36,10 @@ async function signIn(page: Page) {
 // One account and one sign-up for the whole file: the API limits auth calls.
 test.describe.configure({ mode: "serial" });
 let page: Page;
-let first: string;
-let second: string;
-const at = (screen: string, id = first) => `${origin}/w/${id}/${screen}`;
+let first: Numbered;
+let second: Numbered;
+const at = (screen: string, { number } = first) =>
+  `${origin}/w/${number}/${screen}`;
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(90_000);
   page = await browser.newPage({ baseURL: origin });
@@ -139,32 +144,34 @@ test("unsaved settings survive a change of section", async () => {
   await expect(name).toHaveValue("Not saved yet");
 });
 
-/** A chat from this customer, returning its id. */
-async function newChat(name: string, phone: string): Promise<string> {
-  const base = `/workspaces/${first}`;
+/** A chat from this customer. */
+async function newChat(name: string, phone: string): Promise<Numbered> {
+  const base = `/workspaces/${first.id}`;
   await post(page, `${base}/fake/inbound`, {
     id: crypto.randomUUID(),
     name,
     phone,
     body: `Hello from ${name}`,
   });
-  let id: string | undefined;
+  let found: Numbered | undefined;
   await expect
     .poll(async () => {
-      const chats: { id: string; name: string }[] = await (
+      const chats: (Numbered & { name: string })[] = await (
         await page.request.get(`/api/v1${base}/conversations`)
       ).json();
-      return (id = chats.find((chat) => chat.name === name)?.id);
+      return (found = chats.find((chat) => chat.name === name))?.id;
     })
     .toBeTruthy();
-  return id!;
+  return found!;
 }
 const messages = (name: string) =>
   page.locator(".bubble", { hasText: `Hello from ${name}` });
 
 test("each chat has an address", async () => {
-  const asha = await newChat("Asha", "919800000001");
-  const ravi = await newChat("Ravi", "919800000002");
+  const { number: asha } = await newChat("Asha", "919800000001");
+  const chat = await newChat("Ravi", "919800000002");
+  const ravi = chat.number;
+  expect([asha, ravi]).toEqual([1, 2]);
   await page.goto(at("inbox"));
   const requests: string[] = [];
   const listen = (request: { url(): string }) => requests.push(request.url());
@@ -191,15 +198,28 @@ test("each chat has an address", async () => {
   await expect(messages("Ravi")).toBeVisible();
 });
 
+test("addresses with long ids lead to the short ones", async () => {
+  const chat = await newChat("Ravi", "919800000002");
+  await page.goto("about:blank");
+  await page.goto(`${origin}/w/${first.id}/inbox/${chat.id}`);
+  await expect(messages("Ravi").first()).toBeVisible();
+  await expect(page).toHaveURL(at(`inbox/${chat.number}`));
+  await page.goBack();
+  await expect(page).toHaveURL("about:blank");
+  await page.goto(`${origin}/w/${first.id}/settings/team?from=email`);
+  await expect(title(page, "Settings")).toBeVisible();
+  await expect(page).toHaveURL(`${at("settings/team")}?from=email`);
+});
+
 test("a chat that cannot be opened leads to the list", async () => {
-  for (const id of [crypto.randomUUID(), "nothing"]) {
+  for (const id of [crypto.randomUUID(), "nothing", "counts", "999"]) {
     await page.goto(at(`inbox/${id}`));
     await expect(page.getByText("no longer available")).toBeVisible();
     await expect(page).toHaveURL(at("inbox"));
   }
   // A chat of one workspace does not open in another.
-  const id = await newChat("Meera", "919800000003");
-  await page.goto(at(`inbox/${id}`, second));
+  const meera = await newChat("Meera", "919800000003");
+  await page.goto(at(`inbox/${meera.number}`, second));
   await expect(page.getByText("no longer available")).toBeVisible();
   await expect(messages("Meera")).toHaveCount(0);
 });
@@ -207,7 +227,7 @@ test("a chat that cannot be opened leads to the list", async () => {
 test("templates, their editor and a new one have addresses", async () => {
   const draft = async (name: string): Promise<string> =>
     (
-      await post(page, `/workspaces/${first}/template-drafts`, {
+      await post(page, `/workspaces/${first.id}/template-drafts`, {
         name,
         language: "en_US",
         category: "UTILITY",
@@ -285,7 +305,8 @@ test("another workspace's address opens nothing", async () => {
   const requests: string[] = [];
   const listen = (request: { url(): string }) => requests.push(request.url());
   page.on("request", listen);
-  const foreign = crypto.randomUUID();
+  // Workspace numbers have six digits.
+  const foreign = { id: "", number: 99999 };
   await page.goto(at("reports", foreign));
   await expect(title(page, "This workspace is not available")).toBeVisible();
   await expect(page).toHaveURL(at("reports", foreign));
@@ -325,7 +346,7 @@ test("a new workspace opens its setup", async () => {
   await dialog.getByLabel("Workspace name").fill("Third shop");
   await dialog.getByRole("button", { name: "Create workspace" }).click();
   await expect(page).toHaveURL(/\/w\/[^/]+\/setup$/);
-  expect(page.url()).not.toContain(first);
+  expect(page.url()).not.toContain(String(first.number));
   await expect(dialog).toHaveCount(0);
 });
 
