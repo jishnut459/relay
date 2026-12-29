@@ -1,8 +1,6 @@
 import type { LibraryEntry, Purpose } from "./api";
 import {
-  contactNameFor,
   languageLabel,
-  templateFields,
   templateMatches,
   templateValue,
 } from "./whatsapp-templates.ts";
@@ -200,29 +198,13 @@ export function primaryAction(
   if (entry.status === "REJECTED" && canCopy(entry)) return "fix";
 }
 
-const nameFields = (entry: LibraryEntry) =>
-  [...templateFields(entry.body), entry.header_parameter].filter((field) =>
-    contactNameFor(field ?? "", "x"),
-  );
-
-export const hasCustomerName = (entry: LibraryEntry) =>
-  nameFields(entry).length > 0;
-
-/** The saved examples, with the customer's name filled in where it goes. */
-export function valuesFor(entry: LibraryEntry, customer: string) {
-  const examples = entry.examples ?? {};
-  const values = { ...examples };
-  const name = customer.trim();
-  if (name)
-    for (const field of nameFields(entry))
-      values[field] = contactNameFor(field, name);
+/** The saved samples, as the preview shows them. */
+export function valuesFor(entry: LibraryEntry) {
+  const values = entry.examples ?? {};
   const field = entry.header_parameter;
   return {
     values,
-    headerValue: field
-      ? (name && contactNameFor(field, name)) ||
-        templateValue(examples, `header:${field}`)
-      : "",
+    headerValue: field ? templateValue(values, `header:${field}`) : "",
   };
 }
 

@@ -163,6 +163,7 @@ export function TemplateBuilder({
     !Object.hasOwn(languages, definition.language),
   );
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState<"draft" | "review" | null>(null);
   const [error, setError] = useState("");
   const [hint, setHint] = useState("");
   const [emoji, setEmoji] = useState(false);
@@ -318,6 +319,7 @@ export function TemplateBuilder({
 
   async function save(submit: boolean) {
     setBusy(true);
+    setSaving(submit ? "review" : "draft");
     setError("");
     try {
       const examples = Object.fromEntries(
@@ -366,6 +368,7 @@ export function TemplateBuilder({
       );
     } finally {
       setBusy(false);
+      setSaving(null);
     }
   }
 
@@ -413,7 +416,11 @@ export function TemplateBuilder({
 
   return (
     <>
-      <MakerBar title="Edit template" disabled={busy} onBack={leave} />
+      <MakerBar
+        title={initial.id ? "Edit template" : "Create template"}
+        disabled={busy}
+        onBack={leave}
+      />
       <MakerBody
         message={
           phone ? (
@@ -877,14 +884,18 @@ export function TemplateBuilder({
             disabled={busy}
             onClick={() => void save(false)}
           >
-            Save draft
+            {saving === "draft" ? "Saving…" : "Save draft"}
           </Button>
           <Button
             className="max-sm:flex-1"
             disabled={busy || !connected}
             onClick={submit}
           >
-            {simulated ? "Submit for simulated review" : "Submit for review"}
+            {saving === "review"
+              ? "Submitting…"
+              : simulated
+                ? "Submit for simulated review"
+                : "Submit for review"}
           </Button>
         </div>
       </footer>

@@ -34,9 +34,11 @@ test.beforeEach(async ({ page, context, baseURL }) => {
 });
 
 const start = (page: Page) =>
-  page.getByRole("dialog", { name: "Create template" });
+  page
+    .getByRole("dialog", { name: "Create template" })
+    .filter({ hasText: "Choose a template to start from" });
 const editor = (page: Page) =>
-  page.getByRole("dialog", { name: "Edit template" });
+  page.getByRole("dialog", { name: "Create template" });
 const body = (page: Page) =>
   editor(page).getByRole("textbox", { name: "Body", exact: true });
 const sample = (page: Page, field: string, part = "body") =>

@@ -116,7 +116,6 @@ export function WhatsAppTemplateLibrary({
   // Phones have no Approved filter, so it must not stay on unseen.
   if (phone && status === "approved") setStatus("");
   const searchOpen = !phone || searching || !!search;
-  const [customer, setCustomer] = useState("Priya");
   /** The template being made. Without a draft, the ready-made ones come first. */
   const [making, setMaking] = useState<{
     /** The entry whose draft this is. A copy has none yet. */
@@ -312,8 +311,6 @@ export function WhatsAppTemplateLibrary({
     base,
     row,
     entry,
-    customer,
-    onCustomer: setCustomer,
     onLanguage: (item: LibraryEntry) => view(item, { another: true }),
   });
 
@@ -332,7 +329,10 @@ export function WhatsAppTemplateLibrary({
                 size="icon"
                 aria-label={refreshLabel}
                 title={refreshLabel}
-                onClick={refresh}
+                onClick={() => {
+                  setNotice("");
+                  refresh();
+                }}
                 disabled={loading}
               >
                 <RefreshCw size={16} />
