@@ -81,3 +81,14 @@ Reapplying creates an empty library; restore a backup to recover saved responses
 Migration 000124 adds `messages.template_extra`, the header and button values of a
 queued template send. Stop API and all workers before rolling it back. The down
 migration marks queued and retrying sends that carry these values as failed.
+
+## Short numbers (000126)
+
+Migration 000126 adds `workspaces.number`, a random six-digit number, and
+`conversations.number`, which counts from 1 within each workspace. Web addresses use
+them: `/w/482913/inbox/57`. UUIDs remain the keys everywhere else. Existing rows are
+numbered by the migration, chats in the order of their first message. Database
+defaults and a trigger number new rows, so the previous API version keeps working
+after the migration. Roll the API back before `migrate down 1`: the new version reads
+these columns. Reapplying gives workspaces other numbers, so short links shared
+before the rollback stop working.

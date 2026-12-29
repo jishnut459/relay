@@ -19,8 +19,10 @@ export type Screen =
   | `settings/${SettingsSection}`;
 
 /** The address of a screen. A screen without its workspace is the entry page. */
-export const screenPath = (workspace: string | undefined, screen: string) =>
-  workspace ? `/w/${encodeURIComponent(workspace)}/${screen}` : "/";
+export const screenPath = (
+  workspace: string | number | undefined,
+  screen: string,
+) => (workspace ? `/w/${encodeURIComponent(workspace)}/${screen}` : "/");
 
 /** A mistyped address can hold a broken escape. */
 function decode(part: string) {

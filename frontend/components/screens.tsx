@@ -2,6 +2,7 @@
 
 import { TriangleAlert } from "lucide-react";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import { AgentPerformance } from "@/components/agent-performance";
 import {
   AutomationsPage,
@@ -11,11 +12,58 @@ import { FakeMessage } from "@/components/fake-message";
 import { Inbox } from "@/components/inbox";
 import { Onboarding, OnboardingThread } from "@/components/onboarding";
 import { useRelay } from "@/components/relay-context";
-import { closeItem, openItem } from "@/components/screen-link";
+import { closeItem, openItem, replaceItem } from "@/components/screen-link";
 import { Button } from "@/components/ui/button";
 import { UpcomingSection } from "@/components/upcoming-section";
 import { UserManagement } from "@/components/user-management";
+import { api, type Conversation } from "@/lib/api";
 import { readPath } from "@/lib/screens";
+
+/** An id the API never has, so the inbox says that the chat is not available. */
+const missing = "missing";
+const chatAddress =
+  /^(\d{1,9}|[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12})$/i;
+
+/**
+ * The id of the chat that the address names by its number. While the API is
+ * asked for it, this is the chat before, or undefined for the first one.
+ */
+function useAddressedChat(item: string) {
+  const { base, run, revision, pathTo } = useRelay();
+  const [ids, setIds] = useState<Record<string, string>>({});
+  const id = !item ? "" : chatAddress.test(item) ? ids[item] : missing;
+  const [last, setLast] = useState(id);
+  if (id !== undefined && id !== last) setLast(id);
+  const remember = (chat: Conversation) =>
+    setIds((ids) => ({ ...ids, [chat.number]: chat.id }));
+  const pending = id === undefined;
+  useEffect(() => {
+    if (!pending) return;
+    let current = true;
+    api<Conversation>(`${base}/conversations/${item}`)
+      .then((chat) => {
+        if (!current) return;
+        remember(chat);
+        // Links made before chats had numbers hold the id.
+        if (String(chat.number) !== item)
+          replaceItem(pathTo(`inbox/${chat.number}`));
+      })
+      .catch((e: Error & { status?: number }) => {
+        if (!current) return;
+        if (e.status === 403 || e.status === 404)
+          return setIds((ids) => ({ ...ids, [item]: missing }));
+        // The list still works. The next update tries again.
+        setLast((last) => last ?? "");
+        void run(() => Promise.reject(e));
+      });
+    return () => {
+      current = false;
+    };
+    // The rest is new on every render and does not change the question.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending, item, base, revision]);
+  return { selected: id ?? last, remember };
+}
 
 export function InboxScreen() {
   const {
@@ -33,7 +81,8 @@ export function InboxScreen() {
     pathTo,
     setChatOpen,
   } = useRelay();
-  const selected = readPath(usePathname()).item;
+  const { item } = readPath(usePathname());
+  const { selected, remember } = useAddressedChat(item);
   if (connection && connection.status !== "connected")
     return (
       <section
@@ -61,15 +110,20 @@ export function InboxScreen() {
         )}
       </section>
     );
+  if (selected === undefined)
+    return (
+      <p role="status" className="m-auto py-16 text-sm text-muted-foreground">
+        Opening chat…
+      </p>
+    );
   return (
     <Inbox
       key={`${workspace.id}:${onboardingConversation}`}
       selected={selected}
-      onSelect={(id) =>
-        openItem(pathTo(`inbox/${encodeURIComponent(id)}`), {
-          parent: !selected,
-        })
-      }
+      onSelect={(chat) => {
+        remember(chat);
+        openItem(pathTo(`inbox/${chat.number}`), { parent: !item });
+      }}
       onClose={() => closeItem(pathTo("inbox"))}
       firstConversation={onboardingConversation}
       firstConversationBanner={

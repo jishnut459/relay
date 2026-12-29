@@ -145,7 +145,7 @@ export function Inbox({
   toolbarAction?: ReactNode;
   /** The open chat, or empty for the list alone. */
   selected: string;
-  onSelect: (id: string) => void;
+  onSelect: (chat: Conversation) => void;
   /** Closes the open chat. */
   onClose: () => void;
   /** The chat that shows `firstConversationBanner`. */
@@ -949,7 +949,7 @@ export function Inbox({
                   data-chat={c.id}
                   onClick={() => {
                     setActiveSnapshot(c);
-                    if (selected !== c.id) onSelect(c.id);
+                    if (selected !== c.id) onSelect(c);
                   }}
                   className={`conversation-row ${selected === c.id ? "active" : ""} ${c.unread > 0 ? "unread" : ""}`}
                   aria-pressed={selected === c.id}

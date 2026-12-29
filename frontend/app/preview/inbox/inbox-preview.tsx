@@ -83,7 +83,7 @@ export function InboxPreview() {
             run={run}
             busy={busy}
             selected={selected}
-            onSelect={setSelected}
+            onSelect={(chat) => setSelected(chat.id)}
             onClose={() => setSelected("")}
             request={request}
             onChatOpenChange={setChatOpen}

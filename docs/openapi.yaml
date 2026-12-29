@@ -3319,9 +3319,18 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "oneOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            },
+            "description": "The id of the chat, or its number within the workspace"
           },
           {
             "name": "Origin",
@@ -3570,9 +3579,18 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "oneOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            },
+            "description": "The id of the chat, or its number within the workspace"
           },
           {
             "name": "Origin",
@@ -3645,9 +3663,18 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "oneOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            },
+            "description": "The id of the chat, or its number within the workspace"
           }
         ],
         "responses": {
@@ -3701,9 +3728,18 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "oneOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            },
+            "description": "The id of the chat, or its number within the workspace"
           },
           {
             "name": "limit",
@@ -3776,9 +3812,18 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "oneOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            },
+            "description": "The id of the chat, or its number within the workspace"
           },
           {
             "name": "Origin",
@@ -3860,9 +3905,18 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "oneOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            },
+            "description": "The id of the chat, or its number within the workspace"
           },
           {
             "name": "activity",
@@ -3927,9 +3981,18 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "oneOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            },
+            "description": "The id of the chat, or its number within the workspace"
           },
           {
             "name": "message",
@@ -4003,9 +4066,18 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "oneOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            },
+            "description": "The id of the chat, or its number within the workspace"
           },
           {
             "name": "message",
@@ -4541,6 +4613,12 @@
             "type": "string",
             "format": "uuid"
           },
+          "number": {
+            "type": "integer",
+            "minimum": 100000,
+            "maximum": 999999,
+            "description": "Short number for web addresses"
+          },
           "name": {
             "type": "string",
             "maxLength": 120
@@ -4558,6 +4636,7 @@
         },
         "required": [
           "id",
+          "number",
           "name",
           "role",
           "profile"
@@ -5176,6 +5255,11 @@
             "type": "string",
             "format": "uuid"
           },
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Number of the chat within its workspace, for web addresses"
+          },
           "name": {
             "type": "string"
           },
@@ -5253,6 +5337,7 @@
         },
         "required": [
           "id",
+          "number",
           "name",
           "phone",
           "status",

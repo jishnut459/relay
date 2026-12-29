@@ -98,6 +98,7 @@ export function createPreviewRequest(): typeof api {
     threads.set(id, history);
     rows.set(id, {
       id,
+      number: index + 1,
       name,
       phone: "120255501" + String(11 + index),
       status: index === 7 ? "closed" : "open",

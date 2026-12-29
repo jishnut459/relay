@@ -38,7 +38,7 @@ func page(r *http.Request) (int, string) {
 	return api.NormalizePageLimit(n), r.URL.Query().Get("before")
 }
 
-const conversationJSON = `jsonb_build_object('id',c.id,'name',p.name,'phone',p.phone,'status',c.status,'team_id',c.team_id,'assigned_to',c.assigned_to,'unread',c.unread,'tags',c.tags,'last_inbound',c.last_inbound,'updated_at',c.updated_at,'last_message_at',lm.created_at,'last_message_direction',lm.direction,'last_message_state',lm.state,'preview',coalesce(lm.body,''))`
+const conversationJSON = `jsonb_build_object('id',c.id,'number',c.number,'name',p.name,'phone',p.phone,'status',c.status,'team_id',c.team_id,'assigned_to',c.assigned_to,'unread',c.unread,'tags',c.tags,'last_inbound',c.last_inbound,'updated_at',c.updated_at,'last_message_at',lm.created_at,'last_message_direction',lm.direction,'last_message_state',lm.state,'preview',coalesce(lm.body,''))`
 
 // Message position is the same stable arrival order used by the thread timeline.
 // Notes, read receipts and other conversation updates cannot move a chat.
