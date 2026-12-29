@@ -280,6 +280,8 @@ test("switching workspaces keeps the screen", async () => {
 });
 
 test("another workspace's address opens nothing", async () => {
+  // The page before may still be asking for its own workspace.
+  await page.goto("about:blank");
   const requests: string[] = [];
   const listen = (request: { url(): string }) => requests.push(request.url());
   page.on("request", listen);

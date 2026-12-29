@@ -386,6 +386,8 @@ test("expired replies guide template use and mobile actions remain accessible", 
       path: `test-results/inbox-template-mobile-${width}.png`,
     });
   }
+  // A refresh may still be on its way through the changed answers.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("Enter sends one reply or note and Shift+Enter adds a line", async ({
