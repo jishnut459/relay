@@ -67,6 +67,24 @@ func existingAccountEmail(origin string) (Email, error) {
 	})
 }
 
+// PaymentBlockedEmail tells an owner or admin that Meta refuses messages. The
+// link goes to Meta, because Relay takes no payments for messages.
+func PaymentBlockedEmail(workspace, billing string) (Email, error) {
+	return renderEmail(emailContent{
+		Title:  "Meta is blocking messages for " + workspace,
+		Action: "Fix in Meta",
+		URL:    billing,
+		Before: []string{
+			"There is a payment problem, usually no balance or no payment method. Templates are not reaching customers.",
+			"Add funds or fix the payment method in Meta to start sending again.",
+		},
+		After: []string{
+			"You pay Meta directly. Relay never asks for payment details.",
+			"You get this because you are an owner or admin of " + workspace + ".",
+		},
+	})
+}
+
 func renderEmail(content emailContent) (Email, error) {
 	var html strings.Builder
 	if err := relayEmailLayout.Execute(&html, content); err != nil {

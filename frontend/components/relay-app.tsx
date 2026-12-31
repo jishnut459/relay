@@ -15,6 +15,7 @@ import { Auth, notifySessionChange } from "@/components/auth";
 import { CreateWorkspace } from "@/components/create-workspace";
 import { AppSkeleton } from "@/components/loading";
 import { MobileNavigation } from "@/components/mobile-navigation";
+import { PaymentAlert } from "@/components/payment-alert";
 import {
   RelayContext,
   type RelayValue,
@@ -419,6 +420,18 @@ function Relay({ children }: { children: ReactNode }) {
                 </div>
               )}
             </div>
+          )}
+          {workspace && connection?.payment_blocked && (
+            <PaymentAlert
+              waba={connection.waba_id}
+              busy={busy}
+              onFixed={() =>
+                run(async () => {
+                  await api(`${base}/payment-alert`, "DELETE");
+                  await refresh();
+                })
+              }
+            />
           )}
           {error && (
             <div

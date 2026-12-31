@@ -2072,6 +2072,61 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace}/payment-alert": {
+      "delete": {
+        "operationId": "clearPaymentAlert",
+        "summary": "End the payment alert (owner/admin)",
+        "description": "For someone who fixed the payment in Meta. Has no effect without an open alert. Another refusal opens a new one.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must exactly match APP_ORIGIN"
+          },
+          {
+            "name": "X-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No alert is open"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace}/connection/setup": {
       "get": {
         "operationId": "connectionSetup",
@@ -5281,6 +5336,10 @@
           },
           "waba_id": {
             "type": "string"
+          },
+          "payment_blocked": {
+            "type": "boolean",
+            "description": "Meta refuses messages for a payment problem. Only for owners and admins."
           }
         },
         "required": [

@@ -130,6 +130,7 @@ func (s *Server) Register(m *http.ServeMux) {
 	s.route(m, "POST /api/v1/workspaces/{workspace}/proofread", false, s.proofread)
 	s.route(m, "PUT /api/v1/workspaces/{workspace}/connection", true, s.connect)
 	s.route(m, "DELETE /api/v1/workspaces/{workspace}/connection", true, s.disconnect)
+	s.route(m, "DELETE /api/v1/workspaces/{workspace}/payment-alert", true, s.clearPaymentAlert)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/conversations", false, s.conversations)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/conversations/counts", false, s.conversationCounts)
 	s.route(m, "GET /api/v1/workspaces/{workspace}/reports/agent-performance", true, s.agentPerformance)

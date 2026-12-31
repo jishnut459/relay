@@ -92,3 +92,10 @@ defaults and a trigger number new rows, so the previous API version keeps workin
 after the migration. Roll the API back before `migrate down 1`: the new version reads
 these columns. Reapplying gives workspaces other numbers, so short links shared
 before the rollback stop working.
+
+## Payment alerts (000128)
+
+Migration 000128 adds `payment_alerts`, one row for each workspace that Meta has
+refused for a payment problem, and `delivery_events.error_code`. Roll the API and
+workers back before `migrate down 1`: the new version reads both. The rollback
+forgets open alerts and failure codes. Messages keep their state.

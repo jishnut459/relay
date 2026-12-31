@@ -100,6 +100,9 @@ export type Connection = {
   mode?: string;
   local: boolean;
   phone_id?: string;
+  waba_id?: string;
+  /** Meta refuses messages for a payment problem. Agents do not get this. */
+  payment_blocked?: boolean;
   account_type?: "dedicated" | "coexistence";
   history_sync?: "pending" | "complete" | "declined" | "failed";
 };

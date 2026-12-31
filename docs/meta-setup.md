@@ -318,6 +318,17 @@ Meta-side registrations and subscriptions require separate review in WhatsApp
 Manager. A backup may retain encrypted attempt data until its normal retention
 window ends.
 
+## Payment problems at Meta
+
+Meta refuses messages with code `131042` when it cannot charge the WhatsApp account.
+It does not say whether the balance is empty or the payment method is missing or
+failing, and it has no API for the balance. Relay then shows owners and admins a
+banner, emails each of them once, and links to the account's billing page at Meta.
+
+The alert ends when Meta reports a template, sent after the block, as sent,
+delivered or read, or when an owner or admin selects **I've fixed it**. Refused
+messages are not sent again. A real refusal still needs live acceptance.
+
 ## Uncertain sends and reconciliation
 
 Before the live message POST, the worker commits a `sending` intent with the

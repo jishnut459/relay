@@ -1376,7 +1376,11 @@ export function Inbox({
                                     ? " · Retrying automatically"
                                     : m.failure.includes("Choose a template")
                                       ? ""
-                                      : " · Send a new reply to try again"}
+                                      : m.failure.includes("payment problem")
+                                        ? agent
+                                          ? " · Tell a workspace admin, who can fix it in Meta"
+                                          : " · Fix the payment in Meta, then send it again"
+                                        : " · Send a new reply to try again"}
                               </p>
                             )}
                             {m.state === "failed" &&
