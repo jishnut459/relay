@@ -365,7 +365,11 @@ test("owner reviews drafts and an agent sends an approved template after expiry"
       .filter({ hasText: "Friday at noon" });
     await expect(message.getByText("read", { exact: true })).toBeVisible();
     await expect(message).toContainText("Visit Cleaning");
-    await expect(message).toContainText("[Directions]");
+    await expect(
+      message
+        .getByRole("list", { name: "Template buttons" })
+        .getByText("Directions"),
+    ).toBeVisible();
     await expect(suggestions(agent)).toBeVisible();
     await webhook("Confirm", now(), true);
     await expect(
