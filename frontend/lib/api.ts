@@ -150,7 +150,16 @@ export type Message = {
   media_failure: string;
   client_key?: string | null;
   simulated_template?: boolean;
+  /** The parts of a sent template. Null for any other message. */
+  template_layout?: SentTemplate | null;
   created_at: string;
+};
+export type SentTemplate = {
+  place?: { name: string; address: string };
+  header: string;
+  body: string;
+  footer: string;
+  buttons: { type: TemplateButton["type"]; text: string }[];
 };
 export type TemplateButton = {
   type: "QUICK_REPLY" | "URL" | "PHONE_NUMBER" | "COPY_CODE";

@@ -191,4 +191,17 @@ func TestLocationHeaderSend(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT state,body FROM messages WHERE id=$1`, id).Scan(&state, &body); err != nil || state != "sent" || body != "Relay Bakes\nMG Road, Kochi\n\nHi Mira, it is ready." {
 		t.Fatal(err, state, body)
 	}
+	// The inbox draws the parts. A plain message has none, and neither has
+	// another workspace's view.
+	owner.request("POST", messages, map[string]any{"body": "Call back", "note": true, "client_key": "location-note"}, 201)
+	var shown []struct {
+		ID     string
+		Layout *sentTemplate `json:"template_layout"`
+	}
+	_ = json.Unmarshal(owner.request("GET", messages, nil, 200), &shown)
+	if len(shown) != 2 || shown[0].Layout != nil || shown[1].ID != id || shown[1].Layout == nil ||
+		*shown[1].Layout.Place != (sentPlace{Name: "Relay Bakes", Address: "MG Road, Kochi"}) || shown[1].Layout.Body != "Hi Mira, it is ready." {
+		t.Fatal(shown)
+	}
+	other.request("GET", messages, nil, 403)
 }

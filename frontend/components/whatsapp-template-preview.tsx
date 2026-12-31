@@ -11,7 +11,7 @@ import {
 } from "@/lib/whatsapp-templates";
 import { formatted, highlight } from "@/components/whatsapp-text";
 
-const buttonIcons = {
+export const buttonIcons = {
   QUICK_REPLY: Reply,
   URL: ExternalLink,
   PHONE_NUMBER: Phone,
@@ -19,7 +19,7 @@ const buttonIcons = {
 };
 
 /** A drawn map. It stands for any place, so nothing loads from outside. */
-function PlaceCard({ place }: { place: Place }) {
+export function PlaceCard({ place }: { place: Place }) {
   return (
     <div className="mb-2">
       <div className="relative grid h-28 place-items-center overflow-hidden rounded-md bg-[#e4ebe0]">

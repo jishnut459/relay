@@ -1,4 +1,8 @@
 "use client";
+import {
+  SentTemplateButtons,
+  SentTemplateText,
+} from "@/components/sent-template";
 import { formatted } from "@/components/whatsapp-text";
 import {
   useCallback,
@@ -1256,6 +1260,28 @@ export function Inbox({
                           </div>
                         );
                       const m = item.message;
+                      const attachment = m.media_id && (
+                        <a
+                          className="flex items-center gap-2 underline text-primary my-2"
+                          href={`/api/v1${base}/media/${m.media_id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {m.media_type?.startsWith("image/") ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={`/api/v1${base}/media/${m.media_id}`}
+                              alt="Attachment"
+                              className="max-h-64 w-full rounded-md object-cover"
+                            />
+                          ) : (
+                            <>
+                              <Paperclip size={13} />
+                              Attachment
+                            </>
+                          )}
+                        </a>
+                      );
                       const before = all[index - 1];
                       // Follow-ups from the same side share one sender label.
                       const grouped =
@@ -1287,7 +1313,16 @@ export function Inbox({
                                 "Team reply"
                               )}
                             </p>
-                            {formatted(m.body)}
+                            {m.template_layout ? (
+                              <>
+                                {attachment}
+                                <SentTemplateText
+                                  template={m.template_layout}
+                                />
+                              </>
+                            ) : (
+                              formatted(m.body)
+                            )}
                             {m.media_state === "pending" && (
                               <p
                                 className="text-xs text-muted-foreground mt-2"
@@ -1320,28 +1355,7 @@ export function Inbox({
                                 )}
                               </div>
                             )}
-                            {m.media_id && (
-                              <a
-                                className="flex items-center gap-2 underline text-primary my-2"
-                                href={`/api/v1${base}/media/${m.media_id}`}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                {m.media_type?.startsWith("image/") ? (
-                                  // eslint-disable-next-line @next/next/no-img-element
-                                  <img
-                                    src={`/api/v1${base}/media/${m.media_id}`}
-                                    alt="Attachment"
-                                    className="max-h-64 w-full rounded-md object-cover"
-                                  />
-                                ) : (
-                                  <>
-                                    <Paperclip size={13} />
-                                    Attachment
-                                  </>
-                                )}
-                              </a>
-                            )}
+                            {!m.template_layout && attachment}
                             <div className="message-meta flex items-center gap-1 text-muted-foreground">
                               <time>
                                 {new Date(m.created_at).toLocaleTimeString([], {
@@ -1413,6 +1427,11 @@ export function Inbox({
                                     await loadMessages();
                                   })
                                 }
+                              />
+                            )}
+                            {m.template_layout && (
+                              <SentTemplateButtons
+                                buttons={m.template_layout.buttons}
                               />
                             )}
                           </div>

@@ -133,7 +133,7 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, a actor) {
 		problem(w, 400, "Invalid cursor")
 		return
 	}
-	s.list(w, r, `SELECT jsonb_build_object('id',id,'position',position,'body',body,'direction',direction,'state',state,'failure',failure,'media_id',media_id,'media_type',(SELECT content_type FROM media WHERE media.workspace_id=messages.workspace_id AND media.id=messages.media_id),'media_state',media_state,'media_failure',media_failure,'client_key',client_key,'created_at',created_at,'simulated_template',connection_mode='fake' AND template_name<>'') FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND ($3='' OR position<(SELECT position FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND id=nullif($3,'')::uuid)) ORDER BY position DESC LIMIT $4`, a.Workspace, r.PathValue("conversation"), b, n)
+	s.list(w, r, `SELECT jsonb_build_object('id',id,'position',position,'body',body,'direction',direction,'state',state,'failure',failure,'media_id',media_id,'media_type',(SELECT content_type FROM media WHERE media.workspace_id=messages.workspace_id AND media.id=messages.media_id),'media_state',media_state,'media_failure',media_failure,'client_key',client_key,'created_at',created_at,'simulated_template',connection_mode='fake' AND template_name<>'','template_layout',nullif(template_layout,'{}')) FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND ($3='' OR position<(SELECT position FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND id=nullif($3,'')::uuid)) ORDER BY position DESC LIMIT $4`, a.Workspace, r.PathValue("conversation"), b, n)
 }
 func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a actor) {
 	if !s.conversationExists(w, r, a) {
@@ -362,7 +362,7 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 		problem(w, 400, "Header and button values require a selected template")
 		return
 	}
-	extraJSON := []byte("{}")
+	extraJSON, layout := []byte("{}"), []byte("{}")
 	if len(in.ExtraValues) > 0 {
 		extraJSON, _ = json.Marshal(in.ExtraValues)
 	}
@@ -399,7 +399,11 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 				}
 				values, err := t.orderedValues(in.TemplateValues, in.NamedValues)
 				if err == nil {
-					in.Body, err = t.render(values, in.ExtraValues)
+					var sent sentTemplate
+					if sent, err = t.fill(values, in.ExtraValues); err == nil {
+						in.Body = sent.text()
+						layout, err = json.Marshal(sent)
+					}
 				}
 				if err != nil {
 					problem(w, 400, err.Error())
@@ -507,7 +511,7 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, a actor) {
 	}
 	var id string
 	valuesJSON, _ := json.Marshal(savedValues)
-	e = tx.QueryRow(r.Context(), `INSERT INTO messages(workspace_id,conversation_id,direction,body,media_id,client_key,state,template_name,template_language,template_values,connection_mode,connection_phone_id,report_sender_id,template_version,template_extra) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce((SELECT mode FROM connections WHERE workspace_id=$1),''),coalesce((SELECT phone_id FROM connections WHERE workspace_id=$1),''),CASE WHEN $3='outbound' THEN $11::uuid END,$12,$13) ON CONFLICT(workspace_id,client_key) DO NOTHING RETURNING id`, a.Workspace, r.PathValue("conversation"), direction, in.Body, media, in.ClientKey, state, in.Template, in.Language, valuesJSON, a.ID, version, extraJSON).Scan(&id)
+	e = tx.QueryRow(r.Context(), `INSERT INTO messages(workspace_id,conversation_id,direction,body,media_id,client_key,state,template_name,template_language,template_values,connection_mode,connection_phone_id,report_sender_id,template_version,template_extra,template_layout) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce((SELECT mode FROM connections WHERE workspace_id=$1),''),coalesce((SELECT phone_id FROM connections WHERE workspace_id=$1),''),CASE WHEN $3='outbound' THEN $11::uuid END,$12,$13,$14) ON CONFLICT(workspace_id,client_key) DO NOTHING RETURNING id`, a.Workspace, r.PathValue("conversation"), direction, in.Body, media, in.ClientKey, state, in.Template, in.Language, valuesJSON, a.ID, version, extraJSON, layout).Scan(&id)
 	if e == pgx.ErrNoRows {
 		var conv string
 		e = tx.QueryRow(r.Context(), `SELECT id,conversation_id FROM messages WHERE workspace_id=$1 AND client_key=$2`, a.Workspace, in.ClientKey).Scan(&id, &conv)
