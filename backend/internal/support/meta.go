@@ -71,6 +71,7 @@ func (s *Server) Queue(ctx context.Context, start bool) error {
 	river.AddWorker(workers, &routingSweepWorker{s: s})
 	river.AddWorker(workers, &signupPruneWorker{s: s})
 	river.AddWorker(workers, &coexistenceSyncWorker{s: s})
+	river.AddWorker(workers, &paymentAlertEmailWorker{s: s})
 	cfg := &river.Config{Workers: workers}
 	if start {
 		cfg.Queues = map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}}
@@ -92,7 +93,10 @@ func (s *Server) Queue(ctx context.Context, start bool) error {
 }
 func (s *Server) connection(w http.ResponseWriter, r *http.Request, a actor) {
 	var mode, phone, waba, status, accountType, history string
-	e := s.Pool.QueryRow(r.Context(), `SELECT mode,phone_id,waba_id,status,account_type,coexistence_history FROM connections WHERE workspace_id=$1`, a.Workspace).Scan(&mode, &phone, &waba, &status, &accountType, &history)
+	var blocked bool
+	e := s.Pool.QueryRow(r.Context(), `SELECT mode,phone_id,waba_id,status,account_type,coexistence_history,
+		status='connected' AND EXISTS(SELECT 1 FROM payment_alerts p WHERE p.workspace_id=c.workspace_id AND p.waba_id=c.waba_id AND p.cleared_at IS NULL)
+		FROM connections c WHERE workspace_id=$1`, a.Workspace).Scan(&mode, &phone, &waba, &status, &accountType, &history, &blocked)
 	if e == pgx.ErrNoRows {
 		respond(w, 200, map[string]any{"status": "disconnected", "local": s.Local})
 		return
@@ -100,7 +104,11 @@ func (s *Server) connection(w http.ResponseWriter, r *http.Request, a actor) {
 	if fail(w, e) {
 		return
 	}
-	respond(w, 200, map[string]any{"mode": mode, "phone_id": phone, "waba_id": waba, "status": status, "local": s.Local, "account_type": accountType, "history_sync": history})
+	out := map[string]any{"mode": mode, "phone_id": phone, "waba_id": waba, "status": status, "local": s.Local, "account_type": accountType, "history_sync": history}
+	if a.Role != "agent" {
+		out["payment_blocked"] = blocked
+	}
+	respond(w, 200, out)
 }
 func (s *Server) connect(w http.ResponseWriter, r *http.Request, a actor) {
 	var in struct {
@@ -314,6 +322,9 @@ type metaValue struct {
 		Status    string `json:"status"`
 		Opaque    string `json:"biz_opaque_callback_data"`
 		Recipient string `json:"recipient_id"`
+		Errors    []struct {
+			Code int `json:"code"`
+		} `json:"errors"`
 	} `json:"statuses"`
 }
 type envelope struct {
@@ -526,13 +537,22 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 				if st.Status != "sent" && st.Status != "delivered" && st.Status != "read" && st.Status != "failed" {
 					continue
 				}
-				if _, e = tx.Exec(ctx, `INSERT INTO delivery_events(provider_id,state,phone_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, st.ID, st.Status, v.Metadata.Phone); e != nil {
+				code := 0
+				for _, problem := range st.Errors {
+					if code == 0 || problem.Code == paymentProblem {
+						code = problem.Code
+					}
+				}
+				if _, e = tx.Exec(ctx, `INSERT INTO delivery_events(provider_id,state,phone_id,error_code) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, st.ID, st.Status, v.Metadata.Phone, code); e != nil {
 					return e
 				}
 				if e = s.correlateDelivery(ctx, tx, workspace, v.Metadata.Phone, st.ID, st.Opaque, st.Recipient); e != nil {
 					return e
 				}
 				if e = applyDelivery(ctx, tx, workspace, st.ID); e != nil {
+					return e
+				}
+				if e = s.updatePaymentAlert(ctx, tx, workspace, st.ID); e != nil {
 					return e
 				}
 				if e = s.audit(ctx, tx, workspace, "", "", "delivery updated"); e != nil {
@@ -557,7 +577,7 @@ func applyDelivery(ctx context.Context, tx pgx.Tx, workspace, id string) error {
 	if err != nil {
 		return err
 	}
-	_, e := tx.Exec(ctx, `UPDATE messages SET state=CASE WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='read') THEN 'read' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='delivered') THEN 'delivered' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='failed') THEN 'failed' ELSE CASE WHEN state='confirmed' THEN 'confirmed' ELSE 'sent' END END,failure=CASE WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state IN ('sent','delivered','read')) THEN '' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='failed') THEN 'Meta reported a failed delivery' ELSE failure END WHERE workspace_id=$1 AND provider_id=$2`, workspace, id)
+	_, e := tx.Exec(ctx, `UPDATE messages SET state=CASE WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='read') THEN 'read' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='delivered') THEN 'delivered' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='failed') THEN 'failed' ELSE CASE WHEN state='confirmed' THEN 'confirmed' ELSE 'sent' END END,failure=CASE WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state IN ('sent','delivered','read')) THEN '' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='failed') THEN CASE WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='failed' AND d.error_code=$3) THEN $4 ELSE 'Meta reported a failed delivery' END ELSE failure END WHERE workspace_id=$1 AND provider_id=$2`, workspace, id, paymentProblem, paymentFailure)
 	return e
 }
 func (s *Server) fakeInbound(w http.ResponseWriter, r *http.Request, a actor) {
@@ -712,6 +732,8 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 			if e == nil {
 				e = uncertainSendError{}
 			}
+		} else if strings.Contains(body, "[payment]") {
+			e = providerError{status: 400, code: paymentProblem}
 		} else if strings.Contains(body, "[fail]") {
 			e = providerError{status: 400}
 		} else if strings.Contains(body, "[retry]") && j.Attempt == 1 {
@@ -793,7 +815,7 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 		if errors.As(e, &unknown) {
 			return s.uncertainSend(ctx, j.Args, conversation)
 		}
-		permanent := false
+		permanent, unpaid := false, false
 		var policy sendPolicyError
 		if errors.As(e, &policy) {
 			permanent = true
@@ -801,6 +823,9 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 		var pe providerError
 		if errors.As(e, &pe) {
 			permanent = pe.status < 500 && pe.status != 429
+			if unpaid = pe.code == paymentProblem; unpaid {
+				permanent, e = true, sendPolicyError(paymentFailure)
+			}
 			if mode == "live" && (pe.code == 190 || pe.status == 401) {
 				// A delayed rejection must never invalidate a replacement token.
 				if _, err := s.Pool.Exec(ctx, `UPDATE connections SET status='disconnected',secret=''
@@ -832,6 +857,11 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 		if dbErr = s.audit(ctx, tx, j.Args.Workspace, conversation, "", "message "+next); dbErr != nil {
 			return dbErr
 		}
+		if unpaid {
+			if dbErr = s.openPaymentAlert(ctx, tx, j.Args.Workspace, j.Args.Message); dbErr != nil {
+				return dbErr
+			}
+		}
 		if dbErr = tx.Commit(ctx); dbErr != nil {
 			return dbErr
 		}
@@ -852,6 +882,10 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 		return e
 	}
 	if e = applyDelivery(ctx, tx, j.Args.Workspace, providerID); e != nil {
+		return e
+	}
+	// Meta's report can arrive before its answer to the send.
+	if e = s.updatePaymentAlert(ctx, tx, j.Args.Workspace, providerID); e != nil {
 		return e
 	}
 	if e = s.audit(ctx, tx, j.Args.Workspace, conversation, "", "message sent"); e != nil {
