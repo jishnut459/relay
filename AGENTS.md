@@ -23,6 +23,8 @@ Open-source-first multi-tenant WhatsApp SaaS for small businesses. Repository: `
 8. Do not claim an implementation or test has passed unless actually verified. Keep PRs draft while verification is incomplete.
 9. Prefer small, reviewed increments; document schema migrations, rollback and environment changes.
 10. Avoid introducing unnecessary infrastructure or paid dependencies.
+11. When a PR is ready, mark it ready for review and run `gh pr merge <number> --auto --squash`. GitHub merges it once the required checks pass. Drafts are never merged.
+12. Merging does not deploy. Run **Deploy staging** only when the user asks for it.
 
 ## Current handoff
 - Foundation, migrations/sqlc, CI, API conventions, module boundaries and config/logging are merged.

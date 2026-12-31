@@ -1,8 +1,14 @@
 # Pull-only staging deployment
 
-A push to main, including a pull request merge, runs **Deploy staging** and cuts
-over through GitHub Actions SSH. Pushes that change only `docs/**` or Markdown files
-are skipped. Run the workflow manually on main to redeploy or roll back.
+Staging is released only on request. Merging to main does not deploy. Run
+**Deploy staging** on main from the Actions tab, or from a terminal:
+
+```sh
+gh workflow run deploy-staging.yml --ref main -f action=Deploy
+```
+
+The run releases the latest commit on main, including everything merged since the
+last deployment. Use `-f action="Roll back"` to roll back.
 
 Deploy runs Verify and tests the Linux amd64
 images through the HTTPS stack, including an encrypted backup and disposable
@@ -40,8 +46,8 @@ lists the backend, frontend and migrator digests in that order.
 One deployment runs at a time. A newer waiting run replaces an older waiting run,
 including a waiting rollback, so check that a rollback actually ran. Each cutover
 briefly takes staging offline. A failed cutover blocks later deployments until it
-is recovered. After a rollback, revert the bad commit before merging anything else,
-because the next deploying merge releases main again.
+is recovered. After a rollback, revert the bad commit before the next deployment,
+because each deployment releases the latest main.
 
 For a manual run, choose **Deploy** and **GitHub Actions SSH** for cutover by the
 workflow. With **Manual

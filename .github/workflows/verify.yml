@@ -2,7 +2,8 @@ name: Verify
 
 on:
   push:
-    branches: ["feat/**"]
+    branches: ["feat/**", main]
+    paths-ignore: ["docs/**", "**.md"]
   pull_request:
   workflow_call:
     inputs:
