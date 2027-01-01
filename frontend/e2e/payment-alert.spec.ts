@@ -65,8 +65,12 @@ test("a payment block reaches admins until it is fixed", async ({
   if (process.env.SHOTS)
     await page.screenshot({ path: `${process.env.SHOTS}/app-desktop.png` });
 
-  const mail = await mailTo(page.request, email);
-  expect(mail.Subject).toBe("Meta is blocking messages for Payment shop");
+  // It leaves in the background, so the sign-up email may still be the newest.
+  const mail = await mailTo(
+    page.request,
+    email,
+    "Meta is blocking messages for Payment shop",
+  );
   await verifyEmailPreview(
     browser,
     mail.HTML,
