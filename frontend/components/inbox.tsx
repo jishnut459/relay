@@ -1,5 +1,10 @@
 "use client";
-import { ChatImage } from "@/components/chat-image";
+import {
+  MessageFile,
+  Quote,
+  SharedDetails,
+  UnsavedFile,
+} from "@/components/customer-message";
 import { caption, previewText } from "@/lib/media-text";
 import {
   SentTemplateButtons,
@@ -1264,21 +1269,14 @@ export function Inbox({
                         );
                       const m = item.message;
                       const file = `/api/v1${base}/media/${m.media_id}`;
-                      const attachment =
-                        m.media_id &&
-                        (m.media_type?.startsWith("image/") ? (
-                          <ChatImage src={file} />
-                        ) : (
-                          <a
-                            className="flex items-center gap-2 underline text-primary my-2"
-                            href={file}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            <Paperclip size={13} />
-                            Attachment
-                          </a>
-                        ));
+                      const { details, quoted } = m;
+                      const attachment = m.media_id ? (
+                        <MessageFile message={m} src={file} />
+                      ) : details?.location || details?.contacts ? (
+                        <SharedDetails details={details} />
+                      ) : details?.file_name ? (
+                        <UnsavedFile name={details.file_name} />
+                      ) : null;
                       const before = all[index - 1];
                       // Follow-ups from the same side share one sender label.
                       const grouped =
@@ -1291,7 +1289,7 @@ export function Inbox({
                           className={`message-row flex ${grouped ? "grouped" : ""} ${m.direction === "inbound" ? "justify-start" : m.direction === "note" ? "justify-center" : "justify-end"}`}
                         >
                           <div
-                            className={`bubble text-sm border ${m.direction === "inbound" ? "bubble-inbound" : m.direction === "note" ? "bubble-note" : "bubble-outbound"}`}
+                            className={`bubble text-sm border ${m.direction === "inbound" ? "bubble-inbound" : m.direction === "note" ? "bubble-note" : "bubble-outbound"} ${m.media_type === "image/webp" ? "bubble-sticker" : ""}`}
                           >
                             <p
                               className={grouped ? "sr-only" : "bubble-sender"}
@@ -1310,12 +1308,25 @@ export function Inbox({
                                 "Team reply"
                               )}
                             </p>
+                            {quoted && (
+                              <Quote
+                                quoted={quoted}
+                                customer={active?.name || "Customer"}
+                                loaded={messages.some(
+                                  (other) => other.id === quoted.id,
+                                )}
+                              />
+                            )}
                             {/* As in WhatsApp: the file, then its caption. */}
                             {attachment}
                             {m.template_layout ? (
                               <SentTemplateText template={m.template_layout} />
                             ) : (
-                              formatted(attachment ? caption(m.body) : m.body)
+                              formatted(
+                                attachment
+                                  ? caption(m.body)
+                                  : previewText(m.body),
+                              )
                             )}
                             {m.media_state === "pending" && (
                               <p

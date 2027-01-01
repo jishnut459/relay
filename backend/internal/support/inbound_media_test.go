@@ -276,7 +276,7 @@ func TestInboundMediaDurabilityIsolationAndRetry(t *testing.T) {
 	// Unsupported formats keep the customer's message visible without running
 	// a credential-bearing download or blocking other webhook messages.
 	_, _ = pool.Exec(ctx, `UPDATE connections SET status='connected' WHERE workspace_id=$1`, wid)
-	unsupported := envelop(map[string]any{"metadata": map[string]string{"phone_number_id": "456"}, "messages": []any{map[string]any{"id": "wamid.voice.unsupported", "from": "919876543210", "type": "audio", "audio": mediaSource{ID: "321", MIME: "audio/ogg"}}}})
+	unsupported := envelop(map[string]any{"metadata": map[string]string{"phone_number_id": "456"}, "messages": []any{map[string]any{"id": "wamid.program.unsupported", "from": "919876543210", "type": "document", "document": mediaSource{ID: "321", MIME: "application/x-msdownload"}}}})
 	before = calls
 	if err := s.ingest(ctx, unsupported); err != nil {
 		t.Fatal(err)
@@ -288,7 +288,7 @@ func TestInboundMediaDurabilityIsolationAndRetry(t *testing.T) {
 	if err := s.processEvent(ctx, event); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT media_state FROM messages WHERE provider_id='wamid.voice.unsupported'`).Scan(&state); err != nil || state != "unsupported" || calls != before {
+	if err := pool.QueryRow(ctx, `SELECT media_state FROM messages WHERE provider_id='wamid.program.unsupported'`).Scan(&state); err != nil || state != "unsupported" || calls != before {
 		t.Fatal("unsupported format downloaded or hidden", err, state)
 	}
 }

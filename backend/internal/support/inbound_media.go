@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"mime"
 	"net/http"
 	"net/url"
 	"time"
@@ -17,13 +16,17 @@ import (
 	"github.com/riverqueue/river"
 )
 
-const maxAttachment = 5 << 20
+// Meta accepts voice messages and videos up to 16 MB.
+const maxAttachment = 16 << 20
 
 type mediaSource struct {
 	ID      string `json:"id"`
 	MIME    string `json:"mime_type"`
 	SHA256  string `json:"sha256"`
 	Caption string `json:"caption,omitempty"`
+	// Only documents have a name, and only voice recordings set Voice.
+	FileName string `json:"filename,omitempty"`
+	Voice    bool   `json:"voice,omitempty"`
 }
 
 type MediaArgs struct {
@@ -49,9 +52,9 @@ type attachmentError struct {
 
 func (e attachmentError) Error() string     { return e.detail }
 func invalidAttachment(detail string) error { return attachmentError{detail, true} }
-func supportedAttachment(ct string) bool {
-	return ct == "image/png" || ct == "image/jpeg" || ct == "application/pdf"
-}
+
+// Trying again cannot help with a file over the limit.
+var errAttachmentTooLarge = attachmentError{"This file is larger than 16 MB, so it was not saved. Ask the customer for a smaller file.", true}
 
 func digestMatches(expected string, data []byte) bool {
 	sum := sha256.Sum256(data)
@@ -81,10 +84,14 @@ func (s *Server) downloadInbound(ctx context.Context, source mediaSource, phone,
 		return nil, "", attachmentError{"Meta attachment lookup failed. Check the connection and retry.", permanent}
 	}
 	size, err := meta.Size.Int64()
-	if err != nil || size < 1 || size > maxAttachment {
-		return nil, "", invalidAttachment("Attachment exceeds the 5 MiB limit or has invalid size")
+	if err != nil || size < 1 {
+		return nil, "", invalidAttachment("Attachment has an invalid size")
 	}
-	if meta.ID != source.ID || !supportedAttachment(meta.MIME) || (source.MIME != "" && source.MIME != meta.MIME) {
+	if size > maxAttachment {
+		return nil, "", errAttachmentTooLarge
+	}
+	meta.MIME = baseType(meta.MIME)
+	if meta.ID != source.ID || !supportedAttachment(meta.MIME) || (source.MIME != "" && baseType(source.MIME) != meta.MIME) {
 		return nil, "", invalidAttachment("Attachment type or identity could not be verified")
 	}
 	u, err := url.Parse(meta.URL)
@@ -111,14 +118,14 @@ func (s *Server) downloadInbound(ctx context.Context, source mediaSource, phone,
 		return nil, "", attachmentError{"Meta attachment download failed. Retry after checking the connection.", res.StatusCode >= 300 && res.StatusCode < 400}
 	}
 	if res.ContentLength > maxAttachment {
-		return nil, "", invalidAttachment("Attachment exceeds the 5 MiB limit")
+		return nil, "", errAttachmentTooLarge
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxAttachment+1))
 	if err != nil {
 		return nil, "", attachmentError{"Attachment download interrupted. Retrying automatically.", false}
 	}
-	ct, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
-	if len(data) > maxAttachment || int64(len(data)) != size || ct != meta.MIME || http.DetectContentType(data) != meta.MIME {
+	ct := baseType(res.Header.Get("Content-Type"))
+	if len(data) > maxAttachment || int64(len(data)) != size || ct != meta.MIME || !attachmentMatches(meta.MIME, data) {
 		return nil, "", invalidAttachment("Attachment size or file type could not be verified")
 	}
 	if !digestMatches(meta.SHA256, data) || (source.SHA256 != "" && !digestMatches(source.SHA256, data)) {
@@ -175,7 +182,11 @@ func (w *mediaWorker) Work(ctx context.Context, j *river.Job[MediaArgs]) error {
 		if !terminal {
 			return err
 		}
-		return s.finishInboundMedia(ctx, j.Args, conversation, nil, "", "failed", err.Error(), secret)
+		state := "failed"
+		if err == errAttachmentTooLarge {
+			state = "unsupported"
+		}
+		return s.finishInboundMedia(ctx, j.Args, conversation, nil, "", state, err.Error(), secret)
 	}
 	err = s.finishInboundMedia(ctx, j.Args, conversation, data, ct, "ready", "", secret)
 	if err != nil && j.Attempt >= 4 {

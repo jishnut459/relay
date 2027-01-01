@@ -233,7 +233,7 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
   const inboundAttachment = page
     .locator(".bubble")
     .filter({ hasText: "Customer invoice attached" })
-    .getByRole("link", { name: "Attachment", exact: true });
+    .getByRole("link", { name: /^Document/ });
   await expect(inboundAttachment).toBeVisible();
   const invoiceResponse = await page.request.get(
     (await inboundAttachment.getAttribute("href"))!,

@@ -146,13 +146,37 @@ export type Message = {
   failure: string;
   media_id: string | null;
   media_type?: string | null;
+  /** In bytes. */
+  media_size?: number | null;
   media_state: "" | "pending" | "ready" | "failed" | "unsupported";
   media_failure: string;
   client_key?: string | null;
   simulated_template?: boolean;
   /** The parts of a sent template. Null for any other message. */
   template_layout?: SentTemplate | null;
+  details?: MessageDetails | null;
+  /** The message that this one replies to. */
+  quoted?: QuotedMessage | null;
   created_at: string;
+};
+/** What a customer's message holds besides its text. */
+export type MessageDetails = {
+  file_name?: string;
+  /** Recorded in WhatsApp, rather than a sound file. */
+  voice?: boolean;
+  location?: {
+    latitude: number;
+    longitude: number;
+    name: string;
+    address: string;
+  };
+  contacts?: { name: string; phones: string[] }[];
+};
+/** Without an id, the original is not in this chat. */
+export type QuotedMessage = {
+  id: string | null;
+  direction: string;
+  body: string;
 };
 export type SentTemplate = {
   place?: { name: string; address: string };

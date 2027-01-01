@@ -107,3 +107,14 @@ of a sent template. The inbox draws them as WhatsApp does. Templates sent before
 migration have no layout and stay plain text. Roll the API back before
 `migrate down 1`: the new version reads this column. The rollback drops the layouts;
 the full text of every message stays in `body`.
+
+## Customer message details (000130)
+
+Migration 000130 adds `messages.details` (a file name, a shared place or contacts) and
+`messages.reply_to` (Meta's ID of the message that a customer answered), and lets
+`media` hold any file up to 16 MiB. Messages received before it have neither. Files are
+stored in PostgreSQL, so watch the free disk space and the size of backups.
+
+Roll the API and workers back before `migrate down 1`: the new version reads both
+columns. The rollback drops them and limits new files to 5 MiB again (16 MiB for MP4).
+Stored files are kept.

@@ -4626,6 +4626,44 @@
                   "media_id": {
                     "type": "string",
                     "description": "Optional workspace-owned upload UUID or empty string"
+                  },
+                  "file": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "image",
+                          "document",
+                          "audio",
+                          "video",
+                          "sticker"
+                        ]
+                      },
+                      "mime_type": {
+                        "type": "string"
+                      },
+                      "filename": {
+                        "type": "string"
+                      },
+                      "voice": {
+                        "type": "boolean"
+                      },
+                      "data": {
+                        "type": "string",
+                        "contentEncoding": "base64"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "mime_type",
+                      "data"
+                    ],
+                    "description": "Optional small file of any kind, for types that teams cannot upload"
+                  },
+                  "message": {
+                    "type": "object",
+                    "description": "Optional parts as Meta sends them: type, location, contacts and context"
                   }
                 },
                 "required": [
@@ -5621,6 +5659,13 @@
               "null"
             ]
           },
+          "media_size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Size of the file in bytes"
+          },
           "media_state": {
             "enum": [
               "",
@@ -5711,6 +5756,97 @@
               "buttons"
             ],
             "description": "The parts of a sent template with its values filled in. Null for other messages and for templates sent before this field existed."
+          },
+          "details": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "file_name": {
+                "type": "string"
+              },
+              "voice": {
+                "type": "boolean"
+              },
+              "location": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "latitude": {
+                    "type": "number"
+                  },
+                  "longitude": {
+                    "type": "number"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "address": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "latitude",
+                  "longitude",
+                  "name",
+                  "address"
+                ]
+              },
+              "contacts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "phones": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "phones"
+                  ]
+                }
+              }
+            },
+            "required": [],
+            "description": "What a customer's message holds besides its text: a file name, a place or contacts. Null for other messages."
+          },
+          "quoted": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "direction": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "direction",
+              "body"
+            ],
+            "description": "The message that this one replies to. Its id is null when the original is not in this conversation. Null for messages that are not replies."
           }
         },
         "required": [
@@ -5726,7 +5862,10 @@
           "client_key",
           "created_at",
           "simulated_template",
-          "template_layout"
+          "template_layout",
+          "media_size",
+          "details",
+          "quoted"
         ]
       },
       "MessageInput": {

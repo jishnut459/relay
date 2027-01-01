@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -299,11 +300,17 @@ type metaValue struct {
 		Text      struct {
 			Body string `json:"body"`
 		} `json:"text"`
-		Image    *mediaSource `json:"image"`
-		Document *mediaSource `json:"document"`
-		Audio    *mediaSource `json:"audio"`
-		Video    *mediaSource `json:"video"`
-		Sticker  *mediaSource `json:"sticker"`
+		Image    *mediaSource    `json:"image"`
+		Document *mediaSource    `json:"document"`
+		Audio    *mediaSource    `json:"audio"`
+		Video    *mediaSource    `json:"video"`
+		Sticker  *mediaSource    `json:"sticker"`
+		Location *sharedLocation `json:"location"`
+		Contacts []metaContact   `json:"contacts"`
+		// Context names the message that this one replies to.
+		Context struct {
+			ID string `json:"id"`
+		} `json:"context"`
 		// Button is a tap on a template's quick reply.
 		Button struct {
 			Text string `json:"text"`
@@ -452,13 +459,16 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 					source = m.Sticker
 				}
 				mediaState, mediaFailure := "", ""
+				details := messageDetails{}
 				var sourceJSON []byte
 				if source != nil {
+					source.MIME = baseType(source.MIME)
 					body = source.Caption
+					details.FileName, details.Voice = attachmentName(source.FileName, source.MIME), source.Voice
 					sourceJSON, _ = json.Marshal(mediaSource{ID: source.ID, MIME: source.MIME, SHA256: source.SHA256})
 					mediaState = "pending"
 					if !supportedAttachment(source.MIME) {
-						mediaState, mediaFailure = "unsupported", "This attachment type is not supported yet. Ask the customer for PNG, JPEG or PDF."
+						mediaState, mediaFailure = "unsupported", "Relay cannot open this type of file. Ask the customer to send a PDF or a picture."
 					} else if len(source.ID) > 100 || len(source.MIME) > 100 || len(source.SHA256) > 100 || source.ID == "" {
 						mediaState, mediaFailure = "failed", "Invalid attachment metadata"
 					}
@@ -472,9 +482,23 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 						body = m.Interactive.List.Title
 					}
 				}
+				if m.Type == "location" && m.Location.valid() {
+					details.Location = m.Location
+				}
+				if m.Type == "contacts" {
+					details.Contacts = sharedContacts(m.Contacts)
+				}
 				if body == "" {
 					body = "[" + m.Type + " message]"
+					if details.Voice {
+						body = "[voice message]"
+					}
 				}
+				replyTo := m.Context.ID
+				if len(replyTo) > 300 {
+					replyTo = ""
+				}
+				detailsJSON, _ := json.Marshal(details)
 				if len(body) > 4096 {
 					body = body[:4096]
 				}
@@ -504,7 +528,7 @@ func (s *Server) processEvent(ctx context.Context, id string) error {
 					return e
 				}
 				var message string
-				e = tx.QueryRow(ctx, `INSERT INTO messages(workspace_id,conversation_id,direction,body,provider_id,media_source,media_state,media_failure,connection_mode,connection_phone_id) VALUES($1,$2,'inbound',$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(provider_id) DO NOTHING RETURNING id`, workspace, chat.id, body, m.ID, sourceJSON, mediaState, mediaFailure, mode, v.Metadata.Phone).Scan(&message)
+				e = tx.QueryRow(ctx, `INSERT INTO messages(workspace_id,conversation_id,direction,body,provider_id,media_source,media_state,media_failure,connection_mode,connection_phone_id,details,reply_to) VALUES($1,$2,'inbound',$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(provider_id) DO NOTHING RETURNING id`, workspace, chat.id, body, m.ID, sourceJSON, mediaState, mediaFailure, mode, v.Metadata.Phone, detailsJSON, replyTo).Scan(&message)
 				if e == pgx.ErrNoRows {
 					continue
 				}
@@ -591,6 +615,16 @@ func (s *Server) fakeInbound(w http.ResponseWriter, r *http.Request, a actor) {
 		Name    string `json:"name"`
 		Body    string `json:"body"`
 		MediaID string `json:"media_id"`
+		// File is a small file of any kind; uploads only take what teams can send.
+		File *struct {
+			Kind     string `json:"kind"`
+			MIME     string `json:"mime_type"`
+			FileName string `json:"filename"`
+			Voice    bool   `json:"voice"`
+			Data     []byte `json:"data"`
+		} `json:"file"`
+		// Message adds parts as Meta sends them: type, location, contacts, context.
+		Message map[string]any `json:"message"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -606,6 +640,22 @@ func (s *Server) fakeInbound(w http.ResponseWriter, r *http.Request, a actor) {
 		return
 	}
 	message := map[string]any{"id": "fake." + a.Workspace + "." + in.ID, "from": in.Phone, "type": "text", "timestamp": strconv.FormatInt(time.Now().Unix(), 10), "text": map[string]string{"body": in.Body}}
+	for _, part := range []string{"type", "location", "contacts", "context"} {
+		if value, ok := in.Message[part]; ok {
+			message[part] = value
+		}
+	}
+	if in.File != nil {
+		if !slices.Contains([]string{"image", "document", "audio", "video", "sticker"}, in.File.Kind) {
+			problem(w, 400, "Invalid simulated file")
+			return
+		}
+		var id string
+		if fail(w, s.Pool.QueryRow(r.Context(), `INSERT INTO media(workspace_id,content_type,data,uploaded_by) VALUES($1,$2,$3,$4) RETURNING id`, a.Workspace, in.File.MIME, in.File.Data, a.ID).Scan(&id)) {
+			return
+		}
+		message["type"], message[in.File.Kind] = in.File.Kind, mediaSource{ID: id, MIME: in.File.MIME, Caption: in.Body, FileName: in.File.FileName, Voice: in.File.Voice}
+	}
 	if in.MediaID != "" {
 		if !uuid(in.MediaID) {
 			problem(w, 400, "Invalid simulated attachment")

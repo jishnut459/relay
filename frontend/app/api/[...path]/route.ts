@@ -10,6 +10,9 @@ async function proxy(req: NextRequest) {
     "origin",
     "x-csrf",
     "last-event-id",
+    // Players ask for parts of a file, to seek in it.
+    "range",
+    "if-range",
   ]) {
     const v = req.headers.get(name);
     if (v) headers.set(name, v);
@@ -32,6 +35,9 @@ async function proxy(req: NextRequest) {
       "cache-control",
       "retry-after",
       "content-disposition",
+      "content-range",
+      "accept-ranges",
+      "x-content-type-options",
       "x-accel-buffering",
     ]) {
       const v = response.headers.get(name);
