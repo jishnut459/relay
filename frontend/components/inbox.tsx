@@ -57,6 +57,7 @@ import { useVisualViewport } from "@/components/use-visual-viewport";
 import { useInboxFocus } from "@/components/use-inbox-focus";
 import { useInboxScroll } from "@/components/use-inbox-scroll";
 import { replyWindow } from "@/lib/reply-window";
+import { failureHint } from "@/lib/failure-hint";
 import { canSend } from "@/lib/composer";
 import { sessionSignal } from "@/lib/session";
 import {
@@ -1384,17 +1385,7 @@ export function Inbox({
                             {m.failure && (
                               <p className="text-xs text-red-700 mt-2">
                                 {m.failure}
-                                {m.state === "uncertain"
-                                  ? " · Resolve delivery before replying"
-                                  : m.state === "retrying"
-                                    ? " · Retrying automatically"
-                                    : m.failure.includes("Choose a template")
-                                      ? ""
-                                      : m.failure.includes("payment problem")
-                                        ? agent
-                                          ? " · Tell a workspace admin, who can fix it in Meta"
-                                          : " · Fix the payment in Meta, then send it again"
-                                        : " · Send a new reply to try again"}
+                                {failureHint(m.state, m.failure, agent)}
                               </p>
                             )}
                             {m.state === "failed" &&

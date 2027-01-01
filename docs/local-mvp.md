@@ -180,6 +180,7 @@ and saved display number are removed. The older app ignores `connection_path`.
    close/reopen the conversation. Delivery progresses through the fake adapter.
 6. Try `[retry]` in an agent reply: its first attempt fails, then retries.
    `[fail]` produces a visible terminal failure. A new reply is a new send.
+   `[fail:131026]` fails with that Meta code, so the message shows its reason.
    `[payment]` acts as if Meta refused the message for a payment problem. Owners and
    admins see a banner on every screen and get one email in Mailpit. Agents see the
    reason on the message. Select **I've fixed it**, or send an approved template, to

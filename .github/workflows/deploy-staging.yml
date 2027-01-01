@@ -1,9 +1,6 @@
 name: Deploy staging
 
 on:
-  push:
-    branches: [main]
-    paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:
     inputs:
       action:
@@ -24,7 +21,6 @@ concurrency:
   group: staging-deploy
   cancel-in-progress: false
 
-# Push events have no inputs, so they deploy over GitHub Actions SSH.
 jobs:
   verify:
     if: github.ref == 'refs/heads/main' && inputs.action != 'Roll back'
@@ -95,7 +91,7 @@ jobs:
           STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
           STAGING_KNOWN_HOSTS: ${{ vars.STAGING_KNOWN_HOSTS }}
           STAGING_SSH_TARGET: ${{ vars.STAGING_SSH_TARGET }}
-          STAGING_ACTION: ${{ inputs.action || 'Deploy' }}
+          STAGING_ACTION: ${{ inputs.action }}
         run: |
           set -euo pipefail
           : "${STAGING_SSH_KEY:?}" "${STAGING_KNOWN_HOSTS:?}" "${STAGING_SSH_TARGET:?}"

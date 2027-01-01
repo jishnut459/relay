@@ -9,8 +9,7 @@ import {
 const mailpit = process.env.MAILPIT_URL || "http://localhost:8025";
 const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
 
-/** The newest email sent to an address, read from local capture. */
-/** Waits for the newest mail to an address, or the newest with this subject. */
+/** The newest email sent to an address, or the newest with this subject. */
 export async function mailTo(
   request: APIRequestContext,
   email: string,
@@ -24,7 +23,7 @@ export async function mailTo(
       ).json();
       id = messages?.find(
         (message: { Subject: string; To: { Address: string }[] }) =>
-          (subject === undefined || message.Subject === subject) &&
+          (!subject || message.Subject === subject) &&
           message.To.some((recipient) => recipient.Address === email),
       )?.ID;
       return id;

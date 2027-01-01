@@ -65,7 +65,7 @@ test("a payment block reaches admins until it is fixed", async ({
   if (process.env.SHOTS)
     await page.screenshot({ path: `${process.env.SHOTS}/app-desktop.png` });
 
-  // The sign-up mail is already there, so wait for this one.
+  // It leaves in the background, so the sign-up email may still be the newest.
   const mail = await mailTo(
     page.request,
     email,

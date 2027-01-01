@@ -318,6 +318,14 @@ Meta-side registrations and subscriptions require separate review in WhatsApp
 Manager. A backup may retain encrypted attempt data until its normal retention
 window ends.
 
+## Why a message failed
+
+When Meta refuses a message or reports a failed delivery, the chat shows the reason
+and what to do next. The texts are in `backend/internal/support/failure_reason.go`.
+A code without a text shows its number, which you can look up in Meta's
+[error codes](https://developers.facebook.com/docs/whatsapp/cloud-api/support/error-codes/).
+Messages that failed before this version keep their old text.
+
 ## Payment problems at Meta
 
 Meta refuses messages with code `131042` when it cannot charge the WhatsApp account.

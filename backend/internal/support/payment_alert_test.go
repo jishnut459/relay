@@ -129,7 +129,7 @@ func TestPaymentAlert(t *testing.T) {
 	sent("w.other", "offer")
 	report("w.other", "failed", 131026)
 	want("other failure", false)
-	if failure("w.other") != "Meta reported a failed delivery" {
+	if failure("w.other") != failureReasons[131026] {
 		t.Fatal(failure("w.other"))
 	}
 

@@ -7,8 +7,8 @@ Pull requests run the **Verify** workflow:
 - frontend tests, typecheck, lint, and production build;
 - OpenAPI linting.
 
-Pushes to main run these checks through **Deploy staging** before the
-[staging cutover](staging-deploy.md). Pushes that change only documentation are
+Pushes to main run these checks too. They do not deploy: staging is released only by
+running [Deploy staging](staging-deploy.md) by hand, which repeats the checks first. Pushes that change only documentation are
 skipped, because their pull request already ran Verify.
 
 Backend tests create disposable PostgreSQL databases. Compose browser tests cover
@@ -18,4 +18,14 @@ uploaded as the `browser-acceptance` artifact. No production credentials are use
 
 ## Required checks
 
-Repository administrators should configure the `backend`, `compose`, `frontend`, and `openapi` workflow checks as required on the default branch. That makes failures block merge while preserving the workflow as the executable source of the quality gate.
+The `backend`, `compose`, `frontend`, `openapi` and `live-infrastructure` checks are
+required on main. A failure blocks the merge.
+
+Auto-merge is enabled for the repository. Turn it on for each pull request that is
+ready, and GitHub merges it when the required checks pass:
+
+```sh
+gh pr merge NUMBER --auto --squash
+```
+
+Draft pull requests are not merged. Merging does not deploy staging.
