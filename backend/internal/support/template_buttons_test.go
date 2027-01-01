@@ -215,6 +215,11 @@ func TestTemplateRenderAndPayloadWithExtras(t *testing.T) {
 	if err != nil || got != "For Pune\n\nHi Sam.\n\nBye\n\n[Yes]\n[Track]\n[Copy offer code]" {
 		t.Fatal(got, err)
 	}
+	sent, err := tpl.fill([]string{"Sam"}, extra)
+	if err != nil || sent.Header != "For Pune" || sent.Body != "Hi Sam." || sent.Footer != "Bye" || !slices.Equal(sent.Buttons,
+		[]sentButton{{Type: "QUICK_REPLY", Text: "Yes"}, {Type: "URL", Text: "Track"}, {Type: "COPY_CODE", Text: "Copy offer code"}}) {
+		t.Fatal(sent, err)
+	}
 	for name, bad := range map[string]map[string]string{
 		"missing":     {"header": "Pune", "button.1": "a"},
 		"unknown":     {"header": "Pune", "button.1": "a", "button.2": "b", "button.0": "c"},

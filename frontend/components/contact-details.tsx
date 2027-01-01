@@ -1,5 +1,6 @@
 "use client";
 
+import { previewText } from "@/lib/media-text";
 import { useState, type ReactNode } from "react";
 import { Copy } from "lucide-react";
 import type { ContactInsights, Conversation, Message } from "@/lib/api";
@@ -99,7 +100,7 @@ export function ContactDetails({
             a reply
           </p>
           <p className="truncate text-xs text-muted-foreground">
-            Last: “{c.preview}”
+            Last: “{previewText(c.preview)}”
           </p>
         </div>
       )}

@@ -188,6 +188,12 @@ test("a template is filled in where the reply goes", async ({ page }) => {
   const message = sent(page, "Hi Priya Rao, your order A-42 is on its way.");
   await expect(message.getByText("read", { exact: true })).toBeVisible();
   await expect(message).toHaveCount(1);
+  // Drawn as on the customer's phone, not as text in brackets.
+  await expect(
+    message.getByRole("list", { name: "Template buttons" }).getByText("Track"),
+  ).toBeVisible();
+  await expect(message).not.toContainText("[Track]");
+  await expect(message.getByText("Asha Sarees", { exact: true })).toBeVisible();
   await expect(fill).toHaveCount(0);
   await expect(replyBox(page)).toHaveValue("Half a reply");
   await expect(replyBox(page)).toBeFocused();

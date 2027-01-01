@@ -1852,6 +1852,7 @@ for (const [width, height] of [
       await expect(choose).toBeInViewport({ ratio: 1 });
       await choose.tap();
       await expect(chatSheet(page, "Choose a template")).toBeVisible();
+      await expect.poll(() => depth(page)).toBe(2);
       await page.goBack();
       await expect(choose).toBeFocused();
       await page.unrouteAll({ behavior: "ignoreErrors" });

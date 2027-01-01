@@ -115,65 +115,105 @@ func (t Template) extraFields() []string {
 	return fields
 }
 
+// sentTemplate holds the parts of a template with their values filled in.
+type sentTemplate struct {
+	Place   *sentPlace   `json:"place,omitempty"`
+	Header  string       `json:"header"`
+	Body    string       `json:"body"`
+	Footer  string       `json:"footer"`
+	Buttons []sentButton `json:"buttons"`
+}
+
+type sentPlace struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+}
+
+type sentButton struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+// text is the whole message as plain text.
+func (m sentTemplate) text() string {
+	body := m.Body
+	if m.Header != "" {
+		body = m.Header + "\n\n" + body
+	}
+	if m.Place != nil {
+		body = m.Place.Name + "\n" + m.Place.Address + "\n\n" + body
+	}
+	if m.Footer != "" {
+		body += "\n\n" + m.Footer
+	}
+	for i, b := range m.Buttons {
+		if i == 0 {
+			body += "\n"
+		}
+		body += "\n[" + b.Text + "]"
+	}
+	return body
+}
+
 func (t Template) render(values []string, extra map[string]string) (string, error) {
+	sent, err := t.fill(values, extra)
+	if err != nil {
+		return "", err
+	}
+	return sent.text(), nil
+}
+
+func (t Template) fill(values []string, extra map[string]string) (sentTemplate, error) {
 	format := t.Format
 	if format == "" {
 		format = positional
 	}
 	parameters, valid := templateFields(t.Body, format)
 	if !valid {
-		return "", fmt.Errorf("Template has unsupported parameter placeholders")
+		return sentTemplate{}, fmt.Errorf("Template has unsupported parameter placeholders")
 	}
 	if len(values) != len(parameters) {
-		return "", fmt.Errorf("Provide all %d template values", len(parameters))
+		return sentTemplate{}, fmt.Errorf("Provide all %d template values", len(parameters))
 	}
 	for _, value := range values {
 		if !templateValueValid(value) {
-			return "", fmt.Errorf("Template values must be nonempty single lines of at most 1024 bytes")
+			return sentTemplate{}, fmt.Errorf("Template values must be nonempty single lines of at most 1024 bytes")
 		}
 	}
 	required := t.extraFields()
 	if len(extra) != len(required) {
-		return "", fmt.Errorf("Provide all header and button values")
+		return sentTemplate{}, fmt.Errorf("Provide all header and button values")
 	}
 	for _, field := range required {
 		if !templateValueValid(extra[field]) {
-			return "", fmt.Errorf("Header and button values must be nonempty single lines of at most 1024 bytes")
+			return sentTemplate{}, fmt.Errorf("Header and button values must be nonempty single lines of at most 1024 bytes")
 		}
 	}
 	body := templateVariable.ReplaceAllStringFunc(t.Body, func(token string) string {
 		return values[slices.Index(parameters, token[2:len(token)-2])]
 	})
-	if t.Header != "" {
-		body = templateVariable.ReplaceAllLiteralString(t.Header, extra["header"]) + "\n\n" + body
-	}
+	sent := sentTemplate{Body: body, Footer: t.Footer, Buttons: []sentButton{},
+		Header: templateVariable.ReplaceAllLiteralString(t.Header, extra["header"])}
 	if t.HeaderFormat == locationHeader {
 		if _, _, ok := mapPosition(extra[placePosition]); !ok {
-			return "", fmt.Errorf("Enter the map position as latitude, longitude, such as 9.9312, 76.2673")
+			return sentTemplate{}, fmt.Errorf("Enter the map position as latitude, longitude, such as 9.9312, 76.2673")
 		}
-		body = extra[placeName] + "\n" + extra[placeAddress] + "\n\n" + body
+		sent.Place = &sentPlace{Name: extra[placeName], Address: extra[placeAddress]}
 	}
-	if t.Footer != "" {
-		body += "\n\n" + t.Footer
-	}
-	labels := []string{}
 	for i, b := range t.Buttons {
 		label := b.Text
 		if b.Type == "COPY_CODE" {
 			label = "Copy offer code"
 			if utf8.RuneCountInString(extra["button."+strconv.Itoa(i)]) > 20 {
-				return "", fmt.Errorf("A coupon code can be at most 20 characters")
+				return sentTemplate{}, fmt.Errorf("A coupon code can be at most 20 characters")
 			}
 		}
-		labels = append(labels, "["+label+"]")
+		sent.Buttons = append(sent.Buttons, sentButton{Type: b.Type, Text: label})
 	}
-	if len(labels) > 0 {
-		body += "\n\n" + strings.Join(labels, "\n")
+	if len(sent.text()) > 4096 {
+		return sentTemplate{}, fmt.Errorf("Rendered template exceeds 4096 bytes")
 	}
-	if len(body) > 4096 {
-		return "", fmt.Errorf("Rendered template exceeds 4096 bytes")
-	}
-	return body, nil
+	return sent, nil
 }
 
 func templateValueValid(value string) bool {

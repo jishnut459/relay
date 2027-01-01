@@ -5646,6 +5646,71 @@
           },
           "simulated_template": {
             "type": "boolean"
+          },
+          "template_layout": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "place": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "address": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "address"
+                ]
+              },
+              "header": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "footer": {
+                "type": "string"
+              },
+              "buttons": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "QUICK_REPLY",
+                        "URL",
+                        "PHONE_NUMBER",
+                        "COPY_CODE"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "text"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "header",
+              "body",
+              "footer",
+              "buttons"
+            ],
+            "description": "The parts of a sent template with its values filled in. Null for other messages and for templates sent before this field existed."
           }
         },
         "required": [
@@ -5660,7 +5725,8 @@
           "media_failure",
           "client_key",
           "created_at",
-          "simulated_template"
+          "simulated_template",
+          "template_layout"
         ]
       },
       "MessageInput": {

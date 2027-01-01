@@ -99,3 +99,11 @@ Migration 000128 adds `payment_alerts`, one row for each workspace that Meta has
 refused for a payment problem, and `delivery_events.error_code`. Roll the API and
 workers back before `migrate down 1`: the new version reads both. The rollback
 forgets open alerts and failure codes. Messages keep their state.
+
+## Template layout (000129)
+
+Migration 000129 adds `messages.template_layout`, the heading, text, footer and buttons
+of a sent template. The inbox draws them as WhatsApp does. Templates sent before the
+migration have no layout and stay plain text. Roll the API back before
+`migrate down 1`: the new version reads this column. The rollback drops the layouts;
+the full text of every message stays in `body`.
