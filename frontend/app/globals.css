@@ -1820,6 +1820,10 @@
 .message-meta ~ * {
   clear: both;
 }
+/* A picture stands on near black, as in WhatsApp. */
+[data-slot="dialog-overlay"]:has(~ .image-viewer) {
+  background: rgb(0 0 0 / 0.9);
+}
 /* Rows across the whole bubble, under the message and its time. */
 .sent-template-buttons {
   margin: 0 -8px -4px;

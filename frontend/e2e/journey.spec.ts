@@ -321,10 +321,10 @@ test("onboarding and two-agent support", async ({ page, browser, request }) => {
   const attachment = agent
     .locator(".bubble")
     .filter({ hasText: "Here is your attachment" })
-    .getByRole("link", { name: "Attachment" });
+    .getByRole("img", { name: "Attachment" });
   await expect(attachment).toBeVisible();
   const mediaResponse = await agent.request.get(
-    (await attachment.getAttribute("href"))!,
+    (await attachment.getAttribute("src"))!,
   );
   expect(mediaResponse.status()).toBe(200);
   expect(mediaResponse.headers()["content-type"]).toContain("image/png");

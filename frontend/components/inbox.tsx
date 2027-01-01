@@ -1,4 +1,6 @@
 "use client";
+import { ChatImage } from "@/components/chat-image";
+import { caption, previewText } from "@/lib/media-text";
 import {
   SentTemplateButtons,
   SentTemplateText,
@@ -1011,7 +1013,7 @@ export function Inbox({
                                   <MessageTicks state={c.last_message_state!} />
                                 </span>
                               )}
-                            {formatted(c.preview ?? "")}
+                            {formatted(previewText(c.preview ?? ""))}
                           </>
                         )}
                       </p>
@@ -1261,28 +1263,22 @@ export function Inbox({
                           </div>
                         );
                       const m = item.message;
-                      const attachment = m.media_id && (
-                        <a
-                          className="flex items-center gap-2 underline text-primary my-2"
-                          href={`/api/v1${base}/media/${m.media_id}`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          {m.media_type?.startsWith("image/") ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={`/api/v1${base}/media/${m.media_id}`}
-                              alt="Attachment"
-                              className="max-h-64 w-full rounded-md object-cover"
-                            />
-                          ) : (
-                            <>
-                              <Paperclip size={13} />
-                              Attachment
-                            </>
-                          )}
-                        </a>
-                      );
+                      const file = `/api/v1${base}/media/${m.media_id}`;
+                      const attachment =
+                        m.media_id &&
+                        (m.media_type?.startsWith("image/") ? (
+                          <ChatImage src={file} />
+                        ) : (
+                          <a
+                            className="flex items-center gap-2 underline text-primary my-2"
+                            href={file}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <Paperclip size={13} />
+                            Attachment
+                          </a>
+                        ));
                       const before = all[index - 1];
                       // Follow-ups from the same side share one sender label.
                       const grouped =
@@ -1314,15 +1310,12 @@ export function Inbox({
                                 "Team reply"
                               )}
                             </p>
+                            {/* As in WhatsApp: the file, then its caption. */}
+                            {attachment}
                             {m.template_layout ? (
-                              <>
-                                {attachment}
-                                <SentTemplateText
-                                  template={m.template_layout}
-                                />
-                              </>
+                              <SentTemplateText template={m.template_layout} />
                             ) : (
-                              formatted(m.body)
+                              formatted(attachment ? caption(m.body) : m.body)
                             )}
                             {m.media_state === "pending" && (
                               <p
@@ -1356,7 +1349,6 @@ export function Inbox({
                                 )}
                               </div>
                             )}
-                            {!m.template_layout && attachment}
                             <div className="message-meta flex items-center gap-1 text-muted-foreground">
                               <time>
                                 {new Date(m.created_at).toLocaleTimeString([], {
