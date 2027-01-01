@@ -577,7 +577,11 @@ func applyDelivery(ctx context.Context, tx pgx.Tx, workspace, id string) error {
 	if err != nil {
 		return err
 	}
-	_, e := tx.Exec(ctx, `UPDATE messages SET state=CASE WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='read') THEN 'read' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='delivered') THEN 'delivered' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='failed') THEN 'failed' ELSE CASE WHEN state='confirmed' THEN 'confirmed' ELSE 'sent' END END,failure=CASE WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state IN ('sent','delivered','read')) THEN '' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='failed') THEN CASE WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='failed' AND d.error_code=$3) THEN $4 ELSE 'Meta reported a failed delivery' END ELSE failure END WHERE workspace_id=$1 AND provider_id=$2`, workspace, id, paymentProblem, paymentFailure)
+	var code int
+	if err = tx.QueryRow(ctx, `SELECT coalesce(max(d.error_code),0) FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='failed'`, workspace, id).Scan(&code); err != nil {
+		return err
+	}
+	_, e := tx.Exec(ctx, `UPDATE messages SET state=CASE WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='read') THEN 'read' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='delivered') THEN 'delivered' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='failed') THEN 'failed' ELSE CASE WHEN state='confirmed' THEN 'confirmed' ELSE 'sent' END END,failure=CASE WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state IN ('sent','delivered','read')) THEN '' WHEN EXISTS(SELECT 1 FROM delivery_events d JOIN connections c ON c.phone_id=d.phone_id WHERE c.workspace_id=$1 AND d.provider_id=$2 AND d.state='failed') THEN $3 ELSE failure END WHERE workspace_id=$1 AND provider_id=$2`, workspace, id, failureReason(code, "Meta reported a failed delivery"))
 	return e
 }
 func (s *Server) fakeInbound(w http.ResponseWriter, r *http.Request, a actor) {
@@ -734,8 +738,8 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 			}
 		} else if strings.Contains(body, "[payment]") {
 			e = providerError{status: 400, code: paymentProblem}
-		} else if strings.Contains(body, "[fail]") {
-			e = providerError{status: 400}
+		} else if refused, ok := simulateFailure(body); ok {
+			e = refused
 		} else if strings.Contains(body, "[retry]") && j.Attempt == 1 {
 			e = providerError{status: 503}
 		} else {
@@ -839,6 +843,11 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 		if permanent || j.Attempt >= 4 {
 			next = "failed"
 		}
+		reason := e.Error()
+		// Credential and payment problems already have their own text in e.
+		if next == "failed" && errors.As(e, &pe) {
+			reason = failureReason(pe.code, reason)
+		}
 		tx, dbErr := s.Pool.Begin(ctx)
 		if dbErr != nil {
 			return dbErr
@@ -847,7 +856,7 @@ func (w *sendWorker) Work(ctx context.Context, j *river.Job[SendArgs]) error {
 		if _, dbErr = tx.Exec(ctx, `SELECT id FROM conversations WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, j.Args.Workspace, conversation); dbErr != nil {
 			return dbErr
 		}
-		tag, dbErr := tx.Exec(ctx, `UPDATE messages SET state=$3,failure=$4 WHERE workspace_id=$1 AND id=$2 AND state IN ('queued','retrying','sending') AND provider_id IS NULL`, j.Args.Workspace, j.Args.Message, next, e.Error())
+		tag, dbErr := tx.Exec(ctx, `UPDATE messages SET state=$3,failure=$4 WHERE workspace_id=$1 AND id=$2 AND state IN ('queued','retrying','sending') AND provider_id IS NULL`, j.Args.Workspace, j.Args.Message, next, reason)
 		if dbErr != nil {
 			return dbErr
 		}
