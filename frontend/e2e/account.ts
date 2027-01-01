@@ -10,15 +10,22 @@ const mailpit = process.env.MAILPIT_URL || "http://localhost:8025";
 const origin = new URL(process.env.E2E_URL || "http://localhost:3000").origin;
 
 /** The newest email sent to an address, read from local capture. */
-export async function mailTo(request: APIRequestContext, email: string) {
+/** Waits for the newest mail to an address, or the newest with this subject. */
+export async function mailTo(
+  request: APIRequestContext,
+  email: string,
+  subject?: string,
+) {
   let id: string | undefined;
   await expect
     .poll(async () => {
       const { messages } = await (
         await request.get(`${mailpit}/api/v1/messages`)
       ).json();
-      id = messages?.find((message: { To: { Address: string }[] }) =>
-        message.To.some((recipient) => recipient.Address === email),
+      id = messages?.find(
+        (message: { Subject: string; To: { Address: string }[] }) =>
+          (subject === undefined || message.Subject === subject) &&
+          message.To.some((recipient) => recipient.Address === email),
       )?.ID;
       return id;
     })
