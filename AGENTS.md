@@ -20,7 +20,7 @@ Open-source-first multi-tenant WhatsApp SaaS for small businesses. Repository: `
 5. Run `go test ./...` and `go vet ./...` from `backend/`; run `npm run typecheck`, `npm run lint`, and `npm run build` from `frontend/`.
 6. For Compose changes, run `docker compose config --quiet`, `docker compose up --build -d` and verify `/healthz` plus frontend availability.
 7. Never commit secrets, real Meta access tokens or customer data.
-8. Do not claim an implementation or test has passed unless actually verified. Keep PRs draft while verification is incomplete.
+8. Do not claim an implementation or test has passed unless actually verified. Open PRs ready for review, not as drafts, and list any checks still open in the description.
 9. Prefer small, reviewed increments; document schema migrations, rollback and environment changes.
 10. Avoid introducing unnecessary infrastructure or paid dependencies.
 11. When a PR is ready, mark it ready for review and run `gh pr merge <number> --auto --squash`. GitHub merges it once the required checks pass. Drafts are never merged.
