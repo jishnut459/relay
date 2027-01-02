@@ -93,8 +93,7 @@ the checkpoint gate; use the feature PR for authoritative merge/CI status.
 - Hosted Embedded Signup is unimplemented. Credential-based owner/admin connection
   exists; guided multi-customer signup needs a real app/configuration and current
   official-contract review, single-use workspace-bound state and code exchange.
-- Extend named/richer templates and pagination beyond 100, plus inbound formats
-  beyond PNG/JPEG/PDF and 5 MiB. Keep clear unsupported states until implemented.
+- Extend named/richer templates and pagination beyond 100.
 - External SMTP provider delivery acceptance, worker/queue monitoring and alerts,
   off-host encrypted backup transfer/retention, credential-key rotation and a
   production security/operations review remain pending. Current live infrastructure

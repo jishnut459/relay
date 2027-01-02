@@ -124,7 +124,7 @@ The text component shape is cross-checked with Meta's
 and [official SDK types](https://github.com/WhatsApp/WhatsApp-Nodejs-SDK/blob/main/src/types/messages.ts).
 That SDK is archived; actual account/version compatibility remains live acceptance.
 Uploads are authenticated and scoped; outbound PNG/JPEG/PDF media is uploaded to Meta
-before sending. Supported inbound PNG/JPEG/PDF attachments up to 5 MiB are persisted
+before sending. Supported inbound attachments up to 16 MiB are persisted
 as messages immediately, then downloaded by durable River jobs. Metadata lookup
 includes the receiving `phone_number_id`. Downloads use fresh Meta metadata on each
 attempt, allow only HTTPS `lookaside.fbsbx.com/whatsapp_business/attachments/`, reject
@@ -135,9 +135,11 @@ during live acceptance; unexpected destinations fail visibly.
 
 The inbox shows pending, failed and unsupported attachment states. Transient failures
 retry four times; a member can retry a failed attachment after reconnecting. Downloads
-remain tenant-scoped and recheck connection status/credentials before saving. Audio,
-video, stickers, other document formats and files over 5 MiB are not yet supported;
-their message remains visible with an explanation. The local simulator can attach a
+remain tenant-scoped and recheck connection status/credentials before saving. Pictures,
+stickers, voice messages, audio, video, PDF, text, CSV and Office files are supported.
+For other formats and files over 16 MiB, the message remains visible with an
+explanation. Shared places and contacts, and the message a customer replied to, are
+shown in the chat. The local simulator can attach a
 workspace-owned upload without calling Meta. Endpoint shapes are checked against
 Meta's official [media lookup](https://www.postman.com/meta/whatsapp-business-platform/request/ptjyi84/retrieve-media-url)
 and [download](https://www.postman.com/meta/whatsapp-business-platform/request/zsq66eh/download-media)

@@ -1,11 +1,13 @@
 package support
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -133,7 +135,7 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, a actor) {
 		problem(w, 400, "Invalid cursor")
 		return
 	}
-	s.list(w, r, `SELECT jsonb_build_object('id',id,'position',position,'body',body,'direction',direction,'state',state,'failure',failure,'media_id',media_id,'media_type',(SELECT content_type FROM media WHERE media.workspace_id=messages.workspace_id AND media.id=messages.media_id),'media_state',media_state,'media_failure',media_failure,'client_key',client_key,'created_at',created_at,'simulated_template',connection_mode='fake' AND template_name<>'','template_layout',nullif(template_layout,'{}')) FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND ($3='' OR position<(SELECT position FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND id=nullif($3,'')::uuid)) ORDER BY position DESC LIMIT $4`, a.Workspace, r.PathValue("conversation"), b, n)
+	s.list(w, r, `SELECT jsonb_build_object('id',id,'position',position,'body',body,'direction',direction,'state',state,'failure',failure,'media_id',media_id,'media_type',(SELECT content_type FROM media WHERE media.workspace_id=messages.workspace_id AND media.id=messages.media_id),'media_size',(SELECT octet_length(data) FROM media WHERE media.workspace_id=messages.workspace_id AND media.id=messages.media_id),'media_state',media_state,'media_failure',media_failure,'client_key',client_key,'created_at',created_at,'simulated_template',connection_mode='fake' AND template_name<>'','template_layout',nullif(template_layout,'{}'),'details',nullif(details,'{}'),'quoted',CASE WHEN reply_to<>'' THEN coalesce((SELECT jsonb_build_object('id',q.id,'direction',q.direction,'body',q.body) FROM messages q WHERE q.provider_id=messages.reply_to AND q.workspace_id=messages.workspace_id AND q.conversation_id=messages.conversation_id),jsonb_build_object('id',null,'direction','','body','')) END) FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND ($3='' OR position<(SELECT position FROM messages WHERE workspace_id=$1 AND conversation_id=$2 AND id=nullif($3,'')::uuid)) ORDER BY position DESC LIMIT $4`, a.Workspace, r.PathValue("conversation"), b, n)
 }
 func (s *Server) updateConversation(w http.ResponseWriter, r *http.Request, a actor) {
 	if !s.conversationExists(w, r, a) {
@@ -582,15 +584,22 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request, a actor) {
 		problem(w, 404, "Media not found")
 		return
 	}
-	var ct string
+	var ct, name string
 	var data []byte
-	if e := s.Pool.QueryRow(r.Context(), `SELECT content_type,data FROM media WHERE workspace_id=$1 AND id=$2 AND (uploaded_by=$3 OR EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$3 AND role IN ('owner','admin')) OR EXISTS(SELECT 1 FROM quick_replies WHERE workspace_id=$1 AND media_id=$2) OR EXISTS(SELECT 1 FROM whatsapp_template_drafts WHERE workspace_id=$1 AND definition->>'header_media_id'=$2::uuid::text) OR EXISTS(SELECT 1 FROM messages WHERE workspace_id=$1 AND media_id=$2 AND can_access_conversation($1,$3,conversation_id)))`, a.Workspace, id, a.ID).Scan(&ct, &data); e != nil {
+	if e := s.Pool.QueryRow(r.Context(), `SELECT content_type,data,coalesce((SELECT details->>'file_name' FROM messages WHERE workspace_id=$1 AND media_id=$2 AND details ? 'file_name' LIMIT 1),'') FROM media WHERE workspace_id=$1 AND id=$2 AND (uploaded_by=$3 OR EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$3 AND role IN ('owner','admin')) OR EXISTS(SELECT 1 FROM quick_replies WHERE workspace_id=$1 AND media_id=$2) OR EXISTS(SELECT 1 FROM whatsapp_template_drafts WHERE workspace_id=$1 AND definition->>'header_media_id'=$2::uuid::text) OR EXISTS(SELECT 1 FROM messages WHERE workspace_id=$1 AND media_id=$2 AND can_access_conversation($1,$3,conversation_id)))`, a.Workspace, id, a.ID).Scan(&ct, &data, &name); e != nil {
 		problem(w, 404, "Media not found")
 		return
 	}
 	w.Header().Set("Content-Type", ct)
-	w.Header().Set("Content-Disposition", "attachment; filename=attachment")
-	_, _ = w.Write(data)
+	if name == "" {
+		name = "attachment"
+		if endings := attachmentTypes[ct]; endings != nil {
+			name += endings[0]
+		}
+	}
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	// Players seek by asking for parts of the file.
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 }
 func (s *Server) events(w http.ResponseWriter, r *http.Request, a actor) {
 	f, ok := w.(http.Flusher)

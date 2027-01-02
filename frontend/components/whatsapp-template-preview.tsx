@@ -22,22 +22,29 @@ export const buttonIcons = {
 export function PlaceCard({ place }: { place: Place }) {
   return (
     <div className="mb-2">
-      <div className="relative grid h-28 place-items-center overflow-hidden rounded-md bg-[#e4ebe0]">
-        <span className="absolute inset-x-0 top-1/2 h-2 -rotate-6 bg-white" />
-        <span className="absolute inset-y-0 left-1/4 w-2 rotate-12 bg-white" />
-        <span className="absolute inset-y-0 right-1/4 w-2 -rotate-6 bg-white" />
-        <MapPin
-          size={32}
-          aria-hidden="true"
-          className="relative fill-red-600 text-white"
-        />
-      </div>
+      <MapPicture />
       <p className="mt-1 font-semibold break-words">
         {templateValue(place, "location.name") || "Place name"}
       </p>
       <p className="text-xs break-words text-muted-foreground">
         {templateValue(place, "location.address") || "Address"}
       </p>
+    </div>
+  );
+}
+
+/** A drawing, so no map service learns about the place. */
+export function MapPicture() {
+  return (
+    <div className="relative grid h-28 place-items-center overflow-hidden rounded-md bg-[#e4ebe0]">
+      <span className="absolute inset-x-0 top-1/2 h-2 -rotate-6 bg-white" />
+      <span className="absolute inset-y-0 left-1/4 w-2 rotate-12 bg-white" />
+      <span className="absolute inset-y-0 right-1/4 w-2 -rotate-6 bg-white" />
+      <MapPin
+        size={32}
+        aria-hidden="true"
+        className="relative fill-red-600 text-white"
+      />
     </div>
   );
 }
